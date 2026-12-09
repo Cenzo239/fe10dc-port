@@ -1,0 +1,275 @@
+# Definitions reviewed in P2 step 3a (docs/port/SIGCHECK.md, "P2 step 3a"): their host types are
+# authoritative for tools/port/sigcheck.py, i.e. never `fix=def` (body evidence and majority
+# vote are ignored), so disagreeing declarations become `auto` rows for tools/port/sigfix.py.
+# One symbol per line; `#` starts a comment.
+#
+# Host definition fixed in this step (TARGET_PC edit of the definition): 191
+fn_80018094
+fn_800183F0
+fn_80018434
+fn_80018478
+fn_8001A4DC
+fn_8001C8EC
+fn_8001D3B4
+fn_8001D3EC
+fn_8001D424
+fn_8001F4D8
+fn_80020E74
+fn_800243D0
+fn_800262A8
+fn_800262D8
+fn_800262F4
+fn_80026E64
+fn_8002C06C
+fn_8002C84C
+fn_80032334
+fn_80044D38
+fn_80044DC4
+fn_8004ACD8
+fn_8004B03C
+fn_80062380
+fn_80062598
+fn_80072488
+fn_80075714
+fn_80077348
+fn_80077D18
+fn_80077DD4
+fn_80078CCC
+fn_80078D28
+fn_80078D9C
+fn_80079958
+fn_80080508
+fn_80080940
+fn_8008A3D8
+fn_8008A43C
+fn_8008A628
+fn_8008A71C
+fn_8008A780
+fn_8008CE58
+fn_8008DB4C
+fn_8009A9A8
+fn_8009D948
+fn_8009E898
+fn_8009FEB0
+fn_800A237C
+fn_800A2A20
+fn_800A5DE8
+fn_800AE774
+fn_800B1628
+fn_800C3F64
+fn_800CD4A4
+fn_800E1FA0
+fn_800E2408
+fn_800E4588
+fn_800E45B0
+fn_800E465C
+fn_800E4904
+fn_800E5878
+fn_800E5BB0
+fn_800E5BC0
+fn_800EDEC8
+fn_800EE1BC
+fn_800EE61C
+fn_800EFEB8
+fn_800F0B04
+fn_800F3EB0
+fn_800F4284
+fn_800F4394
+fn_800F446C
+fn_800F4544
+fn_80102C6C
+fn_8010301C
+fn_801030B8
+fn_80103234
+fn_80103304
+fn_80103374
+fn_80103684
+fn_80105B04
+fn_80105DB8
+fn_80108618
+fn_8010940C
+fn_8010AF20
+fn_8010B0CC
+fn_8010B180
+fn_8010B1B4
+fn_8010B1DC
+fn_8010B200
+fn_8010B204
+fn_8010B228
+fn_8010B22C
+fn_8010B250
+fn_8010DAC4
+fn_8010E9A4
+fn_8010F4F0
+fn_8010F5E0
+fn_80110880
+fn_801108F8
+fn_801109B8
+fn_80110BFC
+fn_80111B34
+fn_80111C24
+fn_80111D68
+fn_80116658
+fn_80116A30
+fn_80127648
+fn_8012C250
+fn_80134E98
+fn_80135F88
+fn_80135F90
+fn_8013C14C
+fn_8013DA20
+fn_8013EE5C
+fn_801436DC
+fn_8014D070
+fn_8014F288
+fn_80151414
+fn_80165AD4
+fn_8016E29C
+fn_8016F94C
+fn_801705A8
+fn_801718FC
+fn_80171988
+fn_801719A4
+fn_80171A20
+fn_801723A8
+fn_80175E7C
+fn_8017659C
+fn_80177284
+fn_801772EC
+fn_801773BC
+fn_80177FCC
+fn_801780B0
+fn_801790F4
+fn_8017C218
+fn_8017C2B0
+fn_8017D17C
+fn_8017D838
+fn_8017D9B4
+fn_8017DB90
+fn_8017E3B4
+fn_8017F37C
+fn_80183944
+fn_801AC7AC
+fn_801B45C0
+fn_801BE28C
+fn_801C6D9C
+fn_801C6E64
+fn_801C8858
+fn_801C89B4
+fn_801C9FC4
+fn_801CA138
+fn_801CA190
+fn_801CA388
+fn_801CA674
+fn_801CB2CC
+fn_801CB3B4
+fn_801D009C
+fn_801D012C
+fn_801D0BAC
+fn_801D0C48
+fn_801D0E68
+fn_801D5DC4
+fn_801D9428
+fn_801E5890
+fn_801F28F4
+fn_8021721C
+fn_80217ABC
+fn_80219C64
+fn_8021BFBC
+fn_802356AC
+fn_802356B4
+fn_80235FF4
+fn_8023721C
+fn_8023BEF8
+fn_8023F1A0
+fn_8023F7B8
+fn_8023F838
+fn_8023F87C
+fn_8023F8EC
+fn_8023FAF0
+fn_80245878
+fn_8024C434
+fn_8024CCB8
+fn_8024F3C8
+fn_80257948
+fn_8025F520
+fn_8025F598
+fn_80272F8C
+#
+# Definition right as it is (the declarations are wrong; checked in the asm or from the body): 76
+fn_80006B84   # idx is a table index (fn_80006A0C), arg a small int (callers pass (void*)(u32)c)
+fn_80011F0C   # returns an entry of a plain u32 table (no relocations)
+fn_80011FC4   # same
+fn_800120D4   # same
+fn_80012170   # same
+fn_8001212C   # switch on a small int
+fn_800121C8   # same
+fn_80034F08   # dhp is an int (fn_80032198)
+fn_800F08DC   # switch on a type id
+fn_80102CD8   # already pointer-typed; callers pass ints (p32arg on their side)
+fn_80102D70   # same
+fn_80102E10   # same
+fn_80102928   # same
+fn_80103CE4   # same
+fn_801046B0   # same
+fn_801C3AB4   # r3 is an int maximum (converted to float in the asm)
+fn_801C6D94   # tail call to fn_801C3AB4 (int)
+fn_8023BD70   # cmpwi r3,0: signed int
+fn_801ABBA8   # snd stored in a 32-bit field (slot model; callers convert)
+fn_801ADA54   # text stored in a 32-bit field (slot model)
+fn_801ADB38   # same
+fn_801ADC34   # same
+fn_801B45AC   # returns the stored pointer; callers say int
+fn_801C6D2C   # b/c/d stored in 32-bit fields
+fn_800A5F08   # k is an int index (fn_800B175C)
+fn_800A7324   # returns a BOOL
+fn_800A7460   # returns flags
+fn_800B196C   # returns a BOOL in a pointer type (callers int; harmless direction)
+fn_800B377C   # returns Vec by value; declarations model the hidden pointer (manual)
+fn_800B38F0   # same
+fn_800C0A50   # returns a pointer; callers say int
+fn_800C357C   # same
+fn_8012B120   # returns a BOOL
+fn_8012D290   # i is an index
+fn_80131294   # d stored in a u32 event field (slot model)
+fn_80133B10   # x/y are coordinates
+fn_801E17FC   # a passed to virtuals taking int
+fn_801E733C   # id compared with a 32-bit field (slot model)
+fn_802056E4   # n is a count
+fn_8021CD58   # returns a 32-bit slot value + 4 (callers convert with ptr32<T>)
+fn_8022B6A0   # k is an index
+fn_8022B6DC   # k is an index
+fn_80232864   # n is a count
+fn_8023835C   # values stored in 32-bit message fields (slot model)
+fn_8023BE08   # same
+fn_8023FB24   # d compared with a 32-bit field (slot model)
+fn_8023F1A8   # same (also an address-range test on the value)
+fn_8007E41C   # body evidence was `(void*)(u32)c` for a byte argument
+fn_8007E74C   # a/b stored in 32-bit GX state fields (slot model; callbacks need the handle table)
+fn_8007E780   # same
+fn_80080910   # same
+fn_80080928   # same
+fn_8014C828   # returns a 32-bit slot value (callers convert)
+fn_80158354   # adj is a flag
+fn_80161D98   # returns a pointer, takes no argument
+fn_802726C8   # a passed to a virtual taking int
+fn_802758B0   # val printed with %d
+fn_8027D700   # returns a 32-bit slot value (callers convert)
+fn_8027D708   # same
+fn_8027D710   # same
+fn_8027D718   # same
+fn_8027D720   # same
+fn_8027D728   # same
+fn_8027D730   # same
+fn_8027D738   # same
+fn_8027D740   # same
+fn_80107864   # explicit out-pointer for a struct return; declarations use by-value (manual)
+fn_80107F24   # a is a flag
+fn_801091E0   # returns ids
+fn_80109A88   # M1: returns the 32-bit window offset (callers use ptr32<char>)
+fn_80169558   # a/b passed through to int callbacks
+fn_8016C9C8   # a passed to an int callback
+fn_80179040   # b/c printed with %d
+fn_8017DAD4   # a/b stored in int fields
+fn_8024B978   # r4 stored in a 32-bit field, r5 is the parent (asm)
+fn_8024BB8C   # same

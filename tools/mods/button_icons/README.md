@@ -1,0 +1,64 @@
+# Button Icons (mod `button-icons`)
+
+Replaces the game's Wii button icons (help bar, menus, tutorials, dialogue) with Xbox,
+PlayStation or Nintendo Switch icons at 4x resolution. Choose in game:
+F1 → Textures → "Button icons: Original / Xbox / PlayStation / Switch" (applies at once),
+or in `settings.ini`:
+
+```
+[mods]
+button-icons = on              ; off = original icons
+button-icons.variant = Xbox    ; Xbox | PlayStation | Switch
+```
+
+## Bindings (the port's default bindings, page "Controls")
+
+In the port the game always sees a sideways Wii Remote. The port maps controller buttons by
+their Xbox names (A/B/X/Y = bottom/right/left/top). Nintendo controllers are mapped **by
+label**: the button labelled A is Confirm even though it sits on the right (as in Nintendo
+games). The icons show the labels:
+
+| Wii | Xbox | PlayStation | Switch | Function |
+|---|---|---|---|---|
+| 2 | A | ✕ (Cross, bottom) | A (right) | Confirm |
+| 1 | B | ○ (Circle, right) | B (bottom) | Cancel |
+| A | X | □ (Square, left) | X (top) | Wii A (map menu) |
+| B | Y | △ (Triangle, top) | Y (left) | Wii B |
+| + | Menu (≡) | Options | + | Wii + |
+| − | View (⧉) | Create | − | Wii − |
+| Home | Xbox button | PS button | Home | no default binding |
+| D-Pad | D-Pad | D-Pad | D-Pad | directions (also left stick) |
+| Nunchuk stick | left stick | left stick | left stick | |
+| Nunchuk C / Z | LB / LT | L1 / L2 | L / ZL | not bound |
+
+**Nintendo controllers:** the port reads the labels through SDL. On a Switch Pro Controller,
+A (right) is Confirm, B (bottom) Cancel, X (top) Wii A and Y (left) Wii B. Switch:
+F1 → Controls → "Nintendo controllers by label" (`settings.ini [input] pad_labels = label |
+position`). With `position` the bottom button is Confirm as on Xbox; the Switch icons then no
+longer match. Rebinding under "Controls" still works (the Xbox name of the pressed button is
+stored, so "south" for A on a Switch controller).
+
+Classic Controller and GameCube controller (the game never shows them in the port; listed for
+completeness): a/b/x/y → bottom/right/left/top, L/R → LB/RB (L1/R1, L/R), ZL/ZR → LT/RT
+(L2/R2, ZL/ZR), +/− → Start/Back, Home → Guide, sticks → left/right stick; GameCube L/R →
+LT/RT, Z → RB, Start → Start, C-Stick → right stick.
+
+If you change the bindings in the mod menu you still see the default icons (the icons are
+fixed textures).
+
+## Which textures
+
+- `window/icon.cms` image 0 and `window/icon_wide.cms` image 0 (16:9): shared sheet with
+  weapon/item icons; rows 1–3 are GameCube, Classic, Wii Remote + Nunchuk. The mod contains
+  the whole sheet per style (the other icons come from the HD upscale).
+- `window/ctrlinfo.tpl` images 2–6: GameCube controls overview (A/B/X/Y/Z).
+
+Not replaced: "Press the (+)" on the title screen (not from any texture on the disc), the Wii
+power icon (row 3, column 4) and the small grey button in `ctrlinfo.tpl` image 7.
+
+The switch is independent of the texture categories and F2 (mod.ini `categories = ignore`);
+the other icons on the sheet stay HD then.
+
+Built with `tools/mods/button_icons/build.sh` from the repository; artwork: Kenney, CC0 (see
+LICENSE.txt). Mapping in detail: `mapping.tsv` (Wii button → position) and `styles.tsv`
+(position → icon per style).

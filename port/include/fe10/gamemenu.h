@@ -1,0 +1,110 @@
+/* Game-styled mod menu (port/rvl-extra/gamemenu.cpp, docs/port/MOD_MENU.md).
+
+   The menu is a list of pages; a page is a list of rows that the code owning the settings builds
+   fresh every frame (so a row always shows the current value). gamemenu.cpp draws them with the
+   game's own window frame, font and pointer, and moves through them with the port's input
+   actions (D-pad / left stick / arrow keys, Confirm, Cancel) and the mouse. C++ only. */
+#ifndef FE10_GAMEMENU_H
+#define FE10_GAMEMENU_H
+
+#ifdef __cplusplus
+#include <functional>
+#include <string>
+#include <vector>
+
+struct GRow {
+    enum Kind {
+        Section,   /* opens a page (act) */
+        Toggle,    /* names = {Off, On}; cur 0/1; set(v) */
+        Choice,    /* names[]; cur; set(i); left/right steps, Confirm steps forward */
+        Action,    /* act() on Confirm */
+        Info,      /* text only, not selectable */
+        Binding,   /* input binding: names = {keyboard text, controller text}; left/right picks the
+                      column (cur), Confirm captures a new input for it (set(col)) */
+    } kind = Info;
+    std::string label;
+    std::vector<std::string> names;
+    int cur = 0;
+    std::function<void(int)> set;
+    std::function<void()> act;
+    std::string help;        /* shown at the bottom while the row is selected */
+    bool enabled = true;
+    bool warn = false;       /* Info: highlighted note (restart needed ...) */
+    bool wrap = false;       /* Info: wrapped over several lines */
+};
+using GRows = std::vector<GRow>;
+
+/* row helpers (gamemenu.cpp); the setters save settings.ini and tell the mod layer */
+GRow grow_info(const std::string& text, bool warn = false);
+GRow grow_toggle(const std::string& label, const char* key, const std::string& help, int def = 0);
+GRow grow_choice(const std::string& label, const char* key, std::vector<std::string> vals,
+                 std::vector<std::string> names, const std::string& help, const char* def = nullptr);
+GRow grow_action(const std::string& label, std::function<void()> act, const std::string& help = {});
+
+/* A small game-style list window (rewind steps ...): same frame, font, highlight bar, gauntlet and
+   button glyphs as the menu. The caller owns the selection and the input; this only draws it
+   (every frame while it is shown, from the game thread inside the ImGui frame) and reports the
+   mouse. */
+struct GPopupItem {
+    std::string label;   /* left, in the menu font */
+    std::string tag;     /* right, dimmer (turn number ...) */
+    bool dim = false;
+};
+struct GPopup {
+    std::string title;
+    std::vector<GPopupItem> items;
+    int sel = 0;
+    int rows = 6;                         /* visible rows; more items scroll */
+    int width = 300;                      /* game pixels (the full mod menu is 520) */
+    std::vector<std::string> notes;       /* lines below the list */
+    int warnNote = -1;                    /* note index drawn in the warning colour */
+    struct Hint { int glyph; std::string text; };   /* glyph: 0 up/down, 1 left/right, 2 cancel, 3 confirm */
+    std::vector<Hint> hints;
+    int anim = 0;                         /* frames since opened (fade in) */
+};
+struct GPopupResult {
+    int clicked = -1;   /* item under a mouse click, or -1 */
+    int wheel = 0;      /* -1 / +1: mouse wheel over the window */
+};
+GPopupResult fe10_gamemenu_popup(const GPopup& p);
+/* one-line message in a small window near the top of the picture; frames = how long it has been shown */
+void fe10_gamemenu_message(const std::string& text, int frames, bool warn = false);
+
+/* page builders, each in the file that owns the state */
+void fe10_rows_graphics(GRows& r);    /* mods.cpp */
+void fe10_rows_textures(GRows& r);
+void fe10_rows_mods(GRows& r);
+void fe10_rows_tempo(GRows& r);
+void fe10_rows_text(GRows& r);
+void fe10_rows_map(GRows& r);
+void fe10_rows_rules(GRows& r);
+void fe10_rows_turbo(GRows& r);       /* input.cpp */
+void fe10_rows_controls(GRows& r);
+void fe10_rows_bindings(GRows& r);
+void fe10_rows_touch(GRows& r);       /* touch.cpp */
+void fe10_rows_rewind(GRows& r);      /* rewind_ui.cpp */
+void fe10_rows_saves(GRows& r);       /* savetransfer.cpp */
+void fe10_saves_menu(void);           /* savetransfer.cpp: Advanced View section */
+
+/* replacement PNG for a texture key "tex1_..." in the enabled mods (mods.cpp), honouring the
+   texture category switches (cat: 2 fonts, 3 other); "" = none */
+std::string fe10_mods_find_texture(const std::string& key, int cat);
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+void fe10_saves_frame(void);            /* game thread, every frame: save export/import jobs (savetransfer.cpp) */
+void fe10_gamemenu_frame(int drawUi);   /* game thread, from fe10_mods_frame (input, sounds, draw) */
+void fe10_gamemenu_opened(int how);     /* the menu was opened (0 key/pad, 1 game menu entry) */
+void fe10_gamemenu_closed(void);
+int fe10_gamemenu_classic(void);        /* 1: the classic ImGui window is shown instead */
+void fe10_gamemenu_set_classic(int on);
+void fe10_menu_sound(const char* name); /* game thread: one of the game's SFX_SYS_* sounds */
+void fe10_mods_settings_changed(void);  /* re-apply mod/texture switches (mods.cpp) */
+int fe10_present_aspect(void);          /* FE10_ASPECT_* the picture is shown with (mods.cpp) */
+#ifdef __cplusplus
+}
+#endif
+
+#endif

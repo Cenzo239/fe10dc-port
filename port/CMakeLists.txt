@@ -1,0 +1,258 @@
+# Native host build of game code (milestone M1: headless FE10Data loader).
+#   cmake -S port -B build/port -G Ninja && ninja -C build/port
+# Options: -DFE10_SANITIZE=ON  (AddressSanitizer + UndefinedBehaviorSanitizer)
+cmake_minimum_required(VERSION 3.20)
+project(fe10_port C CXX)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+get_filename_component(FE10_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+option(FE10_SANITIZE "build with -fsanitize=address,undefined" OFF)
+
+# Honest-experiment flags: optimised, no strict aliasing, wrapping signed overflow.
+# char is signed on Apple arm64, as with MWCC (no -char unsigned in configure.py).
+set(FE10_COMMON -O2 -g -fno-strict-aliasing -fwrapv -fno-exceptions)
+if(FE10_SANITIZE)
+  list(APPEND FE10_COMMON -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+# MWCC dialect for the game sources: MS extensions (pointer truncation casts are
+# warnings, not errors), the compat header, no RTTI (MWCC -RTTI off).
+set(FE10_GAME_FLAGS ${FE10_COMMON} -fms-extensions -fms-compatibility -include mwcc_compat.h
+    -Wno-unknown-pragmas -Wno-deprecated-non-prototype -Wno-microsoft-cast
+    -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-implicit-function-declaration
+    -Wno-return-type -Wno-main-return-type -Wno-pointer-sign -Wno-register
+    -Wpointer-to-int-cast -Wint-to-pointer-cast -Wvoid-pointer-to-int-cast)
+
+# M1 game sources: call closure of fn_80109B18 (tools/port/closure.py), plus the
+# functions it reaches only through vtables/function pointers and the init it needs.
+set(FE10_M1_SOURCES
+  # closure of fn_80109B18
+  rO_80065D64/fn_80075AC0.cpp            # fn_80075874 fn_80075FB4 fn_80076F54 fn_80077064 (+ fn_80076C28 init)
+  rO_80065D64/equiv/fn_80076D48.cpp      # fn_80076D48
+  rJ_800799AC/fn_80077F98.cpp            # fn_80077F98 fn_80078218 fn_80078E24 fn_800791B0 (+ fn_800784E0 init)
+  auto/80070000/fn_80078484.c
+  rD_8008E3B4/fn_80089AA8.cpp            # fn_8008A1DC
+  auto/80080000/fn_8008A48C.c
+  auto/80100000/fn_80109A18.c
+  rP_80105B04/fn_80109A2C.cpp            # fn_80109A50 fn_80109A88
+  rP_80105B04/fn_80109B18.cpp            # fn_80109B18 fn_8010AF44
+  rP_80105B04/equiv/fn_80109DF8.cpp      # PersonData
+  rP_80105B04/wip/fn_8010A2FC.cpp        # JobData (draft)
+  rP_80105B04/equiv/fn_8010A958.cpp      # ItemData
+  auto/80100000/fn_8010B1D8.c
+  auto/80100000/fn_8010B23C.c
+  auto/80100000/fn_8010B240.c
+  rP_80105B04/fn_8010F73C.cpp            # fn_8010F73C fn_801109FC
+  rP_80105B04/fn_8010F988.cpp            # fn_8010F988 fn_8010FFFC
+  rP_80105B04/fn_8010F64C.cpp            # fn_8010FE38
+  rP_80105B04/fn_80110F08.cpp            # fn_801115A8
+  rP_80105B04/fn_80108660.cpp            # fn_80112980
+  auto/80110000/fn_8011097C.c
+  auto/80110000/fn_801112A8.c
+  rH_80112B48/fn_80112C84.cpp
+  rH_80112B48/fn_80118F48.cpp            # fn_80119258 fn_801192F0 fn_80119358 fn_8011936C fn_801194FC fn_801198C8
+  rH_80112B48/fn_8011ABCC.cpp            # fn_8011AEA0
+  rH_80112B48/fn_8011B32C.cpp            # fn_8011B77C
+  rH_80112B48/fn_8011D17C.cpp
+  rH_80112B48/fn_empty.cpp               # fn_801221E4
+  rF_8017F400/fn_8017F400.c              # fn_8017F44C (+ fn_8017F658 LZ size)
+  rI_801DD7D4/fn_802383F4.cpp            # fn_8023B5B0
+  rI_801DD7D4/equiv/fn_8023DCC0.cpp
+  auto/80230000/fn_8023F19C.c
+  auto/80230000/fn_8023F1A4.c
+  auto/80230000/fn_8023F7EC.c
+  auto/80230000/fn_8023FC18.c
+  # reached indirectly (vtables lbl_80380940/lbl_803810B0, constructor pointers)
+  rJ_800799AC/fn_800799AC.cpp            # fn_8007A454 fn_8007A4DC fn_8007A4F4 fn_80079CE0 fn_8007A3D8
+  rH_80112B48/fn_80118D24.cpp            # person/job constructors
+  auto/80100000/fn_8010AECC.c            # item constructor
+  # start-up the host runs before fn_80109B18, and the file loader's decompressor
+  rJ_800799AC/equiv/fn_800785FC.cpp      # heap create
+  auto/80070000/fn_80079940.c
+  rF_8017F400/wip/fn_8017F4C8.c          # LZ77 decompress (draft)
+)
+list(TRANSFORM FE10_M1_SOURCES PREPEND "${FE10_ROOT}/src/game/")
+
+add_library(fe10game STATIC ${FE10_M1_SOURCES})
+target_include_directories(fe10game PRIVATE ${FE10_ROOT}/src ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(fe10game PRIVATE ${FE10_GAME_FLAGS} $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+
+add_library(fe10host STATIC rvl-extra/os_min.cpp rvl-extra/m1_mem.cpp rvl-extra/dvd_folder.cpp)
+target_include_directories(fe10host PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(fe10host PRIVATE ${FE10_COMMON} -DTARGET_PC=1 -fno-rtti -DFE10_M1_LOADER=1)
+
+add_library(fe10dumpobj OBJECT tools/fe10data_dump.cpp)
+target_include_directories(fe10dumpobj PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(fe10dumpobj PRIVATE ${FE10_COMMON} -DTARGET_PC=1 -fno-rtti)
+
+# Data objects and abort stubs for whatever the objects above leave undefined.
+set(GEN ${CMAKE_CURRENT_BINARY_DIR}/gen)
+add_custom_command(
+  OUTPUT ${GEN}/m1_data.c ${GEN}/m1_stubs.c ${GEN}/m1_report.txt
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}
+  COMMAND ${Python3_EXECUTABLE} -I ${FE10_ROOT}/tools/port/gen_data.py
+          --out-data ${GEN}/m1_data.c --out-stubs ${GEN}/m1_stubs.c --report ${GEN}/m1_report.txt
+          $<TARGET_FILE:fe10game> $<TARGET_FILE:fe10host> $<TARGET_OBJECTS:fe10dumpobj>
+  DEPENDS fe10game fe10host fe10dumpobj ${FE10_ROOT}/tools/port/gen_data.py
+  COMMAND_EXPAND_LISTS
+  COMMENT "Generating game data objects and stubs")
+add_library(fe10gen STATIC ${GEN}/m1_data.c ${GEN}/m1_stubs.c)
+target_compile_options(fe10gen PRIVATE ${FE10_COMMON} -Wno-pointer-to-int-cast)
+
+add_executable(fe10data_dump $<TARGET_OBJECTS:fe10dumpobj>)
+# the generated data references game functions and vice versa: link the archives as a group
+target_link_libraries(fe10data_dump PRIVATE
+  -Wl,-all_load fe10game fe10host fe10gen)
+
+# ---------------------------------------------------------------------------------------
+# P2: the whole game linked natively (fe10_host). Off by default so the M1 build above
+# stays as it is; tools/port/host_build.sh configures build/port-host with
+#   -DFE10_HOST=ON -DFE10_HOST_SOURCES_FILE=<sources.cmake from tools/port/host_sources.py>
+# See docs/port/P2_LINK.md.
+# ---------------------------------------------------------------------------------------
+option(FE10_HOST "build fe10_host: all game code + generated data + stubs" OFF)
+set(FE10_WIN_BASE "" CACHE STRING "host address of the 4 GB game window (empty: 0x500000000000, fe10/host.h)")
+if(FE10_HOST)
+  if(NOT FE10_HOST_SOURCES_FILE)
+    message(FATAL_ERROR "FE10_HOST needs -DFE10_HOST_SOURCES_FILE=... (tools/port/host_sources.py)")
+  endif()
+  include(${FE10_HOST_SOURCES_FILE})
+  # every compilable src/game file (exact, equiv/, wip/); duplicates are resolved at link prep
+  add_library(fe10_game_all OBJECT ${FE10_HOST_SOURCES})
+  target_include_directories(fe10_game_all PRIVATE ${FE10_ROOT}/src ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  # zero-initialised globals in __data, not zerofill: ld64 ignores N_WEAK_DEF on zerofill
+  # (__common) symbols, and host_link.py resolves duplicate definitions by weakening
+  # -Wno-#warnings: -fms-compatibility leaves __GNUC__ undefined, so the SDK's sys/cdefs.h
+  # (through <stdint.h> in fe10/endian.h) warns "Unsupported compiler detected" in every file
+  target_compile_options(fe10_game_all PRIVATE ${FE10_GAME_FLAGS} -fno-zero-initialized-in-bss "-Wno-#warnings"
+                         $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+  foreach(e ${FE10_HOST_FILE_DEFS})
+    string(REPLACE "|" ";" parts "${e}")
+    list(GET parts 0 f)
+    list(SUBLIST parts 1 -1 opts)
+    set_source_files_properties(${f} TARGET_DIRECTORY fe10_game_all PROPERTIES COMPILE_OPTIONS "${opts}")
+  endforeach()
+
+  add_library(fe10_host_rt OBJECT rvl-extra/os_min.cpp rvl-extra/os_rvl.cpp rvl-extra/game_cxx.cpp rvl-extra/dvd_rvl.cpp rvl-extra/dvd_folder.cpp
+              rvl-extra/host_main.cpp rvl-extra/nand_host.cpp rvl-extra/heapcheck.cpp rvl-extra/fmt_gs.cpp rvl-extra/game_ps.cpp
+              rvl-extra/snd_nw4r.cpp rvl-extra/snd_engine.cpp rvl-extra/snd_archive.cpp rvl-extra/snd_output.cpp rvl-extra/snd_fx.cpp
+              rvl-extra/settings.cpp rvl-extra/gameplay.cpp rvl-extra/rewind.cpp rvl-extra/battlemodels.cpp rvl-extra/heapover.cpp rvl-extra/save_io.cpp rvl-extra/cloud.cpp rvl-extra/crashreport.cpp
+              rvl-extra/gamesetup.cpp rvl-extra/texpack.cpp)
+  target_include_directories(fe10_host_rt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_options(fe10_host_rt PRIVATE ${FE10_COMMON} -DTARGET_PC=1 -fno-rtti)
+  set(FE10_ICLOUD_CONTAINER "iCloud.local.fe10.host" CACHE STRING "iCloud container of the cloud saves (cloud.cpp)")
+  set_source_files_properties(rvl-extra/cloud.cpp PROPERTIES COMPILE_DEFINITIONS "FE10_ICLOUD_CONTAINER=\"${FE10_ICLOUD_CONTAINER}\"")
+  if(IOS)
+    target_compile_definitions(fe10_host_rt PRIVATE FE10_IOS=1)
+    enable_language(OBJCXX)
+    target_sources(fe10_host_rt PRIVATE rvl-extra/cloud_apple.mm)
+  endif()
+  # P3: SDK library sources from lib/ compiled for the host (docs/port/P3_BOOT.md 1), with a
+  # host types.h (32-bit u32/s32) ahead of lib/ogws/include
+  set(FE10_SDK ${FE10_ROOT}/lib/ogws/src/revolution)
+  add_library(fe10_host_sdk OBJECT rvl-extra/os_mem.c
+              ${FE10_SDK}/MEM/mem_heapCommon.c ${FE10_SDK}/MEM/mem_frameHeap.c ${FE10_SDK}/MEM/mem_list.c)
+  # ogws frame-heap/list entry points under sdk_* names: os_mem.c wraps them (pointer rebasing)
+  set_source_files_properties(${FE10_SDK}/MEM/mem_frameHeap.c ${FE10_SDK}/MEM/mem_list.c
+    ${FE10_SDK}/MEM/mem_heapCommon.c TARGET_DIRECTORY fe10_host_sdk PROPERTIES COMPILE_DEFINITIONS
+    "MEMCreateFrmHeapEx=sdk_MEMCreateFrmHeapEx;MEMDestroyFrmHeap=sdk_MEMDestroyFrmHeap;MEMAllocFromFrmHeapEx=sdk_MEMAllocFromFrmHeapEx;MEMFreeToFrmHeap=sdk_MEMFreeToFrmHeap;MEMGetAllocatableSizeForFrmHeapEx=sdk_MEMGetAllocatableSizeForFrmHeapEx;MEMRecordStateForFrmHeap=sdk_MEMRecordStateForFrmHeap;MEMFreeByStateToFrmHeap=sdk_MEMFreeByStateToFrmHeap;MEMAdjustFrmHeap=sdk_MEMAdjustFrmHeap;MEMResizeForMBlockFrmHeap=sdk_MEMResizeForMBlockFrmHeap;MEMInitList=sdk_MEMInitList;MEMAppendListObject=sdk_MEMAppendListObject;MEMRemoveListObject=sdk_MEMRemoveListObject;MEMGetNextListObject=sdk_MEMGetNextListObject")
+  target_include_directories(fe10_host_sdk PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include-sdk
+                             ${FE10_ROOT}/lib/ogws/include ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_options(fe10_host_sdk PRIVATE ${FE10_COMMON} -DTARGET_PC=1 -std=gnu99 -fms-extensions
+                         -Wno-macro-redefined -Wno-ignored-pragmas -Wno-incompatible-library-redeclaration
+                         -Wno-int-to-void-pointer-cast -Wno-return-type)
+
+  # P4: graphics through Aurora (docs/port/P4_GFX.md): -DFE10_AURORA_DIR=<aurora checkout>
+  set(FE10_AURORA_DIR "" CACHE PATH "Aurora checkout (GX/VI on WebGPU/Metal); empty: inert GX stubs")
+  set(FE10_GFX_OBJECTS)
+  set(FE10_EXTERN_LIBS)
+  if(FE10_AURORA_DIR)
+    enable_language(OBJC OBJCXX)
+    set(AURORA_RVL ON CACHE BOOL "" FORCE)
+    set(AURORA_ENABLE_DVD OFF CACHE BOOL "" FORCE)
+    set(AURORA_ENABLE_CARD OFF CACHE BOOL "" FORCE)
+    set(AURORA_ENABLE_THP ON CACHE BOOL "" FORCE)   # movies: rvl-extra/thp_host.cpp
+    set(AURORA_ENABLE_RMLUI OFF CACHE BOOL "" FORCE)
+    set(AURORA_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+    if(IOS)
+      # the prebuilt Dawn package links Threads::Threads (docs/port/IOS.md)
+      find_package(Threads REQUIRED)
+    endif()
+    add_subdirectory(${FE10_AURORA_DIR} aurora EXCLUDE_FROM_ALL)
+    add_library(fe10_gfx OBJECT rvl-extra/gx_aurora.cpp rvl-extra/bot.cpp rvl-extra/statedump.cpp rvl-extra/verify.cpp rvl-extra/verify_tables.cpp rvl-extra/mods.cpp rvl-extra/thp_host.cpp rvl-extra/touch.cpp rvl-extra/input.cpp rvl-extra/mouse.cpp rvl-extra/pointer.cpp rvl-extra/rewind_ui.cpp rvl-extra/gamemenu.cpp rvl-extra/savetransfer.cpp)
+    set_target_properties(fe10_gfx PROPERTIES CXX_STANDARD 20)
+    target_compile_options(fe10_gfx PRIVATE ${FE10_COMMON} -fno-rtti)
+    target_include_directories(fe10_gfx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(fe10_gfx PRIVATE aurora::gx aurora::thp aurora::vi aurora::mtx aurora::kpad aurora::wpad aurora::pad aurora::core)
+    target_compile_definitions(fe10_host_rt PRIVATE FE10_AURORA=1)
+    if(IOS)
+      target_compile_definitions(fe10_gfx PRIVATE FE10_IOS=1)
+      target_link_libraries(fe10_host_rt PRIVATE ${AURORA_SDL3_TARGET})
+    endif()
+    set(FE10_GFX_OBJECTS $<TARGET_OBJECTS:fe10_gfx>)
+    set(FE10_EXTERN_LIBS --extern-libs $<TARGET_FILE:aurora_gx> $<TARGET_FILE:aurora_thp> $<TARGET_FILE:aurora_vi> $<TARGET_FILE:aurora_mtx> $<TARGET_FILE:aurora_kpad> $<TARGET_FILE:aurora_wpad> $<TARGET_FILE:aurora_pad> $<TARGET_FILE:aurora_core> $<TARGET_FILE:imgui>
+        $<TARGET_FILE:${AURORA_SDL3_TARGET}>)   # touch.cpp / iOS main call SDL directly
+  endif()
+
+  set(HGEN ${CMAKE_CURRENT_BINARY_DIR}/hostgen)
+  file(GENERATE OUTPUT ${HGEN}/game_objects.txt CONTENT "$<JOIN:$<TARGET_OBJECTS:fe10_game_all>,\n>\n")
+  set(FE10_LINK_ENV)
+  if(FE10_WIN_BASE)
+    # game window address (fe10/host.h; gen_data.py reads it from the environment)
+    set(FE10_LINK_ENV ${CMAKE_COMMAND} -E env FE10_WIN_BASE=${FE10_WIN_BASE})
+    foreach(t fe10_host_rt fe10_host_sdk fe10_gfx)
+      if(TARGET ${t})
+        target_compile_definitions(${t} PRIVATE FE10_WIN_BASE=${FE10_WIN_BASE}ull)
+      endif()
+    endforeach()
+  endif()
+  if(IOS)
+    # docs/port/IOS.md: system symbols from the iOS SDK, marker objects for the iOS target
+    set(FE10_LINK_ENV ${CMAKE_COMMAND} -E env FE10_WIN_BASE=${FE10_WIN_BASE} SDKROOT=${CMAKE_OSX_SYSROOT}
+        "FE10_MARKER_CFLAGS=-target arm64-apple-ios${CMAKE_OSX_DEPLOYMENT_TARGET}${FE10_IOS_TRIPLE_SUFFIX} -isysroot ${CMAKE_OSX_SYSROOT}")
+  endif()
+  add_custom_command(
+    OUTPUT ${HGEN}/objects.txt ${HGEN}/host_data.c ${HGEN}/host_stubs.c ${HGEN}/link_report.txt
+    COMMAND ${FE10_LINK_ENV} ${Python3_EXECUTABLE} -I ${FE10_ROOT}/tools/port/host_link.py
+            --objects-list ${HGEN}/game_objects.txt --out-dir ${HGEN}
+            --host $<TARGET_OBJECTS:fe10_host_rt> $<TARGET_OBJECTS:fe10_host_sdk> ${FE10_GFX_OBJECTS}
+            ${FE10_EXTERN_LIBS}
+    DEPENDS $<TARGET_OBJECTS:fe10_game_all> $<TARGET_OBJECTS:fe10_host_rt> $<TARGET_OBJECTS:fe10_host_sdk>
+            ${FE10_GFX_OBJECTS}
+            ${HGEN}/game_objects.txt
+            ${FE10_ROOT}/tools/port/host_link.py ${FE10_ROOT}/tools/port/gen_data.py
+            ${FE10_ROOT}/tools/port/wii_data.txt ${FE10_ROOT}/tools/port/wii_pools.txt
+    COMMAND_EXPAND_LISTS
+    COMMENT "Selecting definitions, generating game data and stubs (host_link.py)")
+  add_custom_target(fe10_host_prep DEPENDS ${HGEN}/objects.txt)
+  add_library(fe10_host_gen OBJECT ${HGEN}/host_data.c ${HGEN}/host_stubs.c)
+  target_compile_options(fe10_host_gen PRIVATE ${FE10_COMMON} -Wno-pointer-to-int-cast -Wno-incompatible-library-redeclaration
+                         -Wno-builtin-requires-header)
+
+  add_executable(fe10_host $<TARGET_OBJECTS:fe10_host_rt> $<TARGET_OBJECTS:fe10_host_sdk>
+                 $<TARGET_OBJECTS:fe10_host_gen> ${FE10_GFX_OBJECTS})
+  if(APPLE)
+    # P4 audio output (snd_output.cpp): CoreAudio output unit
+    target_link_libraries(fe10_host PRIVATE "-framework AudioToolbox" "-framework CoreFoundation")
+  endif()
+  if(IOS)
+    # iOS/iPadOS app bundle (docs/port/IOS.md, tools/ios/ios_build.sh)
+    set(FE10_IOS_BUNDLE_ID "local.fe10.host" CACHE STRING "bundle identifier of the iOS app")
+    configure_file(ios/Info.plist.in ${CMAKE_CURRENT_BINARY_DIR}/Info.plist @ONLY)
+    set_target_properties(fe10_host PROPERTIES MACOSX_BUNDLE ON
+      MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_BINARY_DIR}/Info.plist)
+    target_link_libraries(fe10_host PRIVATE "-framework AVFAudio" "-framework UIKit" "-framework Foundation")
+  endif()
+  if(FE10_AURORA_DIR)
+    target_link_libraries(fe10_host PRIVATE aurora::gx aurora::thp aurora::vi aurora::mtx aurora::kpad aurora::wpad aurora::pad aurora::core)
+    add_dependencies(fe10_host_prep aurora_gx aurora_vi aurora_mtx aurora_kpad aurora_wpad aurora_pad aurora_core)
+  endif()
+  add_dependencies(fe10_host fe10_host_prep)
+  target_link_options(fe10_host PRIVATE -Wl,-filelist,${HGEN}/objects.txt)
+  set_target_properties(fe10_host PROPERTIES LINK_DEPENDS ${HGEN}/objects.txt)
+endif()

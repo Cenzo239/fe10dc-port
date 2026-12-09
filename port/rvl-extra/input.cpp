@@ -1,0 +1,1192 @@
+/* Input layer of the port (docs/port/INPUT.md, plans/mod_menu_features.md 5, 13, 14).
+
+   The game only knows a Wii Remote held sideways. Keyboard, mouse, game controllers (Xbox,
+   PlayStation, Switch Pro, MFi: everything SDL3 opens as a gamepad) and the touch overlay
+   (touch.cpp) all drive one set of logical actions; the actions become the core-button mask
+   that fe10_KPADRead (gx_aurora.cpp) hands to the game on channel 0. Aurora's own default
+   mapping (keyboard arrows = remote UP/DOWN, which is rotated for a sideways remote, and the
+   GameCube pad) is switched off while this layer is on (settings.ini [input] layer = on).
+
+   Actions: four screen directions, Confirm (Wii 2), Cancel (Wii 1), Wii A, Wii B, +, -, Home,
+   plus port actions: Turbo (item 5), Menu (mod menu), Texture flip (old F2), Fullscreen.
+   Every action has a keyboard/mouse list and a controller list of bindings in settings.ini:
+
+     [input]
+     key.confirm = Space, Return          SDL scancode names, plus Mouse Left/Right/Middle,
+                                          Wheel Up/Down
+     pad.confirm = south                  gamepad buttons (south east west north back guide start
+                                          leftstick rightstick leftshoulder rightshoulder dpup
+                                          dpdown dpleft dpright misc1 ...), axes leftx+ leftx-
+                                          lefty+ lefty- rightx+ ... lefttrigger righttrigger;
+                                          "a+b" = both held (chord)
+     dpad = sideways | upright            how screen directions map onto the remote d-pad
+     [speed]
+     turbo_factor = 3                     2..4 (also 1.5), max = fast forward (muted)
+     turbo_mode = hold | toggle
+
+   Threads: SDL events arrive on the main thread (fe10_gfx_pump -> fe10_input_event); the game
+   thread reads the mask in fe10_KPADRead. One mutex guards the state. While the mod menu is
+   open the game gets nothing; controller input then drives Dear ImGui's gamepad navigation. */
+#include "fe10/input.h"
+#include "fe10/rewind.h"
+#include "fe10/mods.h"
+#include "fe10/gamemenu.h"
+
+#include <imgui.h>
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_init.h>
+#include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_timer.h>
+#include <SDL3/SDL_touch.h>
+#include <SDL3/SDL_video.h>
+
+#include <aurora/aurora.h>
+#include <aurora/gfx.h>
+
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <string>
+#include <vector>
+
+extern "C" void fe10_os_set_turbo(float factor);   /* os_rvl.cpp */
+extern "C" int fe10_filemenu_active(void);         /* rF fn_801945C0.cpp: title file menu shown */
+
+namespace {
+
+/* ---------------- actions ---------------- */
+struct ActionInfo {
+    const char* id;
+    const char* label;
+    const char* defKeys;
+    const char* defPad;
+};
+/* order = FE10_ACT_* in input.h */
+const ActionInfo kActs[FE10_ACT_COUNT] = {
+    {"up", "Up", "Up, W", "dpup, lefty-"},
+    {"down", "Down", "Down, S", "dpdown, lefty+"},
+    {"left", "Left", "Left, A", "dpleft, leftx-"},
+    {"right", "Right", "Right, D", "dpright, leftx+"},
+    {"confirm", "Confirm (Wii 2)", "Space, Return, Mouse Left", "south"},
+    {"cancel", "Cancel (Wii 1)", "Escape, Backspace, Mouse Right", "east"},
+    {"wii_a", "Wii A", "Q", "west"},
+    {"wii_b", "Wii B", "E", "north"},
+    {"plus", "Wii +", "P", "start"},
+    {"minus", "Wii -", "M", "back"},
+    {"home", "Wii Home", "H", ""},
+    {"turbo", "Turbo", "Tab", "rightshoulder"},
+    {"menu", "Mod menu", "F1", "guide, back+start"},
+    {"texflip", "Textures Original/HD", "F2", ""},
+    {"fullscreen", "Fullscreen", "F11", ""},
+    {"rewind", "Rewind", "R", "leftshoulder"},
+    {"next_unit", "Next unit (map)", "N", "righttrigger"},
+};
+
+/* one physical input */
+struct In {
+    enum Kind : uint8_t { Key, MouseBtn, Wheel, PadBtn, PadAxis } kind = Key;
+    int code = 0;   /* scancode / SDL_BUTTON_* / wheel dir (+1 up, -1 down) / button / axis */
+    int dir = 0;    /* axes: +1, -1, 0 = trigger (positive only) */
+    bool operator==(const In& o) const { return kind == o.kind && code == o.code && dir == o.dir; }
+};
+using Chord = std::vector<In>;   /* all held */
+
+struct PadState {
+    bool btn[SDL_GAMEPAD_BUTTON_COUNT] = {};
+    float axis[SDL_GAMEPAD_AXIS_COUNT] = {};
+    std::string name;
+    /* face buttons by label (input.pad_labels = label): the SDL position whose label is A / B /
+       X / Y counts as the Xbox position of that letter (south / east / west / north). Nintendo
+       controllers carry A on the right and B at the bottom, so there A = confirm, B = cancel. */
+    int face[4] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST,
+                   SDL_GAMEPAD_BUTTON_NORTH};
+    bool swapped = false;
+};
+
+std::mutex gMtx;
+std::vector<Chord> gBind[FE10_ACT_COUNT][2];   /* [action][0 keyboard/mouse, 1 controller] */
+bool gKey[SDL_SCANCODE_COUNT];
+bool gMouse[8];
+uint64_t gWheelUntil[2];                      /* [0] up, [1] down: pulse end (ms) */
+std::map<SDL_JoystickID, PadState> gPads;
+bool gHeld[FE10_ACT_COUNT];                   /* last evaluated (main thread) */
+std::atomic<bool> gLayer{true};
+std::atomic<bool> gTurboOn{false};
+bool gTurboToggled;
+bool gUpright;
+bool gByLabel = true;   /* input.pad_labels = label | position */
+float gTurboFactor = 3.f;
+bool gTurboToggleMode;
+int gCapAction = -1, gCapCol = 0;             /* rebinding: waiting for an input */
+uint64_t gCapStart;
+bool gCapSwallow[SDL_GAMEPAD_BUTTON_COUNT];   /* captured pad buttons: keep their release from ImGui */
+std::atomic<bool> gWantFullscreen{false};
+
+/* mod menu by holding a chord (pad.menu "back+start" = Select+Start, default): a multi-input
+   binding of the Menu action toggles the menu only after it was held for input.menu_hold ms
+   (default 500). The game never sees the chord's buttons: from the moment the whole chord is
+   held until every one of its buttons is up again (latch), and for a short grace time after the
+   first of them goes down (so pressing Select a moment before Start does not reach the game as
+   a Minus press). Single bindings (F1, guide) toggle at once as before. */
+struct ChordIn {
+    In in;
+    bool held = false;
+    uint64_t downMs = 0;
+    int downFrame = 0;
+};
+std::vector<ChordIn> gChordIns;   /* inputs of multi-input Menu bindings */
+bool gChordHeld, gChordFired, gChordLatch, gMenuSingle;
+uint64_t gChordSinceMs;
+int gChordSinceFrame;
+int gFrame;                       /* game frames (fe10_input_frame) */
+/* map shortcuts (fe10_input_take_*): presses counted on the main thread, stamped with the game
+   frame in fe10_input_frame, used by the free map cursor hook within one frame or dropped */
+std::atomic<int> gNextUnitReq{0}, gBTapReq{0};
+int gNextUnitFrame = -100, gBTapFrame = -100, gCurFrame;   /* game thread */
+bool gBDown, gBOther;   /* Wii B held / another game button joined it (main thread, gMtx) */
+int gHoldMs = 500;
+int gBindCol = -1;                /* game-style menu: binding column (0 keys, 1 controller) */
+
+uint64_t nowMs() { return SDL_GetTicks(); }
+
+/* ---- names ---- */
+struct NameMap { const char* name; int code; };
+const NameMap kPadBtn[] = {
+    {"south", SDL_GAMEPAD_BUTTON_SOUTH}, {"east", SDL_GAMEPAD_BUTTON_EAST}, {"west", SDL_GAMEPAD_BUTTON_WEST},
+    {"north", SDL_GAMEPAD_BUTTON_NORTH}, {"back", SDL_GAMEPAD_BUTTON_BACK}, {"guide", SDL_GAMEPAD_BUTTON_GUIDE},
+    {"start", SDL_GAMEPAD_BUTTON_START}, {"leftstick", SDL_GAMEPAD_BUTTON_LEFT_STICK},
+    {"rightstick", SDL_GAMEPAD_BUTTON_RIGHT_STICK}, {"leftshoulder", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+    {"rightshoulder", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER}, {"dpup", SDL_GAMEPAD_BUTTON_DPAD_UP},
+    {"dpdown", SDL_GAMEPAD_BUTTON_DPAD_DOWN}, {"dpleft", SDL_GAMEPAD_BUTTON_DPAD_LEFT},
+    {"dpright", SDL_GAMEPAD_BUTTON_DPAD_RIGHT}, {"misc1", SDL_GAMEPAD_BUTTON_MISC1},
+    {"paddle1", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1}, {"paddle2", SDL_GAMEPAD_BUTTON_LEFT_PADDLE1},
+    {"paddle3", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2}, {"paddle4", SDL_GAMEPAD_BUTTON_LEFT_PADDLE2},
+    {"touchpad", SDL_GAMEPAD_BUTTON_TOUCHPAD},
+};
+/* labels for the menu: Xbox / PlayStation names */
+const NameMap kPadLabel[] = {
+    {"A / Cross", SDL_GAMEPAD_BUTTON_SOUTH}, {"B / Circle", SDL_GAMEPAD_BUTTON_EAST},
+    {"X / Square", SDL_GAMEPAD_BUTTON_WEST}, {"Y / Triangle", SDL_GAMEPAD_BUTTON_NORTH},
+    {"View / Share", SDL_GAMEPAD_BUTTON_BACK}, {"Xbox / PS", SDL_GAMEPAD_BUTTON_GUIDE},
+    {"Menu / Options", SDL_GAMEPAD_BUTTON_START}, {"L-Stick press", SDL_GAMEPAD_BUTTON_LEFT_STICK},
+    {"R-Stick press", SDL_GAMEPAD_BUTTON_RIGHT_STICK}, {"LB / L1", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+    {"RB / R1", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER}, {"D-Pad Up", SDL_GAMEPAD_BUTTON_DPAD_UP},
+    {"D-Pad Down", SDL_GAMEPAD_BUTTON_DPAD_DOWN}, {"D-Pad Left", SDL_GAMEPAD_BUTTON_DPAD_LEFT},
+    {"D-Pad Right", SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
+};
+const NameMap kPadAxis[] = {
+    {"leftx", SDL_GAMEPAD_AXIS_LEFTX}, {"lefty", SDL_GAMEPAD_AXIS_LEFTY}, {"rightx", SDL_GAMEPAD_AXIS_RIGHTX},
+    {"righty", SDL_GAMEPAD_AXIS_RIGHTY}, {"lefttrigger", SDL_GAMEPAD_AXIS_LEFT_TRIGGER},
+    {"righttrigger", SDL_GAMEPAD_AXIS_RIGHT_TRIGGER},
+};
+
+std::string trim(std::string s) {
+    size_t a = s.find_first_not_of(" \t"), b = s.find_last_not_of(" \t");
+    return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
+}
+
+bool parseIn(const std::string& t, In& in) {
+    std::string s = trim(t);
+    if (s.empty()) return false;
+    std::string l = s;
+    for (char& c : l) c = (char)tolower((unsigned char)c);
+    if (l == "mouse left") return in = {In::MouseBtn, SDL_BUTTON_LEFT}, true;
+    if (l == "mouse right") return in = {In::MouseBtn, SDL_BUTTON_RIGHT}, true;
+    if (l == "mouse middle") return in = {In::MouseBtn, SDL_BUTTON_MIDDLE}, true;
+    if (l == "mouse x1") return in = {In::MouseBtn, SDL_BUTTON_X1}, true;
+    if (l == "mouse x2") return in = {In::MouseBtn, SDL_BUTTON_X2}, true;
+    if (l == "wheel up") return in = {In::Wheel, 1}, true;
+    if (l == "wheel down") return in = {In::Wheel, -1}, true;
+    for (const NameMap& m : kPadBtn)
+        if (l == m.name) return in = {In::PadBtn, m.code}, true;
+    for (const NameMap& m : kPadAxis) {
+        size_t n = strlen(m.name);
+        if (l.compare(0, n, m.name) != 0) continue;
+        if (l.size() == n) return in = {In::PadAxis, m.code, 0}, true;
+        if (l.size() == n + 1 && (l[n] == '+' || l[n] == '-')) return in = {In::PadAxis, m.code, l[n] == '+' ? 1 : -1}, true;
+    }
+    SDL_Scancode sc = SDL_GetScancodeFromName(s.c_str());
+    if (sc != SDL_SCANCODE_UNKNOWN) return in = {In::Key, (int)sc}, true;
+    return false;
+}
+
+std::string inName(const In& in) {
+    switch (in.kind) {
+    case In::Key: return SDL_GetScancodeName((SDL_Scancode)in.code);
+    case In::MouseBtn:
+        return in.code == SDL_BUTTON_LEFT ? "Mouse Left" : in.code == SDL_BUTTON_RIGHT ? "Mouse Right"
+             : in.code == SDL_BUTTON_MIDDLE ? "Mouse Middle" : in.code == SDL_BUTTON_X1 ? "Mouse X1" : "Mouse X2";
+    case In::Wheel: return in.code > 0 ? "Wheel Up" : "Wheel Down";
+    case In::PadBtn:
+        for (const NameMap& m : kPadBtn)
+            if (m.code == in.code) return m.name;
+        return "?";
+    case In::PadAxis:
+        for (const NameMap& m : kPadAxis)
+            if (m.code == in.code) return std::string(m.name) + (in.dir > 0 ? "+" : in.dir < 0 ? "-" : "");
+        return "?";
+    }
+    return "?";
+}
+
+/* human-readable (menu) */
+std::string inLabel(const In& in) {
+    switch (in.kind) {
+    case In::Key: {
+        const char* n = SDL_GetScancodeName((SDL_Scancode)in.code);
+        return n && *n ? n : "?";
+    }
+    case In::MouseBtn:
+        return in.code == SDL_BUTTON_LEFT ? "Mouse Left" : in.code == SDL_BUTTON_RIGHT ? "Mouse Right"
+             : in.code == SDL_BUTTON_MIDDLE ? "Mouse Middle" : "Mouse Side Button";
+    case In::Wheel: return in.code > 0 ? "Wheel Up" : "Wheel Down";
+    case In::PadBtn:
+        for (const NameMap& m : kPadLabel)
+            if (m.code == in.code) return m.name;
+        return inName(in);
+    case In::PadAxis: {
+        static const char* names[] = {"L-Stick", "L-Stick", "R-Stick", "R-Stick", "LT / L2", "RT / R2"};
+        std::string s = in.code < 6 ? names[in.code] : "Axis";
+        if (in.code <= SDL_GAMEPAD_AXIS_RIGHTY) {
+            bool x = in.code == SDL_GAMEPAD_AXIS_LEFTX || in.code == SDL_GAMEPAD_AXIS_RIGHTX;
+            s += x ? (in.dir > 0 ? " Right" : " Left") : (in.dir > 0 ? " Down" : " Up");
+        }
+        return s;
+    }
+    }
+    return "?";
+}
+
+std::string chordName(const Chord& c, bool label) {
+    std::string s;
+    for (const In& in : c) s += (s.empty() ? "" : "+") + (label ? inLabel(in) : inName(in));
+    return s;
+}
+
+std::vector<Chord> parseList(const std::string& v) {
+    std::vector<Chord> out;
+    size_t a = 0;
+    while (a <= v.size()) {
+        size_t b = v.find(',', a);
+        if (b == std::string::npos) b = v.size();
+        std::string item = v.substr(a, b - a);
+        Chord ch;
+        bool ok = true;
+        In in;
+        if (parseIn(item, in)) ch.push_back(in);   /* whole item, e.g. "Keypad +" or "leftx+" */
+        else {
+            /* chord "back+start"; an axis inside a chord keeps its sign: "leftx++start" */
+            std::vector<std::string> tok;
+            for (size_t p = 0;;) {
+                size_t q = item.find('+', p);
+                tok.push_back(item.substr(p, q == std::string::npos ? std::string::npos : q - p));
+                if (q == std::string::npos) break;
+                p = q + 1;
+            }
+            for (size_t i = 0; i < tok.size(); i++) {
+                if (trim(tok[i]).empty()) continue;
+                if (i + 1 < tok.size() && trim(tok[i + 1]).empty() && parseIn(tok[i] + "+", in) && in.kind == In::PadAxis) {
+                    ch.push_back(in);
+                    i++;
+                } else if (parseIn(tok[i], in)) ch.push_back(in);
+                else ok = false;
+            }
+        }
+        if (ok && !ch.empty()) out.push_back(ch);
+        a = b + 1;
+    }
+    return out;
+}
+
+std::string listName(const std::vector<Chord>& l) {
+    std::string s;
+    for (const Chord& c : l) s += (s.empty() ? "" : ", ") + chordName(c, false);
+    return s;
+}
+
+std::string settingKey(int a, int col) { return std::string("input.") + (col ? "pad." : "key.") + kActs[a].id; }
+
+void loadBindings() {
+    for (int a = 0; a < FE10_ACT_COUNT; a++)
+        for (int col = 0; col < 2; col++) {
+            std::string v = fe10_setting(settingKey(a, col).c_str(), col ? kActs[a].defPad : kActs[a].defKeys);
+            gBind[a][col] = parseList(v);
+        }
+    gUpright = strcmp(fe10_setting("input.dpad", "sideways"), "upright") == 0;
+    gLayer = fe10_setting_bool("input.layer", 1) != 0;
+    gByLabel = strcmp(fe10_setting("input.pad_labels", "label"), "position") != 0;
+    std::string f = fe10_setting("speed.turbo_factor", "3");
+    gTurboFactor = f == "max" ? 0.f : (float)atof(f.c_str());
+    if (gTurboFactor < 1.f && f != "max") gTurboFactor = 3.f;
+    gTurboToggleMode = strcmp(fe10_setting("speed.turbo_mode", "hold"), "toggle") == 0;
+    gHoldMs = fe10_setting_int("input.menu_hold", 500);
+    if (gHoldMs < 0) gHoldMs = 0;
+    gChordIns.clear();
+    for (int col = 0; col < 2; col++)
+        for (const Chord& c : gBind[FE10_ACT_MENU][col]) {
+            if (c.size() < 2) continue;
+            for (const In& in : c) {
+                bool dup = false;
+                for (const ChordIn& x : gChordIns) dup |= x.in == in;
+                if (!dup) gChordIns.push_back({in});
+            }
+        }
+}
+
+/* ---- state ---- */
+bool inHeld(const In& in) {
+    switch (in.kind) {
+    case In::Key: return in.code > 0 && in.code < SDL_SCANCODE_COUNT && gKey[in.code];
+    case In::MouseBtn: return in.code > 0 && in.code < 8 && gMouse[in.code];
+    case In::Wheel: return nowMs() < gWheelUntil[in.code > 0 ? 0 : 1];
+    case In::PadBtn:
+        for (auto& [id, p] : gPads)
+            if (in.code >= 0 && in.code < SDL_GAMEPAD_BUTTON_COUNT && p.btn[in.code]) return true;
+        return false;
+    case In::PadAxis:
+        for (auto& [id, p] : gPads) {
+            if (in.code < 0 || in.code >= SDL_GAMEPAD_AXIS_COUNT) continue;
+            float v = p.axis[in.code];
+            if (in.dir == 0 ? v > 0.5f : v * (float)in.dir > 0.5f) return true;
+        }
+        return false;
+    }
+    return false;
+}
+bool actHeld(int a) {
+    for (int col = 0; col < 2; col++)
+        for (const Chord& c : gBind[a][col]) {
+            bool all = !c.empty();
+            for (const In& in : c) all &= inHeld(in);
+            if (all) return true;
+        }
+    return false;
+}
+
+/* turbo factor 0 = "Max": fast forward (os_rvl.cpp), the game runs as fast as the host can
+   compute and draw; FE10_FAST keeps it on regardless of the key */
+std::atomic<float> gSceneSpeed{1.f};   /* mod menu Tempo: factor for the current scene (gameplay.cpp) */
+/* Turbo pauses while a game button is held (2026-11-25: with turbo on, a short A press
+   to advance a dialogue often counted twice). The game sees how long a button is held in its
+   own frames: a 0.1 s tap is 6 frames at 1x but 18 at 3x, long enough for the talk window to
+   finish the text and then take the still-held button as the next "advance". With the clock
+   at 1x while any game button is down, every press lasts as many game frames as without
+   turbo, so turbo never changes the controls; the game speeds up again on release. */
+/* The same holds for the mod menu's scene tempo (windows / battle / enemy phase at 2x etc.,
+   gSceneSpeed): it speeds up the talk windows with the turbo key off, so the pause applies to it
+   too (2026-12-08: dialogue lines were still skipped twice). A mouse click counts as held while
+   the game sees it (mouse.cpp turns it into a button press on the game thread, after the click's
+   own event: updatePause() from fe10_input_port_buttons). */
+bool gTurboPaused;   /* gMtx held */
+bool gMousePressed;  /* gMtx held: the game sees the left click as a button right now */
+void applyTurbo(bool on) {
+    static const bool envFast = getenv("FE10_FAST") && atoi(getenv("FE10_FAST")) > 0;
+    if (getenv("FE10_TRACE_TURBO")) fprintf(stderr, "fe10: turbo clock %s%s\n", on ? "on" : "off", gTurboPaused ? " (paused: button held)" : "");
+    if (gTurboPaused && (on || gSceneSpeed.load() != 1.f)) {   /* also not the scene tempo: plain 1x while the button is down */
+        fe10_os_set_turbo(1.f);
+        fe10_os_set_fast(envFast);
+        return;
+    }
+    fe10_os_set_turbo(on && gTurboFactor >= 1.f ? gTurboFactor : on ? 1.f : gSceneSpeed.load());
+    fe10_os_set_fast((on && gTurboFactor < 1.f) || envFast);
+}
+void setTurbo(bool on) {
+    if (gTurboOn.exchange(on) == on) return;
+    applyTurbo(on);
+    /* vsync would cap turbo at the display rate */
+    aurora_enable_vsync(on ? false : fe10_setting_bool("graphics.vsync", 0) != 0);
+    if (on && gTurboFactor < 1.f) fprintf(stderr, "fe10: turbo on (max)\n");
+    else fprintf(stderr, "fe10: turbo %s (%.1fx)\n", on ? "on" : "off", on ? gTurboFactor : 1.f);
+}
+
+/* turbo and scene tempo pause while a game button is held (applyTurbo); gMtx held */
+void updatePause() {
+    bool game = gMousePressed;
+    for (int a = 0; a < FE10_ACT_TURBO; a++) game |= gHeld[a];
+    if (game != gTurboPaused) {
+        gTurboPaused = game;
+        applyTurbo(gTurboOn);
+    }
+}
+
+/* after every event (main thread, gMtx held): edges of the port actions */
+void evaluate() {
+    bool menu = fe10_mods_menu_open();
+    for (int a = 0; a < FE10_ACT_COUNT; a++) {
+        bool h = gCapAction < 0 && actHeld(a);
+        bool rise = h && !gHeld[a];
+        bool fall = !h && gHeld[a];
+        gHeld[a] = h;
+        switch (a) {
+        case FE10_ACT_MENU: {
+            bool single = false, multi = false;
+            if (gCapAction < 0)
+                for (int col = 0; col < 2; col++)
+                    for (const Chord& c : gBind[a][col]) {
+                        bool all = !c.empty();
+                        for (const In& in : c) all &= inHeld(in);
+                        if (all) (c.size() > 1 ? multi : single) = true;
+                    }
+            if (single && !gMenuSingle) fe10_mods_menu_toggle();
+            gMenuSingle = single;
+            if (multi && !gChordHeld) {
+                gChordHeld = true, gChordFired = false, gChordLatch = true;
+                gChordSinceMs = nowMs(), gChordSinceFrame = gFrame;
+            } else if (!multi) {
+                gChordHeld = false;
+            }
+            break;
+        }
+        case FE10_ACT_TEXFLIP:
+            if (rise) fe10_mods_flip_textures();
+            break;
+        case FE10_ACT_FULLSCREEN:
+            if (rise) gWantFullscreen = true;
+            break;
+        case FE10_ACT_REWIND:
+            if (rise && !menu) fe10_rewind_request();
+            break;
+        case FE10_ACT_NEXT_UNIT:
+            if (rise && !menu && !fe10_rewind_overlay_open()) gNextUnitReq++;
+            break;
+        case FE10_ACT_TURBO:
+            if (gTurboToggleMode) {
+                if (rise && !menu) gTurboToggled = !gTurboToggled;
+            } else {
+                gTurboToggled = h;
+            }
+            (void)fall;
+            break;
+        default: break;
+        }
+    }
+    updatePause();
+    setTurbo(gTurboToggled && !menu);
+    /* Wii B (Y) tapped alone: on its own it does nothing on the map (it is the modifier of
+       B+2 = next unit, B+1 = unit status, B+d-pad); released without any other game button
+       having joined it, it toggles the danger zone (gameplay.cpp) */
+    {
+        bool b = gHeld[FE10_ACT_WII_B];
+        bool other = gHeld[FE10_ACT_NEXT_UNIT];
+        for (int a = 0; a < FE10_ACT_TURBO; a++)
+            if (a != FE10_ACT_WII_B && gHeld[a]) other = true;
+        bool blocked = menu || fe10_rewind_overlay_open();
+        if (b && !gBDown) gBOther = other || blocked;
+        else if (b) gBOther |= other || blocked;
+        else if (gBDown && !gBOther && !blocked) gBTapReq++;
+        gBDown = b;
+    }
+    /* chord inputs: press times, latch release */
+    bool any = false;
+    for (ChordIn& c : gChordIns) {
+        bool h = inHeld(c.in);
+        if (h && !c.held) c.downMs = nowMs(), c.downFrame = gFrame;
+        c.held = h;
+        any |= h;
+    }
+    if (!any) gChordLatch = false;
+}
+
+/* the menu chord was held long enough (gMtx held; fast-forward test runs count frames) */
+void chordTick() {
+    if (!gChordHeld || gChordFired) return;
+    bool done = fe10_os_fast() ? gFrame - gChordSinceFrame >= gHoldMs * 60 / 1000
+                               : nowMs() - gChordSinceMs >= (uint64_t)gHoldMs;
+    if (!done) return;
+    gChordFired = true;
+    fprintf(stderr, "fe10: menu chord held (%s)\n", fe10_mods_menu_open() ? "close" : "open");
+    fe10_mods_menu_toggle();
+}
+
+/* actions the game must not see now because of the menu chord (gMtx held) */
+uint32_t chordBlocked() {
+    uint32_t blocked = 0;
+    for (const ChordIn& c : gChordIns) {
+        if (!c.held) continue;
+        bool grace = fe10_os_fast() ? gFrame - c.downFrame < 8 : nowMs() - c.downMs < 150;
+        if (!gChordLatch && !grace) continue;
+        for (int a = 0; a < FE10_ACT_COUNT; a++)
+            for (int col = 0; col < 2; col++)
+                for (const Chord& ch : gBind[a][col])
+                    for (const In& in : ch)
+                        if (in == c.in) blocked |= 1u << a;
+    }
+    return blocked;
+}
+
+/* controller -> Dear ImGui gamepad navigation while the menu is open */
+void imguiPadButton(int b, bool down) {
+    if (!ImGui::GetCurrentContext()) return;
+    static const struct { int b; ImGuiKey k; } map[] = {
+        {SDL_GAMEPAD_BUTTON_SOUTH, ImGuiKey_GamepadFaceDown}, {SDL_GAMEPAD_BUTTON_EAST, ImGuiKey_GamepadFaceRight},
+        {SDL_GAMEPAD_BUTTON_WEST, ImGuiKey_GamepadFaceLeft}, {SDL_GAMEPAD_BUTTON_NORTH, ImGuiKey_GamepadFaceUp},
+        {SDL_GAMEPAD_BUTTON_DPAD_UP, ImGuiKey_GamepadDpadUp}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN, ImGuiKey_GamepadDpadDown},
+        {SDL_GAMEPAD_BUTTON_DPAD_LEFT, ImGuiKey_GamepadDpadLeft}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, ImGuiKey_GamepadDpadRight},
+        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, ImGuiKey_GamepadL1}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, ImGuiKey_GamepadR1},
+        {SDL_GAMEPAD_BUTTON_START, ImGuiKey_GamepadStart}, {SDL_GAMEPAD_BUTTON_BACK, ImGuiKey_GamepadBack},
+    };
+    for (auto& m : map)
+        if (m.b == b) ImGui::GetIO().AddKeyEvent(m.k, down);
+}
+void imguiPadAxis(int axis, float v) {
+    if (!ImGui::GetCurrentContext()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    auto an = [&](ImGuiKey neg, ImGuiKey pos) {
+        io.AddKeyAnalogEvent(neg, v < -0.3f, v < -0.3f ? -v : 0.f);
+        io.AddKeyAnalogEvent(pos, v > 0.3f, v > 0.3f ? v : 0.f);
+    };
+    if (axis == SDL_GAMEPAD_AXIS_LEFTX) an(ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight);
+    else if (axis == SDL_GAMEPAD_AXIS_LEFTY) an(ImGuiKey_GamepadLStickUp, ImGuiKey_GamepadLStickDown);
+}
+
+bool imguiWantsMouse() { return ImGui::GetCurrentContext() && fe10_mods_menu_open() && ImGui::GetIO().WantCaptureMouse; }
+
+/* face button labels of a newly connected gamepad (see PadState::face) */
+void readLabels(PadState& p, SDL_Gamepad* g) {
+    p.swapped = false;
+    for (int b = SDL_GAMEPAD_BUTTON_SOUTH; b <= SDL_GAMEPAD_BUTTON_NORTH; b++) p.face[b] = b;
+    if (!g) return;
+    for (int b = SDL_GAMEPAD_BUTTON_SOUTH; b <= SDL_GAMEPAD_BUTTON_NORTH; b++) {
+        int to = b;
+        switch (SDL_GetGamepadButtonLabel(g, (SDL_GamepadButton)b)) {
+        case SDL_GAMEPAD_BUTTON_LABEL_A: to = SDL_GAMEPAD_BUTTON_SOUTH; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_B: to = SDL_GAMEPAD_BUTTON_EAST; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_X: to = SDL_GAMEPAD_BUTTON_WEST; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_Y: to = SDL_GAMEPAD_BUTTON_NORTH; break;
+        default: break;   /* PlayStation shapes, unknown: keep the position */
+        }
+        p.face[b] = to;
+        p.swapped |= to != b;
+    }
+}
+/* the button a binding sees for SDL position b of this pad */
+int faceButton(const PadState& p, int b) {
+    if (!gByLabel || b < SDL_GAMEPAD_BUTTON_SOUTH || b > SDL_GAMEPAD_BUTTON_NORTH) return b;
+    return p.face[b];
+}
+
+/* rebinding: the next input of the right kind becomes the binding (gMtx held) */
+bool capture(const In& in) {
+    if (gCapAction < 0) return false;
+    if ((gCapCol == 1) != (in.kind == In::PadBtn || in.kind == In::PadAxis)) return false;
+    gBind[gCapAction][gCapCol] = {Chord{in}};
+    fe10_setting_set(settingKey(gCapAction, gCapCol).c_str(), listName(gBind[gCapAction][gCapCol]).c_str());
+    fe10_settings_save();
+    fprintf(stderr, "fe10: input %s -> %s\n", settingKey(gCapAction, gCapCol).c_str(), inName(in).c_str());
+    if (in.kind == In::PadBtn && in.code >= 0 && in.code < SDL_GAMEPAD_BUTTON_COUNT) gCapSwallow[in.code] = true;
+    gCapAction = -1;
+    return true;
+}
+
+} // namespace
+
+extern "C" {
+
+void fe10_input_init(void) {
+    std::lock_guard lk{gMtx};
+    loadBindings();
+}
+
+void fe10_input_event(const void* ev) {
+    const SDL_Event* e = (const SDL_Event*)ev;
+    if (getenv("FE10_TRACE_PADEV") && e->type >= 0x600 && e->type < 0x700) fprintf(stderr, "fe10: sdl event 0x%x\n", e->type);
+    std::lock_guard lk{gMtx};
+    bool menu = fe10_mods_menu_open();
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP: {
+        int sc = e->key.scancode;
+        bool down = e->type == SDL_EVENT_KEY_DOWN;
+        if (down && !e->key.repeat && gCapAction >= 0) {
+            if (sc == SDL_SCANCODE_ESCAPE) gCapAction = -1;
+            else if (capture({In::Key, sc})) return;
+        }
+        if (sc > 0 && sc < SDL_SCANCODE_COUNT) gKey[sc] = down;
+        /* Cmd+F / Cmd+Return: fullscreen (Mac shortcut) */
+        if (down && !e->key.repeat && (e->key.mod & SDL_KMOD_GUI) && (sc == SDL_SCANCODE_F || sc == SDL_SCANCODE_RETURN))
+            gWantFullscreen = true;
+        break;
+    }
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP: {
+        if (e->button.which == SDL_TOUCH_MOUSEID) return;   /* synthesized from touch (touch.cpp) */
+        bool down = e->type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        int b = e->button.button;
+        if (down && imguiWantsMouse()) return;
+        if (down && gCapAction >= 0 && capture({In::MouseBtn, b})) return;
+        if (b == SDL_BUTTON_LEFT && !menu) {   /* mouse.cpp: point at a tile or menu entry first */
+            int ww = 0, wh = 0;
+            if (SDL_Window* w = SDL_GetWindowFromID(e->button.windowID)) SDL_GetWindowSize(w, &ww, &wh);
+            if (fe10_mouse_left(down, e->button.x, e->button.y, (float)ww, (float)wh)) {
+                gMouse[b] = false;
+                return;
+            }
+        }
+        if (b > 0 && b < 8) gMouse[b] = down;
+        break;
+    }
+    case SDL_EVENT_MOUSE_MOTION: {
+        if (e->motion.which == SDL_TOUCH_MOUSEID) return;
+        fe10_pointer_update(menu && fe10_gamemenu_classic());   /* pointer.cpp: gauntlet over the game and the game-style menu */
+        if (menu) return;
+        int ww = 0, wh = 0;
+        if (SDL_Window* w = SDL_GetWindowFromID(e->motion.windowID)) SDL_GetWindowSize(w, &ww, &wh);
+        fe10_mouse_motion(e->motion.x, e->motion.y, (float)ww, (float)wh);
+        return;
+    }
+    case SDL_EVENT_MOUSE_WHEEL: {
+        if (e->wheel.which == SDL_TOUCH_MOUSEID || imguiWantsMouse()) return;
+        float y = e->wheel.y * (e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.f : 1.f);
+        if (std::fabs(y) < 0.5f) return;
+        int d = y > 0 ? 1 : -1;
+        if (gCapAction >= 0 && capture({In::Wheel, d})) return;
+        gWheelUntil[d > 0 ? 0 : 1] = nowMs() + 90;   /* one notch = a short press */
+        if (!menu) fe10_mouse_wheel(d);   /* mouse.cpp: a d-pad step in lists and menus */
+        break;
+    }
+    case SDL_EVENT_GAMEPAD_ADDED: {
+        PadState& p = gPads[e->gdevice.which];
+        SDL_Gamepad* g = SDL_GetGamepadFromID(e->gdevice.which);
+        if (g) p.name = SDL_GetGamepadName(g) ? SDL_GetGamepadName(g) : "";
+        if (p.name.empty()) p.name = SDL_GetGamepadNameForID(e->gdevice.which) ? SDL_GetGamepadNameForID(e->gdevice.which) : "Controller";
+        readLabels(p, g);
+        fprintf(stderr, "fe10: controller connected: %s%s\n", p.name.c_str(),
+                p.swapped ? " (A/B X/Y by label: Nintendo layout)" : "");
+        break;
+    }
+    case SDL_EVENT_GAMEPAD_REMOVED:
+        gPads.erase(e->gdevice.which);
+        break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP: {
+        bool down = e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+        int b = e->gbutton.button;
+        if (b < 0 || b >= SDL_GAMEPAD_BUTTON_COUNT) return;
+        PadState& p = gPads[e->gbutton.which];
+        b = faceButton(p, b);
+        if (down && gCapAction >= 0 && capture({In::PadBtn, b})) {
+            p.btn[b] = true;
+            gHeld[FE10_ACT_MENU] = true;   /* a captured button never toggles the menu */
+            gMenuSingle = true;
+            return;
+        }
+        p.btn[b] = down;
+        if (!down && gCapSwallow[b]) gCapSwallow[b] = false;
+        else if (menu || !down) imguiPadButton(b, down);
+        break;
+    }
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+        int a = e->gaxis.axis;
+        if (a < 0 || a >= SDL_GAMEPAD_AXIS_COUNT) return;
+        float v = e->gaxis.value / 32767.f;
+        if (v < -1.f) v = -1.f;
+        PadState& p = gPads[e->gaxis.which];
+        float old = p.axis[a];
+        p.axis[a] = v;
+        if (gCapAction >= 0 && gCapCol == 1 && std::fabs(v) > 0.6f && std::fabs(old) <= 0.6f) {
+            bool trig = a == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || a == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+            if (capture({In::PadAxis, a, trig ? 0 : (v > 0 ? 1 : -1)})) return;
+        }
+        if (menu) imguiPadAxis(a, v);
+        break;
+    }
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        memset(gKey, 0, sizeof gKey);
+        memset(gMouse, 0, sizeof gMouse);
+        break;
+    default:
+        return;
+    }
+    evaluate();
+}
+
+/* FE10_INPUT_SIM="F:NAME[:N];..." (tests without a keyboard/controller): from frame F, the input
+   NAME (binding syntax: "Space", "Tab", "south", "leftx+", "Mouse Left") is held for N frames
+   (default 10), as if it came from a real device (fake controller id 0x7FFF) */
+static void simulate(int frame) {
+    static const char* spec = getenv("FE10_INPUT_SIM");
+    static int left[32];
+    static In ins[32];
+    if (!spec) return;
+    int idx = 0;
+    bool changed = false;
+    for (const char* p = spec; *p && idx < 32; idx++) {
+        int f = atoi(p);
+        const char* c = strchr(p, ':');
+        if (!c) break;
+        const char* semi = strchr(p, ';');
+        std::string rest(c + 1, semi ? (size_t)(semi - c - 1) : strlen(c + 1));
+        int n = 10;
+        size_t c2 = rest.rfind(':');
+        if (c2 != std::string::npos) n = atoi(rest.c_str() + c2 + 1), rest = rest.substr(0, c2);
+        auto set = [&](const In& in, bool on) {
+            changed = true;
+            if (in.kind == In::Key) gKey[in.code] = on;
+            else if (in.kind == In::MouseBtn) gMouse[in.code] = on;
+            else if (in.kind == In::PadBtn) gPads[0x7FFF].btn[in.code] = on;
+            else if (in.kind == In::PadAxis) gPads[0x7FFF].axis[in.code] = on ? (in.dir < 0 ? -1.f : 1.f) : 0.f;
+        };
+        if (frame == f && parseIn(rest, ins[idx])) {
+            fprintf(stderr, "fe10: input sim %s for %d frames (frame %d)\n", rest.c_str(), n, frame);
+            set(ins[idx], true);
+            left[idx] = n;
+        } else if (left[idx] > 0 && --left[idx] == 0) {
+            set(ins[idx], false);
+        }
+        if (!semi) break;
+        p = semi + 1;
+    }
+    if (changed) evaluate();
+}
+
+/* FE10_VPAD=switch|xbox (tests of the label mapping without real hardware): attach an SDL
+   virtual gamepad with the USB ids of a Switch Pro / Xbox controller at frame 2.
+   FE10_VPAD_PRESS="F:POS[:N];..." holds the gamepad button at SDL POSITION POS (south east west
+   north start back ..., or a full axis such as righttrigger / leftx-) for N frames (default 10). The presses run through SDL's own gamepad
+   events, so they hit the same label mapping as a real controller. */
+static void virtualPad(int frame) {
+    static const char* kind = getenv("FE10_VPAD");
+    static const char* spec = getenv("FE10_VPAD_PRESS");
+    static SDL_Joystick* joy;
+    static int left[32], btn[32];
+    if (!kind) return;
+    if (frame == 2) {
+        /* Aurora opens the gamepad subsystem only with a window; FE10_OFFSCREEN runs need it here */
+        SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD);
+        SDL_VirtualJoystickDesc d;
+        SDL_INIT_INTERFACE(&d);
+        d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        bool sw = strcmp(kind, "switch") == 0;
+        d.vendor_id = sw ? 0x057e : 0x045e;
+        d.product_id = sw ? 0x2009 : 0x0b12;
+        d.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        d.name = sw ? "Virtual Switch Pro Controller" : "Virtual Xbox Controller";
+        SDL_JoystickID id = SDL_AttachVirtualJoystick(&d);
+        joy = id ? SDL_OpenJoystick(id) : nullptr;
+        fprintf(stderr, "fe10: virtual pad %s: %s (gamepad %d, type %d)\n", kind, joy ? "attached" : SDL_GetError(),
+                id ? (int)SDL_IsGamepad(id) : -1, id ? (int)SDL_GetGamepadTypeForID(id) : -1);
+    }
+    if (!joy || !spec) return;
+    int idx = 0;
+    for (const char* p = spec; *p && idx < 32; idx++) {
+        int f = atoi(p);
+        const char* c = strchr(p, ':');
+        if (!c) break;
+        const char* semi = strchr(p, ';');
+        std::string rest(c + 1, semi ? (size_t)(semi - c - 1) : strlen(c + 1));
+        int n = 10;
+        size_t c2 = rest.rfind(':');
+        if (c2 != std::string::npos) n = atoi(rest.c_str() + c2 + 1), rest = rest.substr(0, c2);
+        In in;
+        if (frame == f && parseIn(rest, in) && (in.kind == In::PadBtn || in.kind == In::PadAxis)) {
+            fprintf(stderr, "fe10: virtual pad press %s (frame %d)\n", rest.c_str(), frame);
+            btn[idx] = in.kind == In::PadAxis ? 0x100 | in.code : in.code;   /* 0x100: axis */
+            left[idx] = n;
+            if (in.kind == In::PadAxis) SDL_SetJoystickVirtualAxis(joy, in.code, in.dir < 0 ? -32768 : 32767);
+            else SDL_SetJoystickVirtualButton(joy, in.code, true);
+        } else if (left[idx] > 0 && --left[idx] == 0) {
+            if (btn[idx] & 0x100) SDL_SetJoystickVirtualAxis(joy, btn[idx] & 0xFF, 0);
+            else SDL_SetJoystickVirtualButton(joy, btn[idx], false);
+        }
+        if (!semi) break;
+        p = semi + 1;
+    }
+}
+
+/* game thread, once per frame (fe10_mods_frame): fullscreen requests, test input */
+void fe10_input_frame(void) {
+    static int sFrame;
+    {
+        std::lock_guard lk{gMtx};
+        gFrame = sFrame + 1;
+        simulate(++sFrame);
+        chordTick();
+        if (gCapAction >= 0 && nowMs() - gCapStart > 6000) gCapAction = -1;   /* nothing pressed */
+    }
+    if (gNextUnitReq.exchange(0)) gNextUnitFrame = sFrame;
+    if (gBTapReq.exchange(0)) gBTapFrame = sFrame;
+    gCurFrame = sFrame;
+    fe10_mouse_frame();
+    if (sFrame == 10 && getenv("FE10_POINTER_DUMP")) fe10_pointer_update(0);   /* test: build the pointer once */
+    virtualPad(sFrame);
+    if (gWantFullscreen.exchange(false)) {
+        if (SDL_Window* w = aurora_get_window()) {
+            bool fs = (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) != 0;
+            SDL_SetWindowFullscreen(w, !fs);
+        }
+    }
+}
+
+static int takeStamp(int& f) {
+    if (gCurFrame - f > 1) return 0;
+    f = -100;
+    return 1;
+}
+int fe10_input_take_next_unit(void) {
+    if (!takeStamp(gNextUnitFrame)) return 0;
+    fprintf(stderr, "fe10: next unit (map)\n");
+    return 1;
+}
+int fe10_input_take_b_tap(void) { return takeStamp(gBTapFrame); }
+
+uint32_t fe10_input_actions(void) {
+    std::lock_guard lk{gMtx};
+    uint32_t m = 0;
+    if (gCapAction >= 0) return 0;
+    for (int a = 0; a < FE10_ACT_COUNT; a++)
+        if (actHeld(a)) m |= 1u << a;
+    return m;
+}
+
+uint32_t fe10_input_port_buttons(void) {
+    uint32_t m = fe10_touch_buttons();
+    /* nothing while the mod menu is open, and nothing until every button that was held when it
+       closed is released (the Cancel / Confirm that closed it must not reach the game) */
+    static bool sAfterMenu;
+    if (fe10_mods_menu_open() || fe10_rewind_overlay_open()) {
+        sAfterMenu = fe10_mods_menu_open();
+        return 0;
+    }
+    if (sAfterMenu) {
+        if (fe10_input_actions() & ((1u << FE10_ACT_TURBO) - 1)) return 0;
+        sAfterMenu = false;
+    }
+    if (!gLayer) return m;
+    {   /* a left click that mouse.cpp held back until the cursor was on the tile */
+        std::lock_guard lk{gMtx};
+        if (fe10_mouse_enabled()) {
+            m |= fe10_mouse_pad();   /* gauntlet chase: d-pad presses */
+            gMouse[SDL_BUTTON_LEFT] = fe10_mouse_left_held() != 0;
+            gMousePressed = gMouse[SDL_BUTTON_LEFT];
+        } else {
+            gMousePressed = false;
+        }
+        updatePause();
+    }
+    uint32_t act = fe10_input_actions();
+    {
+        std::lock_guard lk{gMtx};
+        act &= ~chordBlocked();
+    }
+    if (fe10_filemenu_active()) act &= ~(1u << FE10_ACT_MINUS);   /* opens the mod menu there (gamemenu.cpp) */
+    bool up, down, left, right;
+    up = act & (1u << FE10_ACT_UP), down = act & (1u << FE10_ACT_DOWN);
+    left = act & (1u << FE10_ACT_LEFT), right = act & (1u << FE10_ACT_RIGHT);
+    if (gUpright) {
+        if (up) m |= FE10_BTN_UP;
+        if (down) m |= FE10_BTN_DOWN;
+        if (left) m |= FE10_BTN_LEFT;
+        if (right) m |= FE10_BTN_RIGHT;
+    } else {   /* sideways: screen up = remote RIGHT, screen left = remote UP */
+        if (up) m |= FE10_BTN_RIGHT;
+        if (down) m |= FE10_BTN_LEFT;
+        if (left) m |= FE10_BTN_UP;
+        if (right) m |= FE10_BTN_DOWN;
+    }
+    static const struct { int a; uint32_t b; } btns[] = {
+        {FE10_ACT_CONFIRM, FE10_BTN_2}, {FE10_ACT_CANCEL, FE10_BTN_1}, {FE10_ACT_WII_A, FE10_BTN_A},
+        {FE10_ACT_WII_B, FE10_BTN_B}, {FE10_ACT_PLUS, FE10_BTN_PLUS}, {FE10_ACT_MINUS, FE10_BTN_MINUS},
+        {FE10_ACT_HOME, FE10_BTN_HOME},
+    };
+    for (auto& b : btns)
+        if (act & (1u << b.a)) m |= b.b;
+    return m;
+}
+
+int fe10_input_virtual_remote(void) { return gLayer || fe10_touch_enabled(); }
+int fe10_input_layer(void) { return gLayer ? 1 : 0; }
+int fe10_input_turbo(void) { return gTurboOn ? 1 : 0; }
+/* game thread, every frame: clock factor of the mod menu's per-scene tempo (battle, enemy
+   phase, windows); the turbo key wins while it is held */
+void fe10_input_set_scene_speed(float f) {
+    if (gSceneSpeed.exchange(f) == f) return;
+    if (getenv("FE10_TRACE_TALK")) fprintf(stderr, "fe10: scene speed %.1fx\n", f);
+    std::lock_guard lk{gMtx};
+    applyTurbo(gTurboOn);
+}
+float fe10_input_turbo_factor(void) { return gTurboFactor; }
+
+/* ---- mod menu page "Controls" (mods.cpp calls this inside the ImGui window) ---- */
+void fe10_input_menu(void) {
+    std::lock_guard lk{gMtx};
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    if (gCapAction >= 0 && nowMs() - gCapStart > 6000) gCapAction = -1;   /* nothing pressed */
+
+    bool layer = gLayer;
+    if (ImGui::Checkbox("Custom bindings (instead of the Aurora defaults)", &layer)) {
+        gLayer = layer;
+        fe10_setting_set("input.layer", layer ? "on" : "off");
+        fe10_settings_save();
+    }
+    {
+        bool mouse = fe10_mouse_enabled() != 0, hover = fe10_mouse_hover() != 0;
+        bool ch = ImGui::Checkbox("Mouse points at map tiles and menu entries", &mouse);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Left click moves the cursor to the tile or entry under the mouse and confirms.\n"
+                              "Off: left click is just a button (Confirm).");
+        ImGui::BeginDisabled(!mouse);
+        ch |= ImGui::Checkbox("Cursor follows the mouse without clicking", &hover);
+        ImGui::EndDisabled();
+        if (ch) fe10_mouse_set(mouse, hover);
+        bool g = fe10_pointer_gauntlet() != 0;
+        if (ImGui::Checkbox("Gauntlet as mouse pointer", &g)) fe10_pointer_set(g);
+    }
+    int dp = gUpright ? 1 : 0;
+    ImGui::TextUnformatted("Directions:");
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Wii Remote sideways", dp == 0)) dp = 0;
+    ImGui::SameLine();
+    if (ImGui::RadioButton("upright", dp == 1)) dp = 1;
+    if ((dp == 1) != gUpright) {
+        gUpright = dp == 1;
+        fe10_setting_set("input.dpad", gUpright ? "upright" : "sideways");
+        fe10_settings_save();
+    }
+    bool byLabel = gByLabel;
+    if (ImGui::Checkbox("Nintendo controllers by label (A = Confirm, B = Cancel)", &byLabel)) {
+        gByLabel = byLabel;
+        fe10_setting_set("input.pad_labels", byLabel ? "label" : "position");
+        fe10_settings_save();
+        for (auto& [id, p] : gPads) memset(p.btn, 0, sizeof p.btn);
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("On: buttons labelled like on an Xbox controller (A/B/X/Y) do the same thing.\n"
+                          "Off: by position (bottom button = Confirm, as on Xbox).\n"
+                          "PlayStation controllers are not affected.");
+    if (!gPads.empty()) {
+        for (auto& [id, p] : gPads)
+            ImGui::TextDisabled("Controller: %s%s", p.name.c_str(), p.swapped && gByLabel ? " (Nintendo labels)" : "");
+    } else {
+        ImGui::TextDisabled("No controller connected");
+    }
+
+    if (ImGui::BeginTable("bind", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV)) {
+        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 150.f);
+        ImGui::TableSetupColumn("Keyboard / Mouse");
+        ImGui::TableSetupColumn("Controller");
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 60.f);
+        ImGui::TableHeadersRow();
+        for (int a = 0; a < FE10_ACT_COUNT; a++) {
+            ImGui::PushID(a);
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(kActs[a].label);
+            for (int col = 0; col < 2; col++) {
+                ImGui::TableNextColumn();
+                ImGui::PushID(col);
+                std::string txt;
+                if (gCapAction == a && gCapCol == col) txt = col ? "Press a controller button..." : "Press a key (Esc: cancel)...";
+                else {
+                    for (const Chord& c : gBind[a][col]) txt += (txt.empty() ? "" : ", ") + chordName(c, true);
+                    if (txt.empty()) txt = "-";
+                }
+                if (ImGui::Button((txt + "###b").c_str(), ImVec2(-FLT_MIN, 0))) {
+                    gCapAction = a;
+                    gCapCol = col;
+                    gCapStart = nowMs();
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Click, then press the new key");
+                ImGui::PopID();
+            }
+            ImGui::TableNextColumn();
+            if (ImGui::SmallButton("Default")) {
+                for (int col = 0; col < 2; col++) {
+                    gBind[a][col] = parseList(col ? kActs[a].defPad : kActs[a].defKeys);
+                    fe10_setting_set(settingKey(a, col).c_str(), listName(gBind[a][col]).c_str());
+                }
+                fe10_settings_save();
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Default binding");
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (ImGui::Button("Reset all bindings")) {
+        for (int a = 0; a < FE10_ACT_COUNT; a++)
+            for (int col = 0; col < 2; col++) {
+                gBind[a][col] = parseList(col ? kActs[a].defPad : kActs[a].defKeys);
+                fe10_setting_set(settingKey(a, col).c_str(), listName(gBind[a][col]).c_str());
+            }
+        fe10_settings_save();
+    }
+    ImGui::TextDisabled("Cmd+F or F11: fullscreen. In this menu: controller D-pad + A navigate.");
+}
+
+/* ---- mod menu page "Speed" ---- */
+void fe10_input_speed_menu(void) {
+    std::lock_guard lk{gMtx};
+    static const float kF[] = {1.5f, 2.f, 3.f, 4.f, 0.f};
+    static const char* kN[] = {"1.5x", "2x", "3x", "4x", "Max"};
+    ImGui::TextUnformatted("Turbo speed:");
+    for (int i = 0; i < 5; i++) {
+        ImGui::SameLine();
+        if (ImGui::RadioButton(kN[i], std::fabs(gTurboFactor - kF[i]) < 0.01f)) {
+            gTurboFactor = kF[i];
+            char b[16];
+            snprintf(b, sizeof b, "%g", kF[i]);
+            fe10_setting_set("speed.turbo_factor", kF[i] < 1.f ? "max" : b);
+            fe10_settings_save();
+            if (gTurboOn) applyTurbo(true);
+        }
+    }
+    ImGui::TextDisabled("Max: as fast as your computer can go, sound muted.");
+    int mode = gTurboToggleMode ? 1 : 0;
+    ImGui::TextUnformatted("Turbo key:");
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Hold", mode == 0)) mode = 0;
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Toggle", mode == 1)) mode = 1;
+    if ((mode == 1) != gTurboToggleMode) {
+        gTurboToggleMode = mode == 1;
+        gTurboToggled = false;
+        fe10_setting_set("speed.turbo_mode", gTurboToggleMode ? "toggle" : "hold");
+        fe10_settings_save();
+    }
+    std::string k, p;
+    for (const Chord& c : gBind[FE10_ACT_TURBO][0]) k += (k.empty() ? "" : ", ") + chordName(c, true);
+    for (const Chord& c : gBind[FE10_ACT_TURBO][1]) p += (p.empty() ? "" : ", ") + chordName(c, true);
+    ImGui::TextDisabled("Key: %s / controller: %s (change under Controls)", k.empty() ? "-" : k.c_str(), p.empty() ? "-" : p.c_str());
+}
+
+} /* extern "C" */
+
+/* ---------------- game-style menu pages (gamemenu.cpp) ---------------- */
+
+extern "C" int fe10_input_chord_active(void) {
+    std::lock_guard lk{gMtx};
+    return gChordLatch ? 1 : 0;
+}
+
+extern "C" void fe10_input_reload(void) {
+    std::lock_guard lk{gMtx};
+    loadBindings();
+    gTurboToggled = false;
+    if (gTurboOn) applyTurbo(true);
+}
+
+namespace {
+std::string bindText(int a, int col) {
+    if (gCapAction == a && gCapCol == col) return col ? "Press a button..." : "Press a key...";
+    std::string t;
+    for (const Chord& c : gBind[a][col]) t += (t.empty() ? "" : ", ") + chordName(c, true);
+    return t.empty() ? "-" : t;
+}
+GRow reloading(GRow r) {
+    auto s = r.set;
+    r.set = [s](int i) {
+        if (s) s(i);
+        fe10_input_reload();
+    };
+    return r;
+}
+} // namespace
+
+void fe10_rows_turbo(GRows& r) {
+    r.push_back(reloading(grow_choice("Turbo speed", "speed.turbo_factor", {"1.5", "2", "3", "4", "max"},
+                                      {"1.5x", "2x", "3x", "4x", "Max"},
+                                      "How fast the game runs while turbo is on. Max: as fast as your computer can "
+                                      "go, sound muted.")));
+    {
+        std::lock_guard lk{gMtx};
+        static const float kF[] = {1.5f, 2.f, 3.f, 4.f, 0.f};
+        for (int i = 0; i < 5; i++)
+            if (std::fabs(gTurboFactor - kF[i]) < 0.01f) r.back().cur = i;
+    }
+    r.push_back(reloading(grow_choice("Turbo button", "speed.turbo_mode", {"hold", "toggle"}, {"Hold", "Toggle"},
+                                      "Hold: turbo while the button is held. Toggle: press once to switch on, again to switch off.")));
+    std::lock_guard lk{gMtx};
+    r.push_back(grow_info("Turbo: " + bindText(FE10_ACT_TURBO, 0) + " / controller " + bindText(FE10_ACT_TURBO, 1)));
+}
+
+void fe10_rows_controls(GRows& r) {
+    r.push_back(reloading(grow_toggle("Custom bindings", "input.layer",
+                                      "On: the bindings of this menu. Off: Aurora's own default mapping.", 1)));
+    {
+        GRow m;
+        m.kind = GRow::Toggle;
+        m.label = "Mouse points at tiles and menus";
+        m.names = {"Off", "On"};
+        m.cur = fe10_mouse_enabled() ? 1 : 0;
+        m.set = [](int v) { fe10_mouse_set(v, fe10_mouse_hover()); };
+        m.help = "Left click moves the cursor to the tile or entry under the mouse and confirms. Off: left click is just Confirm.";
+        r.push_back(m);
+        GRow h = m;
+        h.label = "Cursor follows the mouse";
+        h.cur = fe10_mouse_hover() ? 1 : 0;
+        h.enabled = m.cur != 0;
+        h.set = [](int v) { fe10_mouse_set(fe10_mouse_enabled(), v); };
+        h.help = "The map cursor and menu hand follow the mouse without clicking.";
+        r.push_back(h);
+        GRow g = m;
+        g.label = "Gauntlet mouse pointer";
+        g.cur = fe10_pointer_gauntlet() ? 1 : 0;
+        g.set = [](int v) { fe10_pointer_set(v); };
+        g.help = "Shows the game's gauntlet as the mouse pointer instead of the system arrow.";
+        r.push_back(g);
+    }
+    r.push_back(reloading(grow_choice("Directions", "input.dpad", {"sideways", "upright"}, {"Sideways", "Upright"},
+                                      "How screen directions map onto the Wii Remote's D-pad (sideways is the game's default).")));
+    {
+        GRow l = reloading(grow_choice("Nintendo controllers", "input.pad_labels", {"label", "position"}, {"By label", "By position"},
+                                       "By label: A confirms and B cancels on a Switch controller too, as printed. "
+                                       "By position: the bottom button confirms, as on Xbox."));
+        auto s = l.set;
+        l.set = [s](int i) {
+            s(i);
+            std::lock_guard lk{gMtx};
+            for (auto& [id, p] : gPads) memset(p.btn, 0, sizeof p.btn);
+        };
+        r.push_back(l);
+    }
+    std::lock_guard lk{gMtx};
+    if (gPads.empty()) r.push_back(grow_info("No controller connected."));
+    for (auto& [id, p] : gPads)
+        if (id != 0x7FFF) r.push_back(grow_info("Controller: " + p.name + (p.swapped && gByLabel ? " (Nintendo labels)" : "")));
+    std::string mk = bindText(FE10_ACT_MENU, 0), mp = bindText(FE10_ACT_MENU, 1);
+    r.push_back(grow_info("This menu: " + mk + " / controller " + mp + " (button pairs: hold half a second)."));
+}
+
+void fe10_rows_bindings(GRows& r) {
+    std::lock_guard lk{gMtx};
+    if (gBindCol < 0) gBindCol = gPads.empty() ? 0 : 1;
+    for (int a = 0; a < FE10_ACT_COUNT; a++) {
+        GRow b;
+        b.kind = GRow::Binding;
+        b.label = kActs[a].label;
+        b.names = {bindText(a, 0), bindText(a, 1)};
+        b.cur = gBindCol;
+        b.set = [a](int v) {
+            std::lock_guard lk{gMtx};
+            if (v & 0x10) {
+                gBindCol = v & 1;
+                return;
+            }
+            gBindCol = v & 1;
+            gCapAction = a, gCapCol = v & 1, gCapStart = nowMs();
+        };
+        b.help = "Left/Right: keys or controller. Confirm, then press the new key or button (Esc: cancel).";
+        r.push_back(b);
+    }
+    r.push_back(grow_action("Reset all bindings", [] {
+        {
+            std::lock_guard lk{gMtx};
+            for (int a = 0; a < FE10_ACT_COUNT; a++)
+                for (int col = 0; col < 2; col++) {
+                    gBind[a][col] = parseList(col ? kActs[a].defPad : kActs[a].defKeys);
+                    fe10_setting_set(settingKey(a, col).c_str(), listName(gBind[a][col]).c_str());
+                }
+            fe10_settings_save();
+        }
+        fe10_input_reload();
+        fe10_menu_sound("SFX_SYS_SELECT1");
+    }, "Every key and button back to the defaults."));
+}

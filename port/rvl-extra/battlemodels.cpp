@@ -1,0 +1,547 @@
+/* battlemodels.cpp: mod "battle models on the map" (prototype, docs/port/BATTLE_MODELS.md).
+ *
+ * The map draws every unit with its small map model from ymu/<model>/ (pack.cmp with
+ * body.gs, skeleton.g, <model>.tpl, wait/move/twait motions, plus loose <motion>_<n>.ga,
+ * paths built by rE fn_800F0B08..fn_800F0CBC). The battle scene uses the detailed model
+ * from zu/<bmodel>/ (pack.cmp with body.gs + skeleton.g, <bmodel>.tpl, motions in
+ * <weapon>.pak as <motion>_<weapon>.ga).
+ *
+ * With settings.ini map.battle_models_on_map = on (default), DVDInit (dvd_rvl.cpp) asks this file
+ * for replacement data: for every mapped map model, each file of ymu/<model>/ that exists
+ * on the disc is rebuilt in memory from the battle model (same entry, new data). The map
+ * code then loads the battle skeleton, body, texture and motions instead and needs no
+ * change; it places, rotates and animates the model as before. Map motion names are mapped
+ * to battle motions (wait -> pois, move -> move or pois, atk -> att1, ...).
+ *
+ * Takes effect at the next start (like the other file mods). Battle models are about half
+ * as tall as the big-headed map models: the map unit's world matrix (rE fn_800F7A98) is
+ * scaled by map.battle_models_scale (default 1.8) for the replaced models. (A scale on the
+ * skeleton's root node has no effect: the model instance rebuilds the root.)
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <map>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "fe10/endian.h"
+#include "fe10/mods.h"
+
+/* dvd_rvl.cpp */
+bool fe10_dvd_read_disc(const std::string& path, std::vector<uint8_t>& out);
+std::vector<std::string> fe10_dvd_list(const std::string& dir);
+void fe10_dvd_replace(const std::string& path, std::vector<uint8_t>&& data);
+void fe10_dvd_add_virtual(const std::string& path, std::vector<uint8_t>&& data);
+
+namespace {
+typedef std::vector<uint8_t> Bytes;
+
+uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+void put32(Bytes& b, size_t o, uint32_t v) {
+    b[o] = (uint8_t)(v >> 24); b[o + 1] = (uint8_t)(v >> 16); b[o + 2] = (uint8_t)(v >> 8); b[o + 3] = (uint8_t)v;
+}
+
+/* LZ77 type 0x10 (docs/formats/containers.md) */
+bool lzDecode(const Bytes& in, Bytes& out) {
+    if (in.size() < 4 || in[0] != 0x10) return false;
+    size_t n = in[1] | in[2] << 8 | in[3] << 16, p = 4;
+    if (!n) { if (in.size() < 8) return false; n = in[4] | in[5] << 8 | in[6] << 16 | (size_t)in[7] << 24; p = 8; }
+    out.clear();
+    out.reserve(n);
+    while (out.size() < n && p < in.size()) {
+        uint8_t flags = in[p++];
+        for (int i = 0; i < 8 && out.size() < n; i++, flags <<= 1) {
+            if (!(flags & 0x80)) {
+                if (p >= in.size()) return false;
+                out.push_back(in[p++]);
+            } else {
+                if (p + 1 >= in.size()) return false;
+                size_t len = (in[p] >> 4) + 3, disp = ((in[p] & 0xF) << 8 | in[p + 1]) + 1;
+                p += 2;
+                if (disp > out.size()) return false;
+                for (size_t k = 0; k < len && out.size() < n; k++) out.push_back(out[out.size() - disp]);
+            }
+        }
+    }
+    return out.size() == n;
+}
+/* literal-only stream (the game's decoder takes any valid LZ10) */
+Bytes lzStore(const Bytes& in) {
+    Bytes o;
+    o.reserve(in.size() + in.size() / 8 + 16);
+    o.push_back(0x10);
+    o.push_back((uint8_t)in.size()); o.push_back((uint8_t)(in.size() >> 8)); o.push_back((uint8_t)(in.size() >> 16));
+    for (size_t i = 0; i < in.size(); i += 8) {
+        o.push_back(0);
+        for (size_t k = i; k < i + 8 && k < in.size(); k++) o.push_back(in[k]);
+    }
+    while (o.size() & 3) o.push_back(0);
+    return o;
+}
+
+struct PackFile { std::string name; Bytes data; };
+bool packRead(const Bytes& raw, std::vector<PackFile>& out) {
+    if (raw.size() < 8 || memcmp(raw.data(), "pack", 4)) return false;
+    unsigned n = raw[4] << 8 | raw[5];
+    if (raw.size() < 8 + 16 * (size_t)n) return false;
+    for (unsigned i = 0; i < n; i++) {
+        const uint8_t* e = &raw[8 + 16 * i];
+        uint32_t no = be32(e + 4), off = be32(e + 8), sz = be32(e + 12);
+        if (no >= raw.size() || off + (size_t)sz > raw.size()) return false;
+        PackFile f;
+        f.name = (const char*)&raw[no];
+        f.data.assign(raw.begin() + off, raw.begin() + off + sz);
+        out.push_back(std::move(f));
+    }
+    return true;
+}
+Bytes packWrite(const std::vector<PackFile>& files) {
+    size_t n = files.size(), p = 8 + 16 * n;
+    std::vector<size_t> nameOff, dataOff;
+    for (const PackFile& f : files) nameOff.push_back(p), p += f.name.size() + 1;
+    for (const PackFile& f : files) p = (p + 31) & ~(size_t)31, dataOff.push_back(p), p += f.data.size();
+    Bytes o((p + 31) & ~(size_t)31, 0);
+    memcpy(o.data(), "pack", 4);
+    o[4] = (uint8_t)(n >> 8); o[5] = (uint8_t)n;
+    for (size_t i = 0; i < n; i++) {
+        put32(o, 8 + 16 * i + 4, (uint32_t)nameOff[i]);
+        put32(o, 8 + 16 * i + 8, (uint32_t)dataOff[i]);
+        put32(o, 8 + 16 * i + 12, (uint32_t)files[i].data.size());
+        memcpy(&o[nameOff[i]], files[i].name.c_str(), files[i].name.size() + 1);
+        memcpy(&o[dataOff[i]], files[i].data.data(), files[i].data.size());
+    }
+    return o;
+}
+
+/* one battle model: body/skeleton, texture, motions by battle motion name ("pois", "move") */
+struct Battle {
+    std::string id, weapon, mapId;
+    Bytes body, skeleton, tpl;
+    std::map<std::string, std::string> texMap;   /* map tpl name -> battle tpl name (units.txt) */
+    std::map<std::string, Bytes> motions;   /* weapon pak first, then no.pak */
+};
+
+bool loadBattle(Battle& b) {
+    std::string dir = "/zu/" + b.id + "/";
+    Bytes raw, pk;
+    std::vector<PackFile> files;
+    if (!fe10_dvd_read_disc(dir + "pack.cmp", raw) || !lzDecode(raw, pk) || !packRead(pk, files)) {
+        fprintf(stderr, "fe10: battle models: cannot read %spack.cmp\n", dir.c_str());
+        return false;
+    }
+    for (PackFile& f : files) {
+        if (f.name == "body.gs") b.body = std::move(f.data);
+        else if (f.name == "skeleton.g") b.skeleton = std::move(f.data);
+    }
+    /* main texture: <model>.tpl, else the first one units.txt names (figL -> figL1) */
+    bool tplOk = fe10_dvd_read_disc(dir + b.id + ".tpl", b.tpl);
+    for (auto it = b.texMap.begin(); !tplOk && it != b.texMap.end(); ++it) tplOk = fe10_dvd_read_disc(dir + it->second + ".tpl", b.tpl);
+    if (!tplOk) {
+        fprintf(stderr, "fe10: battle models: no %s%s.tpl\n", dir.c_str(), b.id.c_str());
+        return false;
+    }
+    for (const std::string& w : {b.weapon, std::string("no")}) {
+        Bytes p;
+        std::vector<PackFile> m;
+        if (w.empty() || !fe10_dvd_read_disc(dir + w + ".pak", p) || !packRead(p, m)) continue;
+        std::string suffix = "_" + w + ".ga";
+        for (PackFile& f : m) {
+            if (f.name.size() <= suffix.size() || f.name.compare(f.name.size() - suffix.size(), suffix.size(), suffix)) continue;
+            std::string k = f.name.substr(0, f.name.size() - suffix.size());
+            if (!b.motions.count(k)) b.motions[k] = std::move(f.data);
+        }
+    }
+    if (b.body.empty() || b.skeleton.empty() || !b.motions.count("pois")) {
+        fprintf(stderr, "fe10: battle models: %s incomplete (body %zu, skeleton %zu, pois %d)\n", b.id.c_str(),
+                b.body.size(), b.skeleton.size(), (int)b.motions.count("pois"));
+        return false;
+    }
+    return true;
+}
+
+/* map motion file name ("wait_1.ga", "atk2d_1.ga") -> battle motion data */
+const Bytes* motionFor(const Battle& b, const std::string& file) {
+    std::string m = file.substr(0, file.rfind('_'));
+    struct { const char* map; const char* battle[3]; } kMap[] = {
+        {"wait", {"pois"}}, {"twait", {"tpoi", "pois"}}, {"poise", {"pois"}},
+        {"move", {"move", "pois"}}, {"walk", {"move", "pois"}},
+        {"atk", {"att1"}}, {"atk2", {"att2", "att1"}}, {"atkd", {"att1"}}, {"atku", {"att1"}},
+        {"atk2d", {"att2", "att1"}}, {"atk2u", {"att2", "att1"}}, {"tack", {"att1"}}, {"flip", {"att1"}},
+        {"flip2", {"att2", "att1"}}, {"mag", {"att1"}}, {"mag2", {"att2", "att1"}}, {"rod", {"att1"}},
+        {"arc5", {"att1"}}, {"avoid", {"dog1"}}, {"damage", {"dam1"}}, {"dead", {"dead"}},
+    };
+    for (auto& e : kMap) {
+        if (m != e.map) continue;
+        for (const char* c : e.battle) {
+            if (!c) break;
+            auto it = b.motions.find(c);
+            if (it != b.motions.end()) return &it->second;
+        }
+    }
+    return &b.motions.at("pois");
+}
+
+bool endsWith(const std::string& s, const char* t) {
+    size_t n = strlen(t);
+    return s.size() >= n && !s.compare(s.size() - n, n, t);
+}
+/* map motions retargeted onto the battle skeleton (tools/mods/battle_retarget.py):
+   <dir>/<map model>/<motion>.ga, dir = $FE10_BATTLE_MODELS_MOTIONS or
+   <user dir>/mods/battle-models/motions (while that mod is on); used unless
+   map.battle_models_motions = battle. Missing files fall back to the battle motions. */
+std::string gMotionDir;
+bool readHost(const std::string& path, Bytes& out) {
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    out.resize(n > 0 ? (size_t)n : 0);
+    bool ok = n > 0 && fread(out.data(), 1, out.size(), f) == out.size();
+    fclose(f);
+    return ok;
+}
+
+/* replacement for one file of the map model folder (the same name inside a pack) */
+bool replaceData(const Battle& b, const std::string& name, Bytes& out) {
+    if (name == "body.gs") out = b.body;
+    else if (name == "skeleton.g") out = b.skeleton;
+    else if (endsWith(name, ".tpl")) {
+        auto it = b.texMap.find(name.substr(0, name.size() - 4));
+        if (it == b.texMap.end() || !fe10_dvd_read_disc("/zu/" + b.id + "/" + it->second + ".tpl", out)) out = b.tpl;
+    } else if (endsWith(name, ".ga")) {
+        if (gMotionDir.empty() || !readHost(gMotionDir + "/" + b.mapId + "/" + name, out)) out = *motionFor(b, name);
+    } else return false;
+    return true;
+}
+bool rebuildPack(const Battle& b, const Bytes& in, Bytes& out) {
+    std::vector<PackFile> files;
+    if (!packRead(in, files)) return false;
+    for (PackFile& f : files) {
+        Bytes r;
+        if (replaceData(b, f.name, r)) f.data = std::move(r);
+    }
+    out = packWrite(files);
+    return true;
+}
+
+/* ---- FE10BWeapon (FE10Battle.cms) read here: the game loads that file only for full battle
+   scenes, so with map-only battle animations its table stays empty. IS binary container
+   (docs/formats/containers.md): u32 size, data size, pointer count, label count, ..., data at
+   0x20, pointer offsets, {data offset, name offset} labels, names; pointers are data offsets. */
+struct BWeapon { std::string model; uint8_t type; float scale; };
+std::map<std::string, BWeapon> gWeapons;   /* IID without "IID_" -> record */
+bool gWeaponsRead;
+void readWeapons() {
+    gWeaponsRead = true;
+    Bytes raw, f;
+    if (!fe10_dvd_read_disc("/FE10Battle.cms", raw) || !lzDecode(raw, f) || f.size() < 0x20) return;
+    uint32_t dsize = be32(&f[4]), np = be32(&f[8]), nl = be32(&f[0xC]);
+    const uint8_t* d = &f[0x20];
+    size_t lt = 0x20 + dsize + 4 * (size_t)np, names = lt + 8 * (size_t)nl;
+    if (names > f.size()) return;
+    uint32_t start = 0, end = dsize;
+    for (uint32_t i = 0; i < nl; i++) {
+        uint32_t off = be32(&f[lt + 8 * i]), no = be32(&f[lt + 8 * i + 4]);
+        if (names + no >= f.size()) continue;
+        const char* n = (const char*)&f[names + no];
+        if (!strcmp(n, "FE10BWeapon")) start = off + 4;
+    }
+    if (!start) return;
+    for (uint32_t i = 0; i < nl; i++) {   /* the table ends at the next label */
+        uint32_t off = be32(&f[lt + 8 * i]);
+        if (off >= start && off < end) end = off;
+    }
+    auto str = [&](uint32_t o) -> std::string {
+        uint32_t p = be32(d + o);
+        return p && p < dsize ? std::string((const char*)d + p) : std::string();
+    };
+    for (uint32_t o = start; o + 0x24 <= end; o += 0x24) {
+        std::string iid = str(o + 4), model = str(o + 8);
+        if (iid.empty() || model.empty() || gWeapons.count(iid)) continue;
+        gWeapons[iid] = BWeapon{model, d[o + 0x20], (float)((d[o + 0x22] << 8) | d[o + 0x23]) / 256.0f};
+    }
+    fprintf(stderr, "fe10: battle models: %zu weapon records\n", gWeapons.size());
+}
+
+std::map<std::string, float> gScaled;   /* replaced map model -> scale */
+
+/* what to put into one map model folder: battle model, weapon pak (fallback motions), textures */
+/* only (key "<model>~"): the folder is shared with units of another battle model (generic
+   generals in Tauroneo's folder): units wearing a texture of `tex` get this battle model through
+   the virtual folder ymu/<model>~/ (path builders rE fn_800F0B08.. call fe10_bm_path); the
+   folder's other units take the plan "<model>" (their own class's battle model) if there is one */
+struct Plan { std::string zu, weapon; std::map<std::string, std::string> tex; float scale = 0; bool only = false; bool built = false; };
+std::map<std::string, Plan> gPlans;
+std::mutex gPlanMutex;
+
+/* fallback when there is no units.txt: map model -> battle model:weapon pak
+   (settings.ini map.battle_models_units overrides) */
+const char* kDefaultUnits = "mikaya1=micL:mg,sworder1_e=swoLe:sw,archer1_le=arcLl:bw";
+
+/* units.txt (tools/mods/battle_retarget.py, picked from the battle data like the game does):
+   <map model>=<battle model>:<weapon pak>[*<scale>][;<map tpl>=<battle tpl>,...] */
+void parsePlans(const std::string& text) {
+    size_t p = 0;
+    while (p < text.size()) {
+        size_t e = text.find_first_of(",\n", p);
+        size_t nl = text.find('\n', p);
+        std::string line = text.substr(p, (nl == std::string::npos ? text.size() : nl) - p);
+        p = nl == std::string::npos ? text.size() : nl + 1;
+        (void)e;
+        if (line.empty() || line[0] == '#') continue;
+        size_t eq = line.find('='), co = line.find(':'), sc = line.find(';');
+        if (eq == std::string::npos) continue;
+        Plan pl;
+        std::string head = line.substr(0, sc);
+        pl.zu = head.substr(eq + 1, (co == std::string::npos ? head.size() : co) - eq - 1);
+        pl.weapon = co == std::string::npos ? "" : head.substr(co + 1);
+        size_t st = pl.weapon.find('*');
+        if (st != std::string::npos) {
+            pl.scale = (float)atof(pl.weapon.c_str() + st + 1);
+            pl.only = pl.weapon.find('!', st) != std::string::npos;
+            pl.weapon.resize(st);
+        }
+        if (sc != std::string::npos) {
+            std::string t = line.substr(sc + 1);
+            size_t q = 0;
+            while (q < t.size()) {
+                size_t c = t.find(',', q);
+                if (c == std::string::npos) c = t.size();
+                std::string kv = t.substr(q, c - q);
+                q = c + 1;
+                size_t k = kv.find('=');
+                if (k != std::string::npos) pl.tex[kv.substr(0, k)] = kv.substr(k + 1);
+            }
+        }
+        /* "<dir>~" (or the old "!" mark): the named unit's plan of a shared folder, read from
+           the virtual folder ymu/<dir>~/; "<dir>" of the same folder = its generic units */
+        std::string key = line.substr(0, eq);
+        if (pl.only && (key.empty() || key.back() != '~')) key += '~';
+        if (!key.empty() && key.back() == '~') pl.only = true;
+        gPlans[key] = pl;
+    }
+}
+
+/* rebuild every file of ymu/<mapId>/ from the battle model (gPlanMutex held); key = plan key
+   (mapId, or mapId~ for the named unit of a shared folder; also its motion folder) */
+void buildPlan(const std::string& key, Plan& pl) {
+    pl.built = true;
+    std::string mapId = key;
+    if (pl.only && !mapId.empty() && mapId.back() == '~') mapId.pop_back();
+    Battle b;
+    b.mapId = key;
+    b.id = pl.zu;
+    b.weapon = pl.weapon;
+    b.texMap = pl.tex;
+    if (!loadBattle(b)) {
+        gScaled.erase(key);
+        return;
+    }
+    std::string dir = "/ymu/" + mapId;
+    int n = 0, nm = 0;
+    for (const std::string& name : fe10_dvd_list(dir)) {
+        Bytes probe;
+        if (endsWith(name, ".ga") && !gMotionDir.empty() && readHost(gMotionDir + "/" + key + "/" + name, probe)) nm++;
+        std::string path = dir + "/" + name;
+        Bytes out;
+        if (name == "pack.cmp" || endsWith(name, ".cmp")) {
+            Bytes raw, pk, np;
+            if (!fe10_dvd_read_disc(path, raw) || !lzDecode(raw, pk) || !rebuildPack(b, pk, np)) continue;
+            out = lzStore(np);
+        } else if (endsWith(name, ".pak")) {
+            Bytes raw;
+            if (!fe10_dvd_read_disc(path, raw) || !rebuildPack(b, raw, out)) continue;
+        } else if (!replaceData(b, name, out)) {
+            continue;
+        }
+        if (pl.only) fe10_dvd_add_virtual("/ymu/" + mapId + "~/" + name, std::move(out));
+        else fe10_dvd_replace(path, std::move(out));
+        n++;
+    }
+    fprintf(stderr, "fe10: battle models: ymu/%s%s <- zu/%s (%s), %d files (%d retargeted map motions)\n",
+            mapId.c_str(), pl.only ? "~ (named units only)" : "", b.id.c_str(), b.weapon.c_str(), n, nm);
+}
+}  // namespace
+
+/* dvd_rvl.cpp DVDFastOpen: before a file of a planned map model folder is opened (its
+   length is read at open), build that folder's replacements */
+void fe10_battle_models_touch(const std::string& path) {
+    if (gPlans.empty() || path.compare(0, 4, "ymu/")) return;
+    size_t sl = path.find('/', 4);
+    if (sl == std::string::npos) return;
+    std::string id = path.substr(4, sl - 4);   /* "<dir>~" = virtual folder of a named unit */
+    std::lock_guard<std::mutex> g(gPlanMutex);
+    auto it = gPlans.find(id);
+    if (it == gPlans.end() || it->second.built) return;
+    buildPlan(it->first, it->second);
+}
+
+void fe10_battle_models_apply() {
+    const char* env = getenv("FE10_BATTLE_MODELS");
+    bool on = env ? atoi(env) != 0 : fe10_setting_bool("map.battle_models_on_map", 1) != 0;
+    if (!on) return;
+    if (strcmp(fe10_setting("map.battle_models_motions", "map"), "battle") != 0) {
+        const char* md = getenv("FE10_BATTLE_MODELS_MOTIONS");
+        std::string mods = std::string(fe10_mods_dir()) + "/";
+        if (md) gMotionDir = md;
+        else if (fe10_mod_enabled(mods.c_str(), "battle-models")) gMotionDir = mods + "battle-models/motions";
+    }
+    float scale = (float)atof(fe10_setting("map.battle_models_scale", "1.8"));
+    if (const char* e = getenv("FE10_BATTLE_MODELS_SCALE")) scale = (float)atof(e);
+    /* units: explicit list (settings / env) > units.txt of the motion folder > built-in three */
+    std::string list = fe10_setting("map.battle_models_units", "");
+    if (const char* u = getenv("FE10_BATTLE_MODELS_UNITS")) list = u;
+    Bytes txt;
+    if (list.empty() && !gMotionDir.empty() && readHost(gMotionDir + "/units.txt", txt)) {
+        parsePlans(std::string(txt.begin(), txt.end()));
+    } else {
+        if (list.empty()) list = kDefaultUnits;
+        for (char& c : list)
+            if (c == ',') c = '\n';
+        parsePlans(list);
+    }
+    /* per model size from units.txt (1/hip ratio); map.battle_models_scale scales it (1.8 = as is) */
+    for (auto& kv : gPlans) gScaled[kv.first] = kv.second.scale > 0 ? kv.second.scale * scale / 1.8f : scale;
+    fprintf(stderr, "fe10: battle models: %zu map models planned, scale %.2f, motions %s\n", gPlans.size(), scale,
+            gMotionDir.empty() ? "(battle)" : gMotionDir.c_str());
+}
+
+/* rE fn_800F7A98 (map unit world matrix): size factor for this unit's model. charData =
+   fn_800F43F0(unit): +0x10 big-endian pointer to the record whose first word is the map
+   model name ("mikaya1"), as fn_800F0B08..fn_800F0CBC read it. */
+/* charData = FE10AnimData record of the unit (fn_800F43F0): +0xC texture name, +0x10 model
+   record (first word = map model folder name). The folder name if this unit is drawn with a
+   battle model, else NULL (also for the other units of a shared "only" folder). */
+std::string fe10_dvd_host_name(const std::string& sjis);   /* dvd_rvl.cpp */
+static const char* mapModelName(const void* charData) {
+    if (gScaled.empty() || !charData) return nullptr;
+    const uint8_t* rec = (const uint8_t*)fe10_p32(fe10_ld32((const uint8_t*)charData + 0x10));
+    if (!rec) return nullptr;
+    const char* sname = (const char*)fe10_p32(fe10_ld32(rec));
+    if (!sname) return nullptr;
+    /* the folder name is Shift-JIS (knight1_sp_\x82\x86 = Fiona's knight1_sp_ｆ), plan keys are
+       the host UTF-8 names */
+    std::string name = sname;
+    for (unsigned char c : name)
+        if (c >= 0x80) {
+            name = fe10_dvd_host_name(name);
+            break;
+        }
+    /* returns the plan key: "<dir>~" for a unit wearing a texture of the folder's named-unit
+       plan, else "<dir>" if the folder (or its generic units) has a plan */
+    auto it = gPlans.find(name + "~");
+    if (it != gPlans.end()) {
+        const char* tex = (const char*)fe10_p32(fe10_ld32((const uint8_t*)charData + 0xC));
+        if (tex && it->second.tex.count(tex)) return it->first.c_str();
+    }
+    it = gPlans.find(name);
+    if (it == gPlans.end() || it->second.only) return nullptr;
+    return it->first.c_str();
+}
+
+/* rE fn_800F0B08 / fn_800F0BC8 / fn_800F0C18 / fn_800F0C68 / fn_800F0CBC: after a path into
+   ymu/<model>/ is built for this unit, units that alone get a battle model out of a shared
+   folder read ymu/<model>~/ (virtual files, dvd_rvl.cpp) */
+extern "C" void fe10_bm_path(char* path, const void* charData) {
+    if (gPlans.empty() || !path || strncmp(path, "ymu/", 4)) return;
+    std::lock_guard<std::mutex> g(gPlanMutex);   /* buildPlan erases from gScaled on the loader thread */
+    const char* name = mapModelName(charData);
+    if (!name || !gPlans[name].only) return;
+    size_t n = strlen(name) - 1;   /* key "<dir>~" */
+    if (strncmp(path + 4, name, n) || path[4 + n] != '/') return;
+    memmove(path + 5 + n, path + 4 + n, strlen(path + 4 + n) + 1);
+    path[4 + n] = '~';
+}
+extern "C" float fe10_battle_model_scale(const void* charData) {
+    std::lock_guard<std::mutex> g(gPlanMutex);
+    const char* name = mapModelName(charData);
+    if (!name) return 1.0f;
+    auto it = gScaled.find(name);
+    return it == gScaled.end() ? 1.0f : it->second;
+}
+
+/* rE fe10_bm_weapon_draw (fn_800F7890.cpp): -1 = the unit has no battle model; 0 = take the
+   weapon of its equipped item from the battle data; 1 = override from settings.ini
+   map.battle_models_weapons = <map model>=<xwp model>@<node>[*scale],... (env
+   FE10_BATTLE_MODELS_WEAPONS; an empty model = no weapon) */
+extern "C" int fe10_battle_weapon(const void* charData, char* weapon, int wn, char* node, int nn, float* scale) {
+    std::lock_guard<std::mutex> g(gPlanMutex);   /* buildPlan erases from gScaled on the loader thread */
+    const char* name = mapModelName(charData);
+    if (!name || !gScaled.count(name)) return -1;
+    static std::string list = [] {   /* read once: called for every unit every frame */
+        const char* e = getenv("FE10_BATTLE_MODELS_WEAPONS");
+        return std::string(e ? e : fe10_setting("map.battle_models_weapons", ""));
+    }();
+    if (list.empty()) return 0;
+    std::string key = std::string(name);
+    if (!key.empty() && key.back() == '~') key.pop_back();
+    key += "=";
+    size_t p = 0;
+    while (p < list.size()) {
+        size_t e = list.find(',', p);
+        if (e == std::string::npos) e = list.size();
+        std::string item = list.substr(p, e - p);
+        p = e + 1;
+        if (item.compare(0, key.size(), key)) continue;
+        std::string v = item.substr(key.size());
+        size_t at = v.find('@'), st = v.find('*');
+        std::string w = v.substr(0, at), n = at == std::string::npos ? "_r_hand_" : v.substr(at + 1, st == std::string::npos ? std::string::npos : st - at - 1);
+        *scale = st == std::string::npos ? 1.0f : (float)atof(v.c_str() + st + 1);
+        weapon[0] = 0;
+        if (w.empty()) return 1;
+        snprintf(weapon, (size_t)wn, "%s", w.c_str());
+        snprintf(node, (size_t)nn, "%s", n.c_str());
+        return 1;
+    }
+    return 0;
+}
+
+/* rE BMW_FromItem: the weapon model of an item id ("IID_IRONSWORD") as the battle scene
+   picks it (FE10BWeapon: +4 id without "IID_", +8 model, +0x20 type, +0x22 scale) */
+extern "C" int fe10_battle_weapon_of(const char* iid, char* model, int mn, int* type, float* scale) {
+    std::lock_guard<std::mutex> g(gPlanMutex);
+    if (!gWeaponsRead) readWeapons();
+    if (!iid) return 0;
+    if (!strncmp(iid, "IID_", 4)) iid += 4;
+    auto it = gWeapons.find(iid);
+    if (it == gWeapons.end()) return 0;
+    snprintf(model, (size_t)mn, "%s", it->second.model.c_str());
+    *type = it->second.type;
+    /* Ike's and the Black Knight's map models carry an oversized Ragnell / Alondite (about as long as they are tall): listed weapons
+       are scaled up to match, settings.ini map.battle_models_weapon_scale = "ID:factor,..."
+       (item id without "IID_", default "RAGNELL:1.4,ALONDITE:1.4"); all others keep their battle size */
+    static const std::map<std::string, float> ws = [] {
+        std::map<std::string, float> m;
+        const char* e = getenv("FE10_BATTLE_MODELS_WEAPON_SCALE");
+        std::string v = e ? e : fe10_setting("map.battle_models_weapon_scale", "RAGNELL:1.4,ALONDITE:1.4");
+        size_t p = 0;
+        while (p < v.size()) {
+            size_t c = v.find(',', p);
+            if (c == std::string::npos) c = v.size();
+            std::string t = v.substr(p, c - p);
+            size_t k = t.find(':');
+            if (k != std::string::npos) {
+                float f = (float)atof(t.c_str() + k + 1);
+                std::string id = t.substr(0, k);
+                while (!id.empty() && id[0] == ' ') id.erase(0, 1);
+                if (!id.compare(0, 4, "IID_")) id.erase(0, 4);
+                if (f > 0 && !id.empty()) m[id] = f;
+            }
+            p = c + 1;
+        }
+        return m;
+    }();
+    auto f = ws.find(iid);
+    *scale = it->second.scale * (f == ws.end() ? 1.0f : f->second);
+    return 1;
+}
+
+/* rE fn_800F629C: 1 if this unit is drawn with a battle model */
+extern "C" int fe10_battle_model_active(const void* charData) {
+    std::lock_guard<std::mutex> g(gPlanMutex);
+    return mapModelName(charData) != nullptr;
+}

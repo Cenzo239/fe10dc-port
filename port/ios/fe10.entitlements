@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Device build entitlements (docs/port/IOS.md "Real devices"): the 4 GB game window needs a
+     large virtual address space, the Wii arenas plus Aurora's caches a raised memory limit.
+     Both need an App ID with these capabilities (paid developer account). -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.kernel.extended-virtual-addressing</key><true/>
+	<key>com.apple.developer.kernel.increased-memory-limit</key><true/>
+</dict>
+</plist>

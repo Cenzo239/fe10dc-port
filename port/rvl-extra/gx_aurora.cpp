@@ -1,0 +1,1152 @@
+/* P4: graphics through Aurora (GX -> WebGPU/Metal, SDL3 window). docs/port/P4_GFX.md.
+
+   Built only with -DFE10_AURORA_DIR=... (host_build.sh --aurora). The game calls GX/VI by
+   their Wii addresses; gen_data.py forwards those stubs to Aurora's functions of the same SDK
+   name, or to `fe10_<name>` from this file where the Wii and the Aurora ABI differ:
+
+   * GXTexObj / GXTlutObj: 0x20 / 0xC bytes on the Wii, inside Wii-layout game objects;
+     Aurora's are 0x40 / 0x28. The Wii object holds a handle {magic, index, owner} into a
+     host table of Aurora objects (copies of a Wii object share the entry until one of them
+     is re-initialised, then it gets its own).
+   * GXSetArray(attr, data, stride): Aurora also wants the array size and endianness (the
+     game's arrays are big-endian; the size is estimated, see arraySize()).
+   * VIFlush (os_rvl.cpp fe10_VIFlush -> fe10_gfx_frame): frame boundary (end + begin of an
+     Aurora frame).
+
+   Threads: SDL needs the process main thread for the window and its events; the game runs on
+   host threads under the OS layer's CPU lock (os_rvl.cpp). The main thread calls
+   fe10_gfx_init() before the game starts and then fe10_gfx_pump() in a loop; the game thread
+   ends/begins frames in fe10_gfx_frame. gGfx serialises the two. */
+#include <unordered_set>
+#include <aurora/aurora.h>
+#include <aurora/event.h>
+#include <dolphin/gx.h>
+#include <dolphin/gx/GXAurora.h>
+#include <dolphin/vi.h>
+#include <revolution/kpad.h>
+#include <dolphin/pad.h>
+
+#include "fe10/mods.h"
+#include "fe10/input.h"
+
+#include <atomic>
+#include <dlfcn.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <string>
+#include <cstddef>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <set>
+#include <unordered_map>
+#include <vector>
+
+namespace {
+std::mutex gGfx;
+}
+static unsigned long gPipeWrites, gBegins;
+static int gFrameNo;
+extern "C" u32 fe10_bot_buttons(int frame, u32* trig);   /* bot.cpp */
+extern "C" bool fe10_bot_active(void);
+extern "C" bool fe10_bot_take_shot(void);
+namespace {
+bool gActive;
+bool gInFrame;
+
+void logCb(AuroraLogLevel level, const char* module, const char* message, unsigned int) {
+    static const char* names[] = {"DEBUG", "INFO", "WARN", "ERROR", "FATAL"};
+    if (level < LOG_INFO && !getenv("FE10_AURORA_DEBUG")) return;
+    fprintf(stderr, "aurora %s %s: %s\n", names[level < 5 ? level : 4], module, message);
+    if (level == LOG_FATAL) abort();
+}
+
+/* ---- texture / TLUT object handles ---- */
+constexpr uint32_t kTexMagic = 0x46545830;  /* 'FTX0' */
+constexpr uint32_t kTlutMagic = 0x46544C30; /* 'FTL0' */
+struct WiiHandle {
+    uint32_t magic;
+    uint32_t index;
+    uint32_t owner;  /* low 32 bits of the address of the Wii object the entry belongs to */
+};
+static_assert(sizeof(WiiHandle) <= 0xC, "fits the Wii GXTlutObj");
+std::vector<GXTexObj> gTex;
+struct TlutRec { GXTlutObj obj; const void* data; u16 n; };  /* Aurora has no GXGetTlutObj* */
+std::vector<TlutRec> gTlut;
+
+template <class T> T* lookup(std::vector<T>& tab, const void* w, uint32_t magic, bool fresh) {
+    WiiHandle* h = (WiiHandle*)w;
+    if (h->magic == magic && h->index < tab.size()) {
+        if (h->owner == (uint32_t)(uintptr_t)w) return &tab[h->index];
+        if (!fresh) {
+            /* a copy of another object: give it its own entry (copy-on-write) */
+            T copy = tab[h->index];
+            tab.push_back(copy);
+            h->index = (uint32_t)tab.size() - 1;
+            h->owner = (uint32_t)(uintptr_t)w;
+            return &tab.back();
+        }
+    } else if (!fresh) {
+        static std::unordered_set<const void*> sSeen;   /* once per object: some are hit every frame */
+        if (sSeen.insert(w).second) fprintf(stderr, "fe10: GX object %p used before init (reported once)\n", w);
+    }
+    tab.emplace_back();
+    memset(&tab.back(), 0, sizeof(T));
+    h->magic = magic;
+    h->index = (uint32_t)tab.size() - 1;
+    h->owner = (uint32_t)(uintptr_t)w;
+    return &tab.back();
+}
+/* Texture objects are values on the Wii: the game copies a GXTexObj (0x20 bytes) into a draw
+   node and re-initialises its own object right after (rI fn_802291A8 builds the map talk window
+   from 9 parts with one stack GXTexObj, the draw queue renders the copies later). The handle in
+   a copy still names the source entry, which by then holds the last texture. So every entry
+   remembers the generation word of its current state (texm), the state before each re-init is
+   kept for a few frames under its old generation, and a copy whose generation is older than its
+   source's resolves to that snapshot. */
+std::vector<uint32_t> gTexGenOf;  /* per gTex entry: generation of its current state */
+struct TexSnap { GXTexObj obj; int frame; };
+std::unordered_map<uint32_t, TexSnap> gTexSnap;
+const GXTexObj* texSnap(const void* w) {
+    const WiiHandle* h = (const WiiHandle*)w;
+    if (h->magic != kTexMagic || h->index >= gTex.size() || h->owner == (uint32_t)(uintptr_t)w) return nullptr;
+    const uint32_t gen = ((const uint32_t*)w)[3];
+    if (h->index < gTexGenOf.size() && gen == gTexGenOf[h->index]) return nullptr;
+    auto it = gTexSnap.find(gen);
+    return it == gTexSnap.end() ? nullptr : &it->second.obj;
+}
+GXTexObj* tex(const void* w, bool fresh = false) {
+    const GXTexObj* snap = fresh ? nullptr : texSnap(w);
+    const GXTexObj keep = snap ? *snap : GXTexObj{};
+    GXTexObj* t = lookup(gTex, w, kTexMagic, fresh);
+    if (gTexGenOf.size() < gTex.size()) gTexGenOf.resize(gTex.size(), 0);
+    if (snap) {  /* lookup made the copy its own entry from the source's current state */
+        *t = keep;
+        gTexGenOf[t - gTex.data()] = ((const uint32_t*)w)[3];
+    }
+    return t;
+}
+/* for the Init* setters: also bumps a generation word in the game's object (bytes 0xC..0xF of
+   the 0x20-byte Wii GXTexObj). The game compares texture objects byte by byte to skip reloads
+   (rA fn_80022254, a per-map cache); without it a re-initialised object (the text drawer's
+   one GXTexObj for every glyph sheet) looked unchanged and kept the old texture. */
+uint32_t gTexGen;
+unsigned long gArrSets, gArrNew;
+GXTexObj* texm(void* w, bool fresh = false) {
+    GXTexObj* t = tex(w, fresh);
+    const size_t i = t - gTex.data();
+    if (gTexGenOf[i] != 0) {
+        if (gTexSnap.size() > 8192) {  /* copies live in draw nodes for a frame or two */
+            for (auto it = gTexSnap.begin(); it != gTexSnap.end();)
+                it = it->second.frame < gFrameNo - 2 ? gTexSnap.erase(it) : std::next(it);
+        }
+        gTexSnap[gTexGenOf[i]] = {*t, gFrameNo};
+    }
+    ((uint32_t*)w)[3] = ++gTexGen;
+    gTexGenOf[i] = gTexGen;
+    return t;
+}
+TlutRec* tlut(const void* w, bool fresh = false) { return lookup(gTlut, w, kTlutMagic, fresh); }
+const GXTexObj* texc(const void* w) {
+    if (const GXTexObj* snap = texSnap(w)) return snap;
+    const WiiHandle* h = (const WiiHandle*)w;
+    if (h->magic == kTexMagic && h->index < gTex.size()) return &gTex[h->index];
+    return tex(w);
+}
+const TlutRec* tlutc(const void* w) {
+    const WiiHandle* h = (const WiiHandle*)w;
+    if (h->magic == kTlutMagic && h->index < gTlut.size()) return &gTlut[h->index];
+    return tlut(w);
+}
+} // namespace
+
+extern "C" {
+
+/* ---- lifecycle (host_main.cpp / os_rvl.cpp) ---- */
+int fe10_gfx_init(int argc, char** argv) {
+    if (getenv("FE10_HEADLESS")) return 0;
+    AuroraConfig cfg{};
+    cfg.appName = "FE10";
+    cfg.logCallback = &logCb;
+    /* FE10_TEX_DUMP=DIR: Aurora writes every bound texture without a replacement to
+       DIR/texture_dumps/tex1_*.dds (replacement keys; docs/port/MODS.md) */
+    if (const char* d = getenv("FE10_TEX_DUMP")) {
+        cfg.cachePath = d;
+        cfg.allowTextureDumps = true;
+    }
+    /* Radiant Dawn.app (host_main.cpp sets FE10_APP): Aurora's caches (pipeline, Dawn) go to
+       <user dir>/cache instead of ~/Library/Application Support/FE10 */
+    static std::string appCache;
+    if (!cfg.cachePath && getenv("FE10_APP")) {
+        appCache = std::string(fe10_user_dir()) + "/cache";
+        mkdir(appCache.c_str(), 0755);
+        cfg.cachePath = appCache.c_str();
+    }
+    fe10_mods_gfx_config(&cfg);   /* settings.ini [graphics]: msaa, anisotropy, vsync */
+    /* settings.ini [graphics] fullscreen = on (default, 2026-11-25): start in fullscreen;
+       the Fullscreen key (F11) still switches back to a window for the session */
+    cfg.startFullscreen = fe10_setting_bool("graphics.fullscreen", 1) != 0;
+    /* FE10_OFFSCREEN=1 or WxH (automated tests): no window, the EFB renders offscreen at WxH
+       (default 2560x1660, the size of a window on this Mac, so FE10_SHOT images match
+       windowed runs). Nothing waits for the display, so with FE10_FAST the game runs as fast
+       as the host computes; no window pops up and no keyboard/controller input arrives. */
+    if (const char* o = getenv("FE10_OFFSCREEN"); o && *o && strcmp(o, "0")) {
+        unsigned w = 2560, h = 1660;
+        if (strchr(o, 'x')) sscanf(o, "%ux%u", &w, &h);
+        cfg.surface.type = AURORA_SURFACE_HEADLESS;
+        cfg.surface.width = w;
+        cfg.surface.height = h;
+        cfg.surface.scale = 1.f;
+        cfg.vsync = false;
+        fprintf(stderr, "fe10: offscreen %ux%u\n", w, h);
+    }
+    aurora_initialize(argc, argv, &cfg);
+#if defined(FE10_IOS)
+    /* phone/tablet screens are wider than 4:3: keep the game's aspect (pillarbox; the touch
+       overlay sits on the side bars) instead of stretching it (docs/port/IOS.md) */
+    AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
+#endif
+    fe10_mods_init();
+    fe10_input_init();
+    fe10_touch_init();
+    VISetWindowTitle("Fire Emblem: Radiant Dawn (fe10_host)");
+    gActive = true;
+    std::lock_guard lk{gGfx};
+    aurora_update();
+    gInFrame = aurora_begin_frame();
+    return 1;
+}
+int fe10_gfx_active(void) { return gActive; }
+
+static std::atomic<bool> gTestClose{false};   /* FE10_CLOSE_FRAME */
+/* main thread: window events (returns 0 when the window was closed) */
+int fe10_gfx_pump(void) {
+    if (gTestClose) return 0;
+    std::lock_guard lk{gGfx};
+    const AuroraEvent* ev = aurora_update();
+    for (; ev && ev->type != AURORA_NONE; ++ev)
+        if (ev->type == AURORA_EXIT) return 0;
+        else if (ev->type == AURORA_SDL_EVENT) {
+            fe10_mods_event(&ev->sdl);
+            fe10_input_event(&ev->sdl);
+            fe10_touch_event(&ev->sdl);
+        }
+    return 1;
+}
+
+/* ---- stores to the write-gather pipe (os_min.cpp fault emulation) ---- */
+void fe10_wgpipe_report(void);   /* os_min.cpp, FE10_TRACE_WGPIPE */
+static unsigned long gPipeBytes;
+void fe10_wgpipe_write(unsigned size, unsigned long long v) {
+    if (!gActive) return;
+    gPipeWrites++;
+    gPipeBytes += size;
+    switch (size) {
+    case 1: GXParam1u8((u8)v); break;
+    case 2: GXParam1u16((u16)v); break;
+    case 4: GXParam1u32((u32)v); break;
+    default: GXCmd1u64((u64)v); break;
+    }
+}
+
+/* ---- frame boundary ---- */
+/* FE10_SHOT=N[,M,...]: write the EFB of frame N to build/port-gfx/shot_N.ppm (debugging; the
+   capture is read back asynchronously, a few frames later) */
+static void shots(int frame, bool drawn) {
+    static const char* spec = getenv("FE10_SHOT");
+    static AuroraReadbackStream stream;
+    static u32 w, h;
+    static int pending = -1;
+    if (!spec && !fe10_bot_active()) return;
+    if (!stream) stream = AuroraReadbackCreateStream();
+    if (pending >= 0) {
+        std::vector<u32> px((size_t)w * h);
+        AuroraReadbackDest d{(u64)pending, px.data(), (u32)(px.size() * 4), GX_FALSE};
+        if (AuroraReadbackGet(stream, &d, 1) && d.found) {
+            char name[256];
+            snprintf(name, sizeof name, "%s/shot_%d.ppm", getenv("FE10_SHOT_DIR") ? getenv("FE10_SHOT_DIR") : ".", pending);
+            if (FILE* f = fopen(name, "wb")) {
+                fprintf(f, "P6\n%u %u\n255\n", w, h);
+                for (u32 v : px) {
+                    const u8* b = (const u8*)&v;  /* RGBA8 in memory order */
+                    fwrite(b, 1, 3, f);
+                }
+                fclose(f);
+                fprintf(stderr, "fe10: wrote %s (%ux%u)\n", name, w, h);
+            }
+            pending = -1;
+        }
+    }
+    if (!drawn) return;   /* render skipping: nothing to capture (FE10_SHOT / bot shots force a drawn frame) */
+    if (pending < 0 && fe10_bot_take_shot()) {
+        if (AuroraReadbackCaptureColor(stream, (u64)frame, &w, &h)) pending = frame;
+    }
+    if (pending < 0 && spec) {
+        for (const char* p = spec; *p;) {
+            if (atoi(p) == frame) {
+                if (AuroraReadbackCaptureColor(stream, (u64)frame, &w, &h)) pending = frame;
+                break;
+            }
+            while (*p && *p != ',') p++;
+            if (*p) p++;
+        }
+    }
+}
+
+/* FE10_TRACE_PROCS=N: every N frames, the live processes of the rJ process system (pool
+   lbl_803D9A58, 0x100 x 0xB0 bytes, Wii layout: script, cur, onEnd, onIdle, loop, name, parent,
+   ..., sleep @0x28, lockCnt @0x2D, pause @0x2E) */
+extern "C" uintptr_t fe10_win;
+static void* fe10_p32(uint32_t v) { return v ? (void*)(fe10_win + v) : nullptr; }
+static void traceProcs(int frame) {
+    static int every = getenv("FE10_TRACE_PROCS") ? atoi(getenv("FE10_TRACE_PROCS")) : 0;
+    if (!every || frame % every) return;
+    static const u8* pool = (const u8*)dlsym(RTLD_DEFAULT, "lbl_803D9A58");
+    if (!pool) return;
+    fprintf(stderr, "fe10: procs at frame %d:\n", frame);
+    for (int i = 0; i < 0x100; i++) {
+        const u8* p = pool + i * 0xB0;
+        const uint32_t* w = (const uint32_t*)p;
+        if (!w[0]) continue;
+        const char* nm = w[5] ? (const char*)fe10_p32(w[5]) : "";
+        fprintf(stderr, "  [%3d] %-24.24s script %08x +%#x loop %08x idle %08x sleep %d lock %d flags %#x pause %d parent %08x child %08x next %08x prev %08x self %08x\n", i,
+                nm, w[0], w[1] - w[0], w[4], w[3], *(const int16_t*)(p + 0x28), p[0x2D], p[0x2C], p[0x2E], w[6], w[7], w[8], w[9], (unsigned)((uintptr_t)p - fe10_win));
+    }
+}
+
+/* FE10_TRACE_PAD=1: pad object 0 (lbl_803D7918[0], rJ pad.h) each frame it changes */
+static void tracePad(void) {
+    static int on = getenv("FE10_TRACE_PAD") ? 1 : 0;
+    static const uint32_t* tab = (const uint32_t*)dlsym(RTLD_DEFAULT, "lbl_803D7918");
+    static uint32_t last[8];
+    if (!on || !tab || !tab[0]) return;
+    const uint32_t* p = (const uint32_t*)fe10_p32(tab[0]);
+    uint32_t now[8] = {p[0], p[3], p[4], p[8], p[10], p[12], p[0x54 / 4], 0};
+    if (memcmp(now, last, sizeof now)) {
+        memcpy(last, now, sizeof now);
+        static void** cur = (void**)dlsym(RTLD_DEFAULT, "lbl_804CB5B8");
+        fprintf(stderr, "fe10: pad0 %p (lbl_804CB5B8 %p) frame %d vt %08x chan %d flags %#x held %#x press %#x raw %#x flags2 %#x\n",
+                (void*)p, cur ? *cur : nullptr, gFrameNo, now[0], now[1], now[2], now[3], now[4], now[5], now[6]);
+    }
+}
+
+/* ---- render skipping (FE10_RENDER_EVERY=N, docs/port/P4_GFX.md "Render skipping") ----
+   For fast automated runs: only every Nth frame is drawn. The game still runs every frame and
+   makes every GX call; in the other frames Aurora's command processor applies the state commands
+   but drops draws, EFB copies and clears (aurora patch 0005, AuroraSetSkipDraws), and the Aurora
+   frame is not ended (no recording, no GPU submit, no present). Nothing of this is visible to
+   the game: GX in the port reads nothing back (GXPeekZ is an inert stub, draw sync tokens are
+   not used, copies live only on the GPU), VI retraces and their callbacks come from the OS
+   layer's clock, and display lists the game builds are encoded as before.
+   Frames named in FE10_SHOT and frames after a bot `shot` request are always drawn.
+   Side effect, visual only: a texture the game copies from the EFB in a skipped frame
+   (screen transitions, blur, battle intro swirl) keeps its older contents in the drawn frames. */
+static int gRenderEvery = [] { const char* e = getenv("FE10_RENDER_EVERY"); int v = e ? atoi(e) : 1; return v > 1 ? v : 1; }();
+static bool gSkipping;   /* the current frame's draws are dropped */
+/* the scene asks for skipping too (gameplay.cpp: enemy phase at 3x and more, so the host only
+   draws about 60 frames a second while the console clock runs faster); 1 = draw every frame */
+static std::atomic<int> gSceneEvery{1};
+extern "C" void fe10_gfx_set_scene_render_every(int n) { gSceneEvery.store(n > 1 ? n : 1, std::memory_order_relaxed); }
+static unsigned long gRendered, gSkipped, gCopies, gCopiesDropped;
+extern "C" bool fe10_bot_shot_pending(void);
+extern "C" int fe10_gfx_skipping(void) { return gSkipping; }
+extern "C" void fe10_GXCopyTex(void* dest, GXBool clear) {
+    gCopies++;
+    if (gSkipping) gCopiesDropped++;
+    GXCopyTex(dest, clear);
+}
+static bool shotFrame(int frame) {
+    static const char* spec = getenv("FE10_SHOT");
+    for (const char* p = spec; p && *p;) {
+        if (atoi(p) == frame) return true;
+        p = strchr(p, ',');
+        if (p) p++;
+    }
+    return false;
+}
+static int renderEvery() {
+    int s = gSceneEvery.load(std::memory_order_relaxed);
+    return s > gRenderEvery ? s : gRenderEvery;
+}
+static bool renderFrame(int frame) {
+    int every = renderEvery();
+    return every <= 1 || frame % every == 0 || shotFrame(frame) || fe10_bot_shot_pending();
+}
+static void renderSkipReport(int frames) {
+    if (gRenderEvery > 1)
+        fprintf(stderr, "fe10: render skip: every %d, %d frames, %lu drawn, %lu skipped, GXCopyTex %lu (%lu dropped)\n",
+                gRenderEvery, frames, gRendered, gSkipped, gCopies, gCopiesDropped);
+}
+
+u32 VIGetRetraceCount(void);   /* os_rvl.cpp */
+extern "C" void fe10_crash_frame(int frame);   /* crashreport.cpp */
+void fe10_gfx_frame(void) {
+    traceProcs(gFrameNo);
+    tracePad();
+    if (!gActive) return;
+    static int sFrames;
+    std::lock_guard lk{gGfx};
+    if (gInFrame) shots(sFrames, !gSkipping);
+    if (!gSkipping) {
+        gRendered++;
+        if (gInFrame) aurora_end_frame();
+        gInFrame = aurora_begin_frame();
+    } else {
+        gSkipped++;   /* the Aurora frame stays open; its command processor keeps up on its own thread */
+    }
+    fe10_touch_frame(sFrames);
+    if (gInFrame) fe10_mods_frame();
+    ++sFrames;
+    gFrameNo = sFrames;
+    fe10_crash_frame(sFrames);   /* crash reports name the frame */
+    /* FE10_TRACE_RETRACE=1: frame number and VI retrace count per frame (determinism checks: in
+       fast forward a slow host frame, mostly at boot, can let an extra retrace pass, which
+       shifts every retrace-timed animation of the run by one; docs/port/P4_GFX.md) */
+    if (static bool tr = getenv("FE10_TRACE_RETRACE"); tr) fprintf(stderr, "fe10: frame %d retrace %u\n", sFrames, VIGetRetraceCount());
+    if ((renderEvery() > 1 || gSkipping) && gInFrame) {
+        const bool skip = !renderFrame(sFrames);
+        if (skip != gSkipping) {
+            AuroraSetSkipDraws(skip);
+            gSkipping = skip;
+        }
+        if (static int every = getenv("FE10_TRACE_FAST") ? 300 : 0; every && sFrames % every == 0) renderSkipReport(sFrames);
+    }
+    /* FE10_TRACE_CAM=F1,F2,...: dump the map camera (fn_8000F470) floats at these frames */
+    if (static const char* tc = getenv("FE10_TRACE_CAM"); tc) {
+        for (const char* q = tc; *q;) {
+            if (atoi(q) == sFrames) {
+                extern void* fn_8000F470(void);
+                const float* c = (const float*)fn_8000F470();
+                fprintf(stderr, "fe10: cam f%d %p:", sFrames, (const void*)c);
+                for (int i = 0; c && i < 0x160 / 4; i++) fprintf(stderr, "%s%g", i % 8 ? " " : "\n   ", c[i]);
+                fprintf(stderr, "\n");
+                {   /* game heaps: name, window range */
+                    void** hs = (void**)dlsym(RTLD_DEFAULT, "lbl_803CD868");
+                    void** ga = (void**)dlsym(RTLD_DEFAULT, "lbl_804CB5B0");
+                    for (int i = 0; hs && i < 17; i++) {
+                        const u8* h = (const u8*)(i < 16 ? hs[i] : (ga ? *ga : nullptr));
+                        if (!h) continue;
+                        uint32_t lo = (uint32_t)(uintptr_t)h, sz = *(const uint32_t*)(h + 0x1C);
+                        fprintf(stderr, "fe10: heap[%d] %.12s %#x..%#x\n", i, (const char*)h + 4, lo, lo + sz);
+                    }
+                }
+                {   /* map move-cost table and the terrain/cost around the playable area */
+                    const u8* M = (const u8*)dlsym(RTLD_DEFAULT, "lbl_803EC898");
+                    if (M) {
+                        const u16* ct = (const u16*)(M + 0x15294);
+                        fprintf(stderr, "fe10: map count %d limit %d team %d %d %d %d u3D %d u3E %d\n", M[0x26235], *(const u16*)(M + 0x26236), M[0x26238], M[0x26239], M[0x2623A], M[0x2623B], M[0x2623D], M[0x2623E]);
+                        {
+                            u8** UA = (u8**)dlsym(RTLD_DEFAULT, "lbl_804CB810");
+                            if (UA && *UA) for (int k = 0; k < 6; k++) {
+                                const u8* u = *UA + k * 0x3F0;
+                                fprintf(stderr, "fe10: unit %d ec %08x xy %d,%d w110 %04x w10c %08x person %08x job %08x\n", k + 1, *(const u32*)(u + 0xEC),
+                                        (s8)u[0x102], (s8)u[0x103], *(const u16*)(u + 0x110), *(const u32*)(u + 0x10C), *(const u32*)(u + 0x0), *(const u32*)(u + 0x4));
+                                uint32_t jw = *(const u32*)(u + 0xF0);
+                                if (jw) { const u8* j = (const u8*)(0x500000000000ull + jw); fprintf(stderr, "    job %08x name %08x f0..ff:", jw, *(const u32*)j); for (int b = 0xF0; b < 0x100; b++) fprintf(stderr, " %02x", j[b]); fprintf(stderr, " u116 %d\n", (s8)u[0x116]); }
+                            }
+                        }
+                        fprintf(stderr, "fe10: costTbl:");
+                        for (int i = 0; i < 0x30; i++) fprintf(stderr, " %d", (s16)ct[i]);
+                        fprintf(stderr, "\n");
+                        const u8* ter = M + 0xD + 0x1000;
+                        const u16* cost = (const u16*)(M + 0x710E);
+                        for (int y = 0; y < 16; y++) {
+                            fprintf(stderr, "  y%2d ter:", y);
+                            for (int x = 0; x < 20; x++) fprintf(stderr, " %3d", ter[x + y * 64]);
+                            fprintf(stderr, " | cost:");
+                            for (int x = 0; x < 20; x++) fprintf(stderr, " %5d", (s16)cost[x + y * 64]);
+                            fprintf(stderr, "\n");
+                        }
+                    }
+                }
+                extern void* fn_8013B9A8(void);
+                const u8* mm = (const u8*)fn_8013B9A8();
+                if (mm) fprintf(stderr, "fe10: map %p name '%.32s' nGroup %d nMesh %d version %d xb1 %d flags %#x scale %g\n", (const void*)mm,
+                                (const char*)mm + 0x8A, *(const s16*)(mm + 0x50), *(const s16*)(mm + 0x52), mm[0xAA], mm[0xB1],
+                                *(const u32*)(mm + 0xB4), *(const float*)(mm + 0xD0));
+            }
+            const char* cm = strchr(q, ',');
+            if (!cm) break;
+            q = cm + 1;
+        }
+    }
+    /* FE10_CLOSE_FRAME=N (testing): act as if the window were closed (Cmd+Q) at frame N */
+    if (static const char* q = getenv("FE10_CLOSE_FRAME"); q && sFrames >= atoi(q)) gTestClose = true;
+    /* FE10_QUIT_FRAME=N (testing): end the process at frame N */
+    if (static const char* q = getenv("FE10_QUIT_FRAME"); q && sFrames >= atoi(q)) {
+        fprintf(stderr, "fe10: FE10_QUIT_FRAME %d reached\n", sFrames);
+        renderSkipReport(sFrames);
+        fe10_wgpipe_report();
+        fflush(stderr);
+        _exit(0);
+    }
+    if (getenv("FE10_TRACE_FRAMES") && sFrames % 60 == 0)
+        fprintf(stderr, "fe10: aurora frame %d (pipe writes %lu, GXBegin %lu, arrays %lu/%lu)\n", sFrames, gPipeWrites, gBegins, gArrNew, gArrSets);
+}
+
+static void flushArrays();
+/* counts draws for FE10_TRACE_FRAMES */
+void fe10_GXBegin(GXPrimitive p, GXVtxFmt f, u16 n) {
+    gBegins++;
+    if (const char* t = getenv("FE10_TRACE_BEGIN"); t && gFrameNo >= atoi(t)) {
+        Dl_info di{};
+        static unsigned long lastBytes;
+        fprintf(stderr, "fe10: begin f%d prim %#x fmt %d n %u <- %s (pipe bytes since last begin %lu)\n", gFrameNo, p, f, n,
+                dladdr(__builtin_return_address(0), &di) && di.dli_sname ? di.dli_sname : "?", gPipeBytes - lastBytes);
+        lastBytes = gPipeBytes;
+    }
+    if (n > 0x4000) {   /* implausible vertex count: report the caller once */
+        static int once;
+        if (!once++) {
+            Dl_info di{};
+            fprintf(stderr, "fe10: GXBegin with %u vertices (prim %#x fmt %d) <- %s\n", n, p, f,
+                    dladdr(__builtin_return_address(0), &di) && di.dli_sname ? di.dli_sname : "?");
+        }
+    }
+    flushArrays();
+    GXBegin(p, f, n);
+}
+
+/* ---- GXSetArray: Wii signature ---- */
+extern "C" u32 fe10_mem_rest(const void* p);
+/* the game's own heaps (rJ fn_800785FC: table lbl_803CD868 of 16 heaps in Wii layout, used
+   blocks with a 32-byte header and |size| = header + payload, links as window offsets) */
+struct GameBlk { u32 v0, v4, prev, next; s32 size; u32 heap; u8 p18[8]; };
+struct GameHeap { u32 magic; char name[12]; u32 below, used, free_, size; };
+static u32 gameHeapRest(const void* p_) {
+    static GameHeap** heaps = (GameHeap**)dlsym(RTLD_DEFAULT, "lbl_803CD868");
+    if (!heaps) return 0;
+    const uintptr_t p = (uintptr_t)p_;
+    for (int i = 0; i < 16; i++) {
+        GameHeap* h = heaps[i];
+        if (!h || (uintptr_t)h < 0x500000000000ull) continue;
+        const uintptr_t hs = (uintptr_t)h, he = hs + h->size + 0x40;
+        if (p < hs || p >= he) continue;
+        int guard = 1 << 16;
+        for (u32 o = h->used; o && guard--;) {
+            const GameBlk* blk = (const GameBlk*)(0x500000000000ull + (uintptr_t)o);
+            const uintptr_t bs = (uintptr_t)blk;
+            const u32 n = (u32)(blk->size < 0 ? -blk->size : blk->size);
+            if (p >= bs + 0x20 && p < bs + n) return (u32)(bs + n - p);
+            o = blk->next;
+        }
+    }
+    return 0;
+}
+/* Arrays the CPU fills every frame, with their exact extent (fe10_gx_array_extent): the
+   envelope-skinned vertex buffers of the battle/cutscene models (rA fn_8001CD78, 16 bytes per
+   slot, ~66 KiB for Edward and the bandit in the prologue battle, so the 64 KiB cap below cut
+   off their last vertices, the head, which then stretched across the screen). Only extents
+   reported in this or the previous frame count (the memory may be reused afterwards). */
+namespace {
+struct Extent { u32 size; int frame; };
+std::map<uintptr_t, Extent> gExtents;
+}
+extern "C" void fe10_gx_array_extent(const void* p, u32 size) {
+    if (gExtents.size() > 4096) gExtents.clear();
+    gExtents[(uintptr_t)p] = {size, gFrameNo};
+}
+static u32 extentRest(const void* p_) {
+    if (gExtents.empty()) return 0;
+    const uintptr_t p = (uintptr_t)p_;
+    auto it = gExtents.upper_bound(p);
+    if (it == gExtents.begin()) return 0;
+    --it;
+    if (it->second.frame < gFrameNo - 1 || p >= it->first + it->second.size) return 0;
+    return (u32)(it->first + it->second.size - p);
+}
+static u32 arraySize(const void* p) {
+    /* Aurora uploads [p, p+size) to its 8 MiB per-frame storage buffer for every array change,
+       so the size must be close to the real array: the rest of the heap block holding p (model
+       files are game-heap or MEM blocks), capped at 64 KiB; 64 KiB outside the heaps.
+       Cached per frame (blocks do not move while a frame is drawn). */
+    constexpr u32 kCap = 0x40000;
+    struct Ent { const void* p; int frame; u32 size; };
+    static Ent cache[512];
+    Ent& e = cache[((uintptr_t)p >> 2) & 511];
+    if (e.p == p && e.frame == gFrameNo) return e.size;
+    if (const u32 x = extentRest(p)) {   /* exact, from the game code that filled the array */
+        e = {p, gFrameNo, x};
+        return x;
+    }
+    u32 r = gameHeapRest(p);
+    if (r == 0) r = fe10_mem_rest(p);
+    const u32 sz = (r == 0 || r > kCap) ? kCap : r;
+    e = {p, gFrameNo, sz};
+    return sz;
+}
+/* GXSetArray is deferred to the next draw (GXBegin / GXCallDisplayList): by then every array
+   of the mesh is known, and an array cannot reach into the next one, so its size is also
+   bounded by the closest other array base seen so far (at least one stride above it:
+   interleaved arrays share a stride-sized record).
+   Only bases set in this or the previous frame count: memory of a freed model (an earlier
+   map, the prologue map before the tutorial map tutorial01) is reused by the next one, and
+   its stale bases would cut the new arrays short (vertices past the cut read as zero). */
+namespace {
+struct PendArr { const void* data; u8 stride; bool dirty; };
+PendArr gPend[GX_VA_MAX_ATTR];
+bool gPendAny;
+std::map<uintptr_t, int> gBases;   /* array base -> last frame it was set */
+}
+static void flushArrays() {
+    if (!gPendAny) return;
+    gPendAny = false;
+    for (int i = 0; i < GX_VA_MAX_ATTR; i++) {
+        PendArr& a = gPend[i];
+        if (!a.dirty) continue;
+        a.dirty = false;
+        u32 size = 0;
+        if (a.data) {
+            size = arraySize(a.data);
+            const uintptr_t p = (uintptr_t)a.data;
+            auto it = gBases.lower_bound(p + (a.stride ? a.stride : 1));
+            while (it != gBases.end() && it->second < gFrameNo - 1) it = gBases.erase(it);   /* stale */
+            static const bool nb = getenv("FE10_ARRAY_NOBOUND") != nullptr;   /* testing: heap-block bound only */
+            if (!nb && it != gBases.end() && it->first - p < size) size = (u32)(it->first - p);
+        }
+        if (const char* ta = getenv("FE10_TRACE_ARR"); ta && gFrameNo >= atoi(ta))
+            fprintf(stderr, "fe10: arr %d %p stride %d size %u\n", i, a.data, a.stride, size);
+        GXSetArray((GXAttr)i, a.data, size, a.stride, false);
+    }
+}
+void fe10_GXSetArray(GXAttr attr, const void* data, u8 stride) {
+    gArrSets++;
+    if ((unsigned)attr >= GX_VA_MAX_ATTR) return;
+    PendArr& a = gPend[attr];
+    if (a.data != data || a.stride != stride) gArrNew++;
+    a = {data, stride, true};
+    gPendAny = true;
+    if (data) {
+        if (gBases.size() > 200000) gBases.clear();
+        gBases[(uintptr_t)data] = gFrameNo;
+    }
+}
+/* GXInitFogAdjTable is not in Aurora (it was an inert stub, so GXSetFogRangeAdj got the
+   caller's uninitialised stack table: the battle fog (rA fn_800109B8, range adjustment on)
+   then covered the whole background in fog colour). SDK algorithm (lib/ogws GXPixel.c). */
+void fe10_GXInitFogAdjTable(GXFogAdjTable* table, u16 width, const f32 proj[4][4]) {
+    f32 nearZ, sideX;
+    if (proj[3][3] == 0.0f) {
+        nearZ = proj[2][3] / (proj[2][2] - 1.0f);
+        sideX = nearZ / proj[0][0];
+    } else {
+        sideX = 1.0f / proj[0][0];
+        nearZ = 1.7320508f * sideX;
+    }
+    const f32 iw = 2.0f / width;
+    for (u32 i = 0; i < 10; i++) {
+        f32 xi = (f32)((i + 1) * 32) * iw * sideX;
+        f32 r = sqrtf(1.0f + (xi * xi) / (nearZ * nearZ));
+        table->r[i] = (u16)((u32)(r * 256.0f) & 0xFFF);
+    }
+}
+void fe10_GXCallDisplayList(const void* list, u32 nbytes) {
+    if (const char* t = getenv("FE10_TRACE_DL"); t && (atoi(t) < 0 ? gFrameNo >= -atoi(t) : nbytes == (u32)atoi(t))) {
+        Dl_info di{};
+        fprintf(stderr, "fe10: DL %p size %u pos %p <- %s\n", list, nbytes, gPend[9].data,
+                dladdr(__builtin_return_address(0), &di) && di.dli_sname ? di.dli_sname : "?");
+    }
+    flushArrays();
+    GXCallDisplayList(list, nbytes);
+}
+
+/* ---- texture objects ---- */
+void fe10_GXInitTexObj(void* o, const void* data, u16 w, u16 h, GXTexFmt fmt, GXTexWrapMode ws, GXTexWrapMode wt,
+                       GXBool mip) {
+    /* depth formats (EFB depth copies, battle scene): Aurora has no converter for them; the
+       same texel sizes as I8 / IA8 / RGBA8 (the copy itself is not emulated) */
+    switch ((int)fmt) {
+    case 0x11: fmt = GX_TF_I8; break;      /* GX_TF_Z8 */
+    case 0x13: fmt = GX_TF_IA8; break;     /* GX_TF_Z16 */
+    case 0x16: fmt = GX_TF_RGBA8; break;   /* GX_TF_Z24X8 */
+    default: break;
+    }
+    if ((uintptr_t)data >= 0x80000000u && (uintptr_t)data < 0x100000000ull) {
+        /* a Wii address passed as a pointer (32-bit slot read as an integer): map it, report the caller once */
+        static int once;
+        if (!once++) {
+            Dl_info di{};
+            fprintf(stderr, "fe10: GXInitTexObj with a Wii address %p <- %s\n", data,
+                    dladdr(__builtin_return_address(0), &di) && di.dli_sname ? di.dli_sname : "?");
+        }
+        data = (const void*)(fe10_win + (uintptr_t)data);
+    }
+    GXInitTexObj(texm(o, true), data, w, h, fmt, ws, wt, mip);
+}
+void fe10_GXInitTexObjCI(void* o, const void* data, u16 w, u16 h, GXCITexFmt fmt, GXTexWrapMode ws,
+                         GXTexWrapMode wt, GXBool mip, u32 tlutName) {
+    GXInitTexObjCI(texm(o, true), data, w, h, fmt, ws, wt, mip, tlutName);
+}
+void fe10_GXInitTexObjLOD(void* o, GXTexFilter minf, GXTexFilter magf, f32 minLod, f32 maxLod, f32 bias,
+                          GXBool clamp, GXBool edge, GXAnisotropy aniso) {
+    GXInitTexObjLOD(texm(o), minf, magf, minLod, maxLod, bias, clamp, edge, aniso);
+}
+void fe10_GXInitTexObjFilter(void* o, GXTexFilter minf, GXTexFilter magf) { GXInitTexObjFilter(texm(o), minf, magf); }
+void fe10_GXLoadTexObj(void* o, GXTexMapID id) {
+    static const char* spec = getenv("FE10_TRACE_TEV");
+    if (spec && gFrameNo == atoi(spec)) {
+        Dl_info di;
+        void* ra = __builtin_return_address(0);
+        GXTexObj* t = tex(o);
+        fprintf(stderr, "fe10: tev f%d loadtex map %d obj %p data %p %dx%d fmt %d <- %s\n", gFrameNo, id, o, GXGetTexObjData(t),
+                GXGetTexObjWidth(t), GXGetTexObjHeight(t), GXGetTexObjFmt(t), dladdr(ra, &di) && di.dli_sname ? di.dli_sname : "?");
+    }
+    GXLoadTexObj(tex(o), id);
+}
+GXBool fe10_GXGetTexObjMipMap(const void* o) { return GXGetTexObjMipMap(texc(o)); }
+GXTexFmt fe10_GXGetTexObjFmt(const void* o) { return GXGetTexObjFmt(texc(o)); }
+u16 fe10_GXGetTexObjHeight(const void* o) { return GXGetTexObjHeight(texc(o)); }
+u16 fe10_GXGetTexObjWidth(const void* o) { return GXGetTexObjWidth(texc(o)); }
+void* fe10_GXGetTexObjData(const void* o) { return GXGetTexObjData(texc(o)); }
+
+void fe10_GXInitTlutObj(void* o, const void* data, GXTlutFmt fmt, u16 n) {
+    TlutRec* r = tlut(o, true);
+    GXInitTlutObj(&r->obj, data, fmt, n);
+    r->data = data;
+    r->n = n;
+}
+void fe10_GXLoadTlut(const void* o, u32 idx) { GXLoadTlut(&tlutc(o)->obj, idx); }
+void* fe10_GXGetTlutObjData(const void* o) { return (void*)tlutc(o)->data; }
+u16 fe10_GXGetTlutObjNumEntries(const void* o) { return tlutc(o)->n; }
+
+} /* extern "C" */
+
+extern "C" {
+/* ---- input: KPAD through Aurora (SDL gamepads / keyboard). FE10_AUTOPRESS="F:MASK,..." ORs
+   MASK into the buttons of channel 0 at frame F (hold + trig), for unattended tests:
+   A = 0x800, B = 0x400, PLUS = 0x10, MINUS = 0x1000, 1 = 0x200, 2 = 0x100, d-pad 1/2/4/8 ---- */
+static std::atomic<u32> gPadTrig{0};
+extern "C" u32 fe10_pad_trig_take(void) { return gPadTrig.exchange(0, std::memory_order_relaxed); }
+s32 fe10_KPADRead(s32 chan, KPADStatus* samples, s32 count) {
+    s32 n = KPADRead(chan, samples, count);
+    /* fast forward (FE10_FAST / turbo Max): Aurora samples the remote in real time (~200 Hz,
+       3-4 samples per frame at normal speed), so at several hundred frames per second many
+       reads come back empty; the game then rebuilds its pad object (another subclass) and
+       sees a held button as a fresh press every frame. While fast forward is on every read
+       returns exactly one sample per frame: the newest one with the edges of all, or the last
+       one again (no edges) when nothing new arrived. */
+    if (fe10_os_fast() && chan >= 0 && chan < 4 && count > 0) {
+        static KPADStatus last[4];
+        static bool have[4];
+        if (n > 0) {
+            for (s32 i = 1; i < n; i++) {
+                samples[0].trig |= samples[i].trig;
+                samples[0].release |= samples[i].release;
+            }
+            last[chan] = samples[0];
+            have[chan] = true;
+            n = 1;
+        } else if (n == 0 && have[chan]) {
+            samples[0] = last[chan];
+            samples[0].trig = samples[0].release = 0;
+            n = 1;
+        }
+    }
+    /* the port input layer (input.cpp) replaces Aurora's button mapping: Aurora's defaults
+       treat the remote as upright (arrow keys rotated for FE10's sideways remote) */
+    if (fe10_input_layer())
+        for (s32 i = 0; i < n; i++) samples[i].hold = samples[i].trig = samples[i].release = 0;
+    if (getenv("FE10_TRACE_PAD")) {
+        static void* seen[16];
+        void* ra = __builtin_return_address(0);
+        bool f = false;
+        for (void* x : seen) f |= x == ra;
+        if (!f) {
+            for (auto& x : seen) if (!x) { x = ra; break; }
+            Dl_info di;
+            if (dladdr(ra, &di) && di.dli_sname) fprintf(stderr, "fe10: KPADRead caller %s chan %d buf %p\n", di.dli_sname, chan, (void*)samples);
+        }
+    }
+    /* FE10_AUTOPRESS="F:MASK[:N],...": from frame F on, MASK is held for the next N reads of
+       channel 0 (default 60; each entry once) */
+    static const char* spec = getenv("FE10_AUTOPRESS");
+    static int done[512];
+    static int left[512];
+    static int trigd[512];
+    if (spec && chan == 0 && count > 0) {
+        int idx = 0;
+        for (const char* p = spec; *p && idx < 512; idx++) {
+            int f = atoi(p);
+            const char* c = strchr(p, ':');
+            if (!c) break;
+            char* e = nullptr;
+            u32 mask = (u32)strtoul(c + 1, &e, 0);
+            int hold = (e && *e == ':') ? atoi(e + 1) : 60;   /* optional ":N" reads held */
+            if (!done[idx] && gFrameNo >= f) {
+                done[idx] = 1;
+                left[idx] = hold;
+                fprintf(stderr, "fe10: autopress %#x from frame %d\n", mask, gFrameNo);
+            }
+            if (left[idx] > 0) {
+                left[idx]--;
+                if (n <= 0) {
+                    memset(samples, 0, sizeof(KPADStatus));
+                    n = 1;
+                }
+                samples[0].hold |= mask;
+                if (!trigd[idx]) { trigd[idx] = 1; samples[0].trig |= mask; }
+                if (getenv("FE10_TRACE_PAD")) fprintf(stderr, "fe10: injected into %p -> %#x (frame %d)\n", (void*)samples, *(u32*)samples, gFrameNo);
+            }
+            const char* nx = strchr(c, ',');
+            if (!nx) break;
+            p = nx + 1;
+        }
+    }
+    /* FE10_BOT closed-loop test driver (bot.cpp) */
+    if (chan == 0 && count > 0) {
+        u32 t = 0;
+        u32 m = fe10_bot_buttons(gFrameNo, &t);
+        if (m) {
+            if (n <= 0) {
+                memset(samples, 0, sizeof(KPADStatus));
+                n = 1;
+            }
+            samples[0].hold |= m;
+            samples[0].trig |= t;
+        }
+    }
+    /* port input sources (touch overlay, fe10/input.h): ORed into channel 0 */
+    if (chan == 0 && count > 0) {
+        static u32 sPrev;
+        u32 m = fe10_input_port_buttons();
+        if ((m || sPrev) && n <= 0) {
+            memset(samples, 0, sizeof(KPADStatus));
+            n = 1;
+        }
+        for (s32 i = 0; i < n; i++) {
+            samples[i].hold |= m;
+            samples[i].trig |= m & ~sPrev;
+            samples[i].release |= sPrev & ~m;
+        }
+        sPrev = m;
+    }
+    /* presses the game sees on channel 0, for the enemy phase speed button (gameplay.cpp) */
+    if (chan == 0)
+        for (s32 i = 0; i < n; i++) gPadTrig.fetch_or(samples[i].trig, std::memory_order_relaxed);
+    if (getenv("FE10_TRACE_PAD") && chan == 0) {
+        static s32 ln = -99;
+        static u32 lh = ~0u;
+        u32 h = n > 0 ? samples[0].hold : 0;
+        if (n != ln || h != lh) {
+            ln = n;
+            lh = h;
+            fprintf(stderr, "fe10: KPADRead(0) frame %d -> %d, hold %#x dev %d err %d fmt %d\n", gFrameNo, n, h,
+                    n > 0 ? samples[0].dev_type : -1, n > 0 ? samples[0].wpad_err : 0, n > 0 ? samples[0].data_format : -1);
+        }
+    }
+    return n;
+}
+}
+
+extern "C" {
+/* PADRead: Aurora's PADStatus has a host-only `extButton` (16 bytes); the game passes the Wii
+   array of four 12-byte records (rJ fn_8007A868: status[4] right before the KPAD buffers, which
+   the wider records overwrote). Read into host records and copy the Wii part. */
+u32 fe10_PADRead(void* wii) {
+    static_assert(offsetof(PADStatus, err) == 10, "PADStatus Wii part");
+    PADStatus st[4];
+    u32 r = PADRead(st);
+    /* with the port input layer on, controllers reach the game only as the Wii Remote
+       (input.cpp); Aurora would also present each one as a GameCube pad */
+    if (fe10_input_layer())
+        for (int i = 0; i < 4; i++) {
+            memset(&st[i], 0, sizeof st[i]);
+            st[i].err = PAD_ERR_NO_CONTROLLER;
+        }
+    for (int i = 0; i < 4; i++) memcpy((u8*)wii + 12 * i, &st[i], 12);
+    return r;
+}
+
+/* FE10_AUTOPRESS also reports a Wii Remote on channel 0 (core, connected), so that the game
+   reads the injected buttons when no controller is attached */
+s32 fe10_WPADProbe(s32 chan, u32* type) {
+    s32 r = WPADProbe(chan, type);
+    if ((getenv("FE10_AUTOPRESS") || fe10_bot_active() || fe10_input_virtual_remote()) && chan == 0 && r != 0) {
+        if (type) *type = 0;
+        r = 0;
+    }
+    return r;
+}
+}
+
+/* ---- TPL palettes (SDK TPLBind / TPLGet / TPLGetGXTexObjFromPalette) ----
+   The .tpl file arrives big-endian with file offsets. TPLBind turns it into the Wii-layout
+   structures with native fields and 32-bit window addresses (the game reads them through
+   FE10_P32 views): palette {version, count, descriptors}, descriptor {texture header, CLUT
+   header}, texture header (0x24: u16 height, u16 width, format, data, wrapS, wrapT, minFilter,
+   magFilter, f32 LOD bias, u8 edgeLOD, minLOD, maxLOD, unpacked), CLUT header (0xC: u16 count,
+   u8 unpacked, pad, format, data). Pixel data stays big-endian for GX. */
+namespace {
+uint32_t be32p(const u8* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+void nat32(u8* p) { uint32_t v = be32p(p); memcpy(p, &v, 4); }
+void nat16(u8* p) { uint16_t v = (uint16_t)(p[0] << 8 | p[1]); memcpy(p, &v, 2); }
+u8* win(uint32_t a) { return a ? (u8*)(fe10_win + a) : nullptr; }
+uint32_t wiiOf(const void* p) { return (uint32_t)((uintptr_t)p - fe10_win); }
+}
+extern "C" {
+extern uintptr_t fe10_win;
+void fe10_TPLBind(void* pal) {
+    u8* h = (u8*)pal;
+    if (!h || be32p(h) != 0x0020AF30) return;   /* bound already (native now) */
+    uint32_t base = wiiOf(h);
+    uint32_t n = be32p(h + 4), descs = be32p(h + 8);
+    nat32(h);
+    nat32(h + 4);
+    uint32_t dw = descs + base;
+    memcpy(h + 8, &dw, 4);
+    for (uint32_t i = 0; i < n; i++) {
+        u8* d = h + descs + 8 * i;
+        uint32_t tex = be32p(d), clut = be32p(d + 4);
+        uint32_t tw = tex ? tex + base : 0, cw = clut ? clut + base : 0;
+        memcpy(d, &tw, 4);
+        memcpy(d + 4, &cw, 4);
+        if (tex && be32p(h + tex + 8) < 0x01000000) {   /* data still a file offset: not converted */
+            u8* t = h + tex;
+            nat16(t);
+            nat16(t + 2);
+            for (int o = 4; o < 0x20; o += 4) nat32(t + o);
+            uint32_t a = *(uint32_t*)(t + 8) + base;
+            memcpy(t + 8, &a, 4);
+        }
+        if (clut && be32p(h + clut + 8) < 0x01000000) {
+            u8* c = h + clut;
+            nat16(c);
+            nat32(c + 4);
+            nat32(c + 8);
+            uint32_t a = *(uint32_t*)(c + 8) + base;
+            memcpy(c + 8, &a, 4);
+        }
+    }
+}
+void* fe10_TPLGet(void* pal, u32 id) {
+    u8* h = (u8*)pal;
+    uint32_t n = *(uint32_t*)(h + 4);
+    if (n) id %= n;
+    return win(*(uint32_t*)(h + 8)) + 8 * id;
+}
+void fe10_TPLGetGXTexObjFromPalette(void* pal, void* obj, u32 id) {
+    u8* d = (u8*)fe10_TPLGet(pal, id);
+    u8* t = win(*(uint32_t*)d);
+    if (!t) return;
+    uint16_t hgt = *(uint16_t*)t, wid = *(uint16_t*)(t + 2);
+    uint32_t* w = (uint32_t*)t;
+    float bias;
+    memcpy(&bias, t + 0x1C, 4);
+    u8 edge = t[0x20], minL = t[0x21], maxL = t[0x22];
+    fe10_GXInitTexObj(obj, win(w[2]), wid, hgt, (GXTexFmt)w[1], (GXTexWrapMode)w[3], (GXTexWrapMode)w[4],
+                      maxL > minL);
+    fe10_GXInitTexObjLOD(obj, (GXTexFilter)w[5], (GXTexFilter)w[6], (float)minL, (float)maxL, bias, GX_FALSE,
+                         edge ? GX_TRUE : GX_FALSE, GX_ANISO_1);
+}
+}
+
+extern "C" {
+/* FE10_TRACE_TEXGEN=F0-F1: texture coordinate generation calls in that frame range (debugging) */
+void fe10_GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType func, GXTexGenSrc src, u32 mtx, GXBool norm, u32 pt) {
+    static const char* spec = getenv("FE10_TRACE_TEXGEN");
+    if (spec) {
+        int a = atoi(spec), b = strchr(spec, '-') ? atoi(strchr(spec, '-') + 1) : a;
+        if (gFrameNo >= a && gFrameNo <= b) {
+            Dl_info di;
+            void* ra = __builtin_return_address(0);
+            fprintf(stderr, "fe10: texgen f%d coord %d func %d src %d mtx %#x <- %s\n", gFrameNo, dst, func, src, mtx,
+                    dladdr(ra, &di) && di.dli_sname ? di.dli_sname : "?");
+        }
+    }
+    GXSetTexCoordGen2(dst, func, src, mtx, norm, pt);
+}
+}
+
+/* FE10_TRACE_TEV=F0-F1: TEV setup calls in that frame range with their callers (debugging) */
+namespace {
+bool tevTrace() {
+    static const char* spec = getenv("FE10_TRACE_TEV");
+    if (!spec) return false;
+    int a = atoi(spec), b = strchr(spec, '-') ? atoi(strchr(spec, '-') + 1) : a;
+    return gFrameNo >= a && gFrameNo <= b;
+}
+const char* who(void* ra) {
+    Dl_info di;
+    return dladdr(ra, &di) && di.dli_sname ? di.dli_sname : "?";
+}
+}
+#define TEV_TRACE(fmt, ...) \
+    if (tevTrace()) fprintf(stderr, "fe10: tev f%d " fmt " <- %s\n", gFrameNo, __VA_ARGS__, who(__builtin_return_address(0)))
+extern "C" {
+void fe10_GXSetTevColorIn(GXTevStageID s, GXTevColorArg a, GXTevColorArg b, GXTevColorArg c, GXTevColorArg d) {
+    TEV_TRACE("colorIn %d %d %d %d %d", s, a, b, c, d);
+    GXSetTevColorIn(s, a, b, c, d);
+}
+void fe10_GXSetTevAlphaIn(GXTevStageID s, GXTevAlphaArg a, GXTevAlphaArg b, GXTevAlphaArg c, GXTevAlphaArg d) {
+    TEV_TRACE("alphaIn %d %d %d %d %d", s, a, b, c, d);
+    GXSetTevAlphaIn(s, a, b, c, d);
+}
+void fe10_GXSetTevOp(GXTevStageID s, GXTevMode m) {
+    TEV_TRACE("op %d %d", s, m);
+    GXSetTevOp(s, m);
+}
+void fe10_GXSetTevOrder(GXTevStageID s, GXTexCoordID c, GXTexMapID m, GXChannelID ch) {
+    TEV_TRACE("order %d coord %d map %d chan %d", s, c, m, ch);
+    GXSetTevOrder(s, c, m, ch);
+}
+void fe10_GXSetNumTevStages(u8 n) {
+    TEV_TRACE("stages %d", n);
+    GXSetNumTevStages(n);
+}
+void fe10_GXSetTevSwapMode(GXTevStageID s, GXTevSwapSel r, GXTevSwapSel t) {
+    TEV_TRACE("swap %d ras %d tex %d", s, r, t);
+    GXSetTevSwapMode(s, r, t);
+}
+}
+
+/* FE10_TRACE_VM=1: every native call of the event script VM (rR fn_801D20D4): function and
+   arguments; an argument that is a Wii address of a string is shown as the string */
+extern "C" void fe10_trace_vm(void* f, int argc, const int* a) {
+    static int on = getenv("FE10_TRACE_VM") ? 1 : 0;
+    if (!on) return;
+    Dl_info di;
+    const char* nm = dladdr(f, &di) && di.dli_sname ? di.dli_sname : "?";
+    fprintf(stderr, "fe10: VM frame %d %s(", gFrameNo, nm);
+    for (int i = 0; i < argc; i++) {
+        uint32_t v = (uint32_t)a[i];
+        if (v >= 0x80000000u && v < 0x81800000u) {
+            const char* sp = (const char*)fe10_p32(v);
+            int ok = 1;
+            for (int k = 0; k < 24 && sp[k]; k++) if ((unsigned char)sp[k] < 0x20 || (unsigned char)sp[k] > 0x7E) { ok = 0; break; }
+            if (ok && sp[0]) { fprintf(stderr, "%s\"%.40s\"", i ? ", " : "", sp); continue; }
+        }
+        fprintf(stderr, "%s%#x", i ? ", " : "", v);
+    }
+    fprintf(stderr, ")\n");
+}
+
+/* fn_800879C0 (proc script opcode "call") found a NULL function word: name the script */
+extern "C" void fe10_proc_null_call(const void* p, const void* script, const void* cur) {
+    Dl_info di{};
+    const char* sn = dladdr(script, &di) && di.dli_sname ? di.dli_sname : "?";
+    fprintf(stderr, "fe10: proc %p script %p (%s+%#lx) calls NULL at +%#lx\n", p, script, sn,
+            di.dli_saddr ? (unsigned long)((const char*)script - (const char*)di.dli_saddr) : 0UL,
+            (unsigned long)((const char*)cur - (const char*)script));
+}
+
+/* fn_80078D9C (heap alloc by current heap index) got an index or heap outside the table */
+extern "C" void fe10_report_heap(int i, void* h, int size, void* ra) {
+    Dl_info di{};
+    fprintf(stderr, "fe10: heap alloc: current heap %d -> %p, size %#x, caller %s+%#lx\n", i, h, size,
+            dladdr(ra, &di) && di.dli_sname ? di.dli_sname : "?", di.dli_saddr ? (unsigned long)((char*)ra - (char*)di.dli_saddr) : 0UL);
+    static void** heaps = (void**)dlsym(RTLD_DEFAULT, "lbl_803CD868");
+    if (heaps)
+        for (int k = 0; k < 18; k++) fprintf(stderr, "  heap[%d] = %p\n", k, heaps[k]);
+}
+
+/* fn_80175E04: show the Wii Remote notice pages at boot (off in the port) */
+extern "C" int fe10_strap_screen(void) {
+    const char* e = getenv("FE10_STRAP_SCREEN");
+    return e && atoi(e) != 0;
+}
+
+/* FE10_TRACE_ALLOC=ADDR (Wii address of a game-heap block header): print the call stack of
+   the allocation that returns it (heap-overrun hunting) */
+#include <execinfo.h>
+extern "C" int fe10_hc_level;
+extern "C" void fe10_heapcheck(int frame);
+extern "C" void fe10_trace_alloc(void* blk, int n) {
+    if (fe10_hc_level >= 3) fe10_heapcheck(-6);   /* FE10_HEAPCHECK=3: after every game-heap allocation */
+    static uint32_t want = getenv("FE10_TRACE_ALLOC") ? (uint32_t)strtoul(getenv("FE10_TRACE_ALLOC"), nullptr, 0) : 0;
+    if (!want) return;
+    const uint32_t a = (uint32_t)(uintptr_t)blk;
+    const bool hit = want < 0x10000 ? (uint32_t)n >= want && (uint32_t)n < want + 0x100 : want >= a && want < a + (uint32_t)n + 0x40;
+    if (!hit) return;
+    fprintf(stderr, "fe10: alloc %#x size %#x at frame %d:\n", a, n, gFrameNo);
+    void* bt[24];
+    int k = backtrace(bt, 24);
+    backtrace_symbols_fd(bt, k, 2);
+}
+
+/* FE10_WATCH=ADDR (window offset): report the first process function after which the 8-byte
+   word there holds a host pointer (upper half = window base) */
+extern "C" int fe10_watch_on = getenv("FE10_WATCH") ? 1 : 0;
+extern "C" void fe10_watch_check(const void* script, const void* fn) {
+    static uint32_t a = (uint32_t)strtoul(getenv("FE10_WATCH"), nullptr, 0);
+    const uint64_t v = *(const uint64_t*)(0x500000000000ull + a);
+    if ((v >> 32) != 0x5000) return;
+    Dl_info d1{}, d2{};
+    fprintf(stderr, "fe10: WATCH %#x = %#llx after %s (script %s) frame %d\n", a, (unsigned long long)v,
+            dladdr(fn, &d1) && d1.dli_sname ? d1.dli_sname : "?", dladdr(script, &d2) && d2.dli_sname ? d2.dli_sname : "?", gFrameNo);
+    fe10_watch_on = 0;
+}
+
+/* FE10_TRACE_VAT=F: log GXSetVtxAttrFmt calls of frame F (shim; same ABI) */
+extern "C" void fe10_GXSetVtxAttrFmt(GXVtxFmt f, GXAttr a, GXCompCnt c, GXCompType t, u8 frac) {
+    static const char* spec = getenv("FE10_TRACE_VAT");
+    if (spec && gFrameNo == atoi(spec)) {
+        Dl_info di{};
+        fprintf(stderr, "fe10: vat f%d fmt %d attr %d cnt %d type %d frac %d <- %s\n", gFrameNo, f, a, c, t, frac,
+                dladdr(__builtin_return_address(0), &di) && di.dli_sname ? di.dli_sname : "?");
+    }
+    GXSetVtxAttrFmt(f, a, c, t, frac);
+}
+
+/* FE10_TRACE_TEXMTX=F: log GXLoadTexMtxImm of frame F */
+extern "C" void fe10_GXLoadTexMtxImm(const void* m, u32 id, GXTexMtxType t) {
+    static const char* spec = getenv("FE10_TRACE_TEXMTX");
+    if (spec && gFrameNo == atoi(spec)) {
+        const float* f = (const float*)m;
+        Dl_info di{};
+        fprintf(stderr, "fe10: texmtx f%d id %u type %d [%g %g %g %g | %g %g %g %g] <- %s\n", gFrameNo, id, t, f[0], f[1], f[2], f[3], f[4],
+                f[5], f[6], f[7], dladdr(__builtin_return_address(0), &di) && di.dli_sname ? di.dli_sname : "?");
+    }
+    GXLoadTexMtxImm((const f32(*)[4])m, id, t);
+}
+extern "C" void fe10_GXSetVtxAttrFmtv(GXVtxFmt f, const GXVtxAttrFmtList* l) {
+    static const char* spec = getenv("FE10_TRACE_VAT");
+    if (spec && gFrameNo == atoi(spec)) {
+        Dl_info di{};
+        const char* who = dladdr(__builtin_return_address(0), &di) && di.dli_sname ? di.dli_sname : "?";
+        for (const GXVtxAttrFmtList* p = l; p && p->attr != GX_VA_NULL; p++)
+            fprintf(stderr, "fe10: vatv f%d fmt %d attr %d cnt %d type %d frac %d <- %s\n", gFrameNo, f, p->attr, p->cnt, p->type, p->frac, who);
+    }
+    GXSetVtxAttrFmtv(f, l);
+}
+
+/* diagnostics: dump a process (Wii layout) */
+extern "C" void fe10_report_proc(const char* what, const void* p) {
+    const uint8_t* q = (const uint8_t*)p;
+    Dl_info di{};
+    uint32_t script = *(const uint32_t*)q;
+    const void* sp = (const void*)(0x500000000000ull + script);
+    fprintf(stderr, "fe10: %s: proc %p script %#x (%s)\n", what, p, script, dladdr(sp, &di) && di.dli_sname ? di.dli_sname : "?");
+    for (int i = 0; i < 0x70; i += 16) {
+        fprintf(stderr, "   +%02x:", i);
+        for (int j = 0; j < 16; j += 4) fprintf(stderr, " %08x", *(const uint32_t*)(q + i + j));
+        fprintf(stderr, "\n");
+    }
+}
+extern "C" void fe10_report_msg(const char* name, const void* p) {
+    Dl_info di{};
+    void* ra = __builtin_return_address(1);
+    fprintf(stderr, "fe10: message '%s' -> %p (caller %s)\n", name, p, dladdr(ra, &di) && di.dli_sname ? di.dli_sname : "?");
+}
+
+/* MenuDef::v44 returned a small integer instead of an item: name the menu (Wii address) */
+struct fe10_data_ent2 { unsigned wii, win, size; };
+extern "C" const fe10_data_ent2 fe10_data_table[];
+extern "C" const unsigned fe10_data_count;
+extern "C" void fe10_report_menu(const void* def, int i, uintptr_t r) {
+    uint32_t w = (uint32_t)((uintptr_t)def - 0x500000000000ull);
+    unsigned wii = 0;
+    for (unsigned k = 0; k < fe10_data_count; k++)
+        if (w >= fe10_data_table[k].win && w < fe10_data_table[k].win + fe10_data_table[k].size) wii = fe10_data_table[k].wii + (w - fe10_data_table[k].win);
+    fprintf(stderr, "fe10: menu %p (Wii %#x) item %d -> %#lx\n", def, wii, i, (unsigned long)r);
+    { const uint32_t* d = (const uint32_t*)def; fprintf(stderr, "fe10: menu def words %08x %08x %08x\n", d[0], d[1], d[2]);
+      if (d[0] >= 0x80000000u && d[0] < 0x81800000u) { const uint32_t* vt = (const uint32_t*)fe10_p32(d[0]); fprintf(stderr, "fe10: menu vt +0x44 %08x +0x40 %08x +0x48 %08x\n", vt[0x44/4], vt[0x40/4], vt[0x48/4]); } }
+}
+extern "C" void fe10_trace_fill(int x, int y, int lim, void* ra) {
+    static const bool on = getenv("FE10_TRACE_FILL") != nullptr;
+    if (!on) return;
+    Dl_info di{};
+    fprintf(stderr, "fe10: fill f%d at %d,%d limit %d <- %s\n", gFrameNo, x, y, lim, dladdr(ra, &di) && di.dli_sname ? di.dli_sname : "?");
+}

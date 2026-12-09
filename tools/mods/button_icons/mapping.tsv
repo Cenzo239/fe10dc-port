@@ -1,0 +1,72 @@
+# Wii/Classic/GameCube button glyph -> logical controller button (role). styles.tsv turns each
+# role into a Kenney "Input Prompts" glyph per style (Xbox, PlayStation, Switch).
+# sheet: icon = window/icon.cms image 0 (768x288 CI8, 24x24 cells; icon_wide.cms image 0 is the
+#        same layout squeezed to 18x24 cells for 16:9 and gets the same entries),
+#        ctrl<N> = window/ctrlinfo.tpl image N (GameCube control overlay, whole texture).
+# row/col: cell in the icon sheet (rows 1..3), span = cells wide. role: SDL position names
+# (south/east/west/north = bottom/right/left/top face button, start/back/guide, lb/rb/lt/rt,
+# dpad*, ls*/rs* = sticks; _v/_h/_all = with up-down / left-right / all arrows).
+# Mapping follows the port's default controller bindings (port/rvl-extra/input.cpp kActs):
+# the game only ever sees a sideways Wii Remote, so row 3 is what shows up in play.
+#sheet	row	col	span	role	button	note
+# --- row 3: Wii Remote (sideways) + Nunchuk: the glyphs the port's player sees ---
+icon	3	0	1	west	Wii A	pad.wii_a = west
+icon	3	1	1	north	Wii B	pad.wii_b = north
+icon	3	2	1	east	Wii 1	pad.cancel = east
+icon	3	3	1	south	Wii 2	pad.confirm = south
+icon	3	8	1	lt	Nunchuk Z	not bound (sideways remote has no Nunchuk)
+icon	3	10	1	start	Wii +	pad.plus = start
+icon	3	11	1	dpad	Wii D-pad	d-pad / left stick
+icon	3	12	1	ls	Nunchuk stick	left stick
+icon	3	13	1	ls_v	Nunchuk stick up/down
+icon	3	14	1	ls_h	Nunchuk stick left/right
+icon	3	15	1	ls_all	Nunchuk stick all
+icon	3	16	1	lb	Nunchuk C	not bound
+icon	3	19	1	back	Wii -	pad.minus = back
+icon	3	20	1	guide	Wii Home	no default pad binding (guide opens the mod menu)
+icon	3	21	1	dpad_v	Wii D-pad up/down
+icon	3	22	1	dpad_h	Wii D-pad left/right
+icon	3	23	1	dpad_all	Wii D-pad all
+# --- row 2: Classic Controller (only shown if the game saw one; port layer off) ---
+icon	2	0	1	south	Classic a
+icon	2	1	1	east	Classic b
+icon	2	2	1	west	Classic x
+icon	2	3	1	north	Classic y
+icon	2	4	2	lb	Classic L
+icon	2	6	2	rb	Classic R
+icon	2	8	1	lt	Classic ZL
+icon	2	9	1	rt	Classic ZR
+icon	2	10	1	start	Classic +
+icon	2	11	1	dpad	Classic D-pad
+icon	2	12	1	ls	Classic L stick
+icon	2	13	1	ls_v	Classic L stick up/down
+icon	2	14	1	ls_h	Classic L stick left/right
+icon	2	15	1	ls_all	Classic L stick all
+icon	2	16	1	rs	Classic R stick
+icon	2	17	1	rs_v	Classic R stick up/down
+icon	2	18	1	rs_h	Classic R stick left/right
+icon	2	19	1	back	Classic -
+icon	2	20	1	guide	Classic Home
+# --- row 1: GameCube controller (port reports no GC pads) ---
+icon	1	0	1	south	GC A
+icon	1	1	1	east	GC B
+icon	1	2	1	west	GC X
+icon	1	3	1	north	GC Y
+icon	1	4	2	lt	GC L
+icon	1	6	2	rt	GC R
+icon	1	8	2	rb	GC Z
+icon	1	10	1	start	GC Start
+icon	1	11	1	dpad	GC D-pad
+icon	1	12	1	ls	GC stick
+icon	1	13	1	ls_v	GC stick up/down
+icon	1	14	1	ls_h	GC stick left/right
+icon	1	15	1	ls_all	GC stick all
+icon	1	16	1	rs	GC C stick
+icon	1	17	1	rs_v	GC C stick up/down
+icon	1	18	1	rs_h	GC C stick left/right
+# --- window/ctrlinfo.tpl: GameCube control overlay ---
+ctrl2	0	0	0	south	GC A (big, on its dish)	drawn over the dish
+ctrl3	0	0	0	east	GC B
+ctrl4	0	0	0	west	GC X
+ctrl5	0	0	0	north	GC Y
+ctrl6	0	0	0	rb	GC Z

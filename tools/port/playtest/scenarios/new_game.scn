@@ -1,0 +1,24 @@
+# Boot -> intro movie -> title -> File Menu (no save yet) -> create file -> New Game -> slot ->
+# difficulty. Frame numbers are game frames (VI retraces); the port is deterministic per frame
+# with a fresh NAND, so the same input always gives the same images. Timed for --fast --sound
+# (2026-11-19, intro movie gop_no_g plays first; references taken with the HD pack loaded).
+#   press FRAME BUTTON[+BUTTON] [READS]   hold for READS KPAD reads (default 10), trig once
+#   shot  FRAME NAME [MAXBAD]             compare with <refs>/new_game/NAME.ppm
+#   end   FRAME                           keep running until FRAME (crash check only)
+# Buttons: A B 1 2 PLUS MINUS HOME UP DOWN LEFT RIGHT or a hex mask. Remote held sideways:
+# 2 = confirm, 1 = cancel.
+
+shot  1500 intro_movie 2.0
+press 3350 PLUS              # ends the movie's fade-in to the title
+shot  3600 title
+press 3850 2                 # title -> File Menu
+shot  4100 create_file_dialog
+press 4200 2                 # Yes
+shot  4450 save_created
+press 4600 2
+shot  4850 file_menu_new_game
+press 5000 2                 # New Game
+shot  5300 slot_select
+press 5400 2                 # slot 1
+shot  5800 difficulty
+end   6000

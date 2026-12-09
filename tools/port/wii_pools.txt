@@ -1,0 +1,14 @@
+# P3 round 3: pooled Wii statics (gen_data.py): BASE WII_ADDR SIZE. Every generated object
+# inside [ADDR, ADDR+SIZE) is placed at the base's window place + its Wii offset (Wii layout).
+# rS save pool (wip/r22/fn_8024C57C.cpp SavePool): recA, SaveWork lbl_80427820, recB, SaveB lbl_80429400
+lbl_80427810 0x80427810 0x2C60
+# rA GX state caches (fn_80021754.c GXCache): sine table + per-stage caches, addressed both as one
+# object (lbl_803B7878) and through the member labels lbl_803BF878..lbl_803BFAD8
+lbl_803B7878 0x803B7878 0x8368
+# objects addressed past their own label (code uses base + offset into the following labels)
+lbl_803CA720 0x803CA720 0x108
+lbl_803EC898 0x803EC898 0x26240
+lbl_8041EDE8 0x8041EDE8 0xF8
+lbl_80425478 0x80425478 0x2398
+# rH cameras: lbl_804133B8 holds two camera objects (+0, +0x70)
+lbl_804133B8 0x804133B8 0xE4

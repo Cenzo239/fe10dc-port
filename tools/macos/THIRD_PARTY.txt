@@ -1,0 +1,29 @@
+Radiant Dawn (macOS port) - third-party components
+====================================================
+
+This app contains no Nintendo or Intelligent Systems game data. It reads the game files from
+the player's own copy of Fire Emblem: Radiant Dawn (US, RFEE01, Rev 1). The game executable
+contains tables generated at build time from that copy's main.dol, so a built app is for the
+builder's own use only.
+
+Bundled or linked components and their licenses:
+
+- Aurora (GX/VI/PAD layer on WebGPU/Metal), https://github.com/encounter/aurora - MIT License.
+  Built with its dependencies: Dawn (WebGPU, BSD-3-Clause), SDL3 (zlib License),
+  Dear ImGui (MIT), fmt (MIT), nlohmann/json (MIT), xxHash (BSD-2-Clause),
+  Tracy (BSD-3-Clause).
+- decomp-toolkit (dtk, disc image reader, Contents/Helpers/dtk),
+  https://github.com/encounter/decomp-toolkit - MIT OR Apache-2.0.
+- Homebrew libraries copied into Contents/Frameworks: SDL3 (zlib), libpng (libpng License),
+  zstd (BSD-3-Clause), FreeType (FreeType License), Brotli (MIT), Abseil (Apache-2.0).
+- SDK, NW4R and runtime library sources from public decompilation projects (lib/ in the source
+  tree): doldecomp/ogws, koopthekoopa/wii-ipl, SMGCommunity/Petari, xbret/xenoblade,
+  Nikman800/wiiplay-pc, TeamOrre/xd-decomp - each under its own license.
+
+Optional mods built on your machine by tools/macos/make_mods.sh (not part of the app):
+- Button icons: "Input Prompts" by Kenney (www.kenney.nl), CC0 1.0; three PlayStation glyphs
+  drawn for this project, CC0 1.0.
+- Sharp font: drawn from a font installed on your Mac (Palatino, Hiragino Sans), or from
+  TeX Gyre Pagella (GUST Font License) when Palatino is missing, or from a font you supply.
+
+The port's own code is released under CC0 1.0 (LICENSE).

@@ -1,0 +1,57 @@
+# IDE folders
+.idea/
+.vs/
+
+# Caches
+__pycache__
+.mypy_cache
+.cache/
+
+# Original files
+orig/*/*
+!orig/*/.gitkeep
+*.dol
+*.rel
+*.elf
+*.o
+*.map
+*.MAP
+
+# Build files
+build/
+.ninja_*
+build.ninja
+
+# decompctx output
+ctx.*
+*.ctx
+
+# Generated configs
+objdiff.json
+compile_commands.json
+
+# Miscellaneous
+/*.txt
+*.exe
+ghidra/
+
+# Link to the extracted disc (game data, never committed)
+orig/RFEE01
+tools/perm/tmp*
+.DS_Store
+!tools/build/
+
+# Game memory dumps (state oracle): contain game data, never commit
+*.fe10dump
+mem1.raw
+mem2.raw
+*.s0[0-9]
+*.s10
+*.sav
+
+# Generated macOS app bundles (contain the game executable)
+*.app/
+
+# Port build: Aurora checkout, built app (contains data generated from your main.dol)
+deps/
+dist/

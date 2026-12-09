@@ -1,0 +1,29 @@
+#include "game/auto/m2c_prelude.h"
+#pragma use_lmw_stmw on
+struct PadBase { u8 pad[0x44]; };
+#if TARGET_PC
+class VObj : public PadBase {
+public:
+    uint32_t fe10_vt; /* MWCC vptr (fe10/vcall.h, tools/port/vconv.py) */
+    void v0() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x08); } void v1() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x0C); } void v2() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x10); } void v3() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x14); }
+    void v4() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x18); } void v5() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x1C); } void v6() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x20); } void v7() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x24); }
+    void v8() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x28); } s32 vcall() { return fe10_vcall_vt<s32>(this, this->fe10_vt, 0x2C); }
+};
+#else
+class VObj : public PadBase {
+public:
+    virtual void v0(); virtual void v1(); virtual void v2(); virtual void v3();
+    virtual void v4(); virtual void v5(); virtual void v6(); virtual void v7();
+    virtual void v8(); virtual s32 vcall();
+};
+#endif
+extern "C" {
+#if TARGET_PC
+FE10_PROTO void fn_8023F1A0(p32arg, s32);
+#else
+void fn_8023F1A0(s32, s32);
+#endif
+void fn_800CE018(VObj *arg0) {
+    fn_8023F1A0(arg0->vcall(), 0x400);
+}
+}

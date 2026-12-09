@@ -1,0 +1,12 @@
+# Start from the save template prologue_pp1 (battle save at the start of the prologue's first
+# player phase, made by the port itself; see README.md "Start from a save") instead of replaying
+# the prologue: the map is ready at frame ~2700 instead of ~24500.
+#   nand NAME     copy <saves>/NAME (FE10_US.dat, banner.bin) into the fresh NAND folder
+#   resume        presses for title -> File Menu -> Resume Chapter -> battle save
+nand   prologue_pp1
+resume
+shot  2700 player_phase           # Micaiah's army, turn 1, cursor on the map
+press 2800 A                      # map menu
+shot  2900 map_menu
+press 2950 1                      # close it
+end   3300

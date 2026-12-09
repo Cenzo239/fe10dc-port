@@ -1,0 +1,89 @@
+# P3 round 3: pointer tables read through Wii-layout structs (gen_data.py kind wii);
+# every mixed object is Wii layout anyway. Generated from the extern declarations
+# of the linked sources + build/port-host/wstruct_report.tsv, then checked by hand.
+lbl_8036C52C  # MsgTable
+lbl_8036DA88  # Names1
+lbl_8036DC60  # Names2
+lbl_8036DCC0  # N3
+lbl_80387380  # SkA,SkillAct
+lbl_80387690  # SkillAct
+lbl_80387768  # Tb
+lbl_80388AA0  # IEnt,Pic
+lbl_8037FA70  # MenuItem* list of the choice box (fn_8006C19C, fn_80024E80 reads u32)
+lbl_8037B268  # menu item / script lists of the rB pool (fn_8004B870 sinit, fn_80024E80 reads u32)
+lbl_8037B2FC  # menu item / script lists of the rB pool (fn_8004B870 sinit, fn_80024E80 reads u32)
+lbl_8037B428  # menu item / script lists of the rB pool (fn_8004B870 sinit, fn_80024E80 reads u32)
+lbl_80379060  # menu item list (fn_80025A74 sinit, fn_80024E80 reads u32)
+lbl_804CA068  # menu item list (fn_80025A74 sinit, fn_80024E80 reads u32)
+# 2026-11-17 (later chapters): MenuItem* lists of statically defined menus. The menu's v44 is
+# fn_80024E80 / fn_80024DB0 (reads u32 slots), so 8-byte host pointer tables gave item 1 = 0x5000.
+lbl_80378984  # rA menu lbl_804CB138
+lbl_8037D938  # rC CmdObj lbl_804CB410
+lbl_8037E168  # rC2 LAZY2 menus (battle preparations)
+lbl_8037E178
+lbl_8037E184
+lbl_8037E198
+lbl_8037E1B4
+lbl_80381EA8  # rD lbl_803E50C0.tbl
+lbl_8038B108  # rR base menus (fn_801D41FC / fn_801D5914)
+lbl_8038B118
+lbl_8038B124
+lbl_8038B138
+lbl_8038C2C8  # rI window menus (w->vt0)
+lbl_8038C2D4
+lbl_8038C2E0
+lbl_8038C2EC
+lbl_8038D200  # rI menus (e->vt)
+lbl_8038D20C
+lbl_8038D230
+lbl_8038FF18
+lbl_80391A98  # rN lbl_80430730
+lbl_80390C90  # rI map menu item table (fn_8023FC50 loop reads u32 on the host, fn_8023FCC8)
+lbl_803711D0  # default shop entry tables {name, u8, u8} (rI fn_80205778 / fn_80205AE4 D1/D0)
+lbl_80371188  # default shop entry table
+lbl_8036FD70  # default shop entry table
+lbl_8036FD08  # default shop entry table
+# base shop message tables (rI Sc.x64 -> Msgs, Wii layout; fn_80205778 MK)
+lbl_8038EB98
+lbl_8038EC1C
+lbl_8038ECA0
+lbl_8038ED24
+lbl_8038EDA8
+lbl_8038EE2C
+lbl_8038F110
+lbl_8038F194
+lbl_8038F218
+lbl_8038F29C
+lbl_8038F320
+lbl_8038F3A4
+lbl_803715F0  # default forge name table {3 strings} x 60 (rI fn_802167C8 x6c, read as u32 in fn_802173C0)
+lbl_80390984  # forge message table (rI fn_80234888 x88, read as u32 in fn_8022E7A0)
+# 2026-11-21 (tools/port/narrowread.py): 'Spec' battle templates {Unit* u; s8 x, y; s8 idx; u8 f7;
+# Slot* item; u8 fc, fd, fe, ff} copied to the stack with lwz/stw (dtk data:4byte) and read byte-wise
+# by fn_800269E4 (+4..+7, +0xC). No relocations: gen_data emits them as their Wii bytes (kind bytes)
+# instead of native u32 words, so a host struct copy keeps f7/fc at their Wii offsets (words 0 and 8,
+# read as u32 on the host, are 0 in every template). lbl_80386F20 is already bytes (no dtk hint).
+lbl_80361318  # rB fn_80026C44 / fn_8002DBA0 (host: literal initialisers)
+lbl_80361328  # rB fn_80026CD8 / fn_80027088 / fn_80027228 (host: literal initialisers)
+lbl_80361C90  # rC2 fn_80055A64 (host: literal initialisers)
+lbl_80361CA0
+lbl_80361CC0  # rC2 fn_80055FB8 (host: literal initialisers)
+lbl_80361CD0
+lbl_8036B040  # rM fn_80162B54 (host: file-static copies)
+lbl_8036B050
+lbl_8036B0E0  # rQ fn_80166720 (host: literal initialisers)
+lbl_8036B0F0
+lbl_8036B228  # rQ fn_8016B3F4 / fn_8016B90C (host: literal initialisers)
+lbl_8036B238
+lbl_8036B248
+lbl_8036B258
+lbl_8037B198  # rB fn_8004564C (host copies the template)
+lbl_8037B200
+lbl_80386EE0  # rM fn_80155D2C / fn_8015639C / fn_80156A18 / fn_8015797C (host copies the template)
+lbl_80386EF0
+lbl_80386F00  # rM fn_80155D2C.. / fn_80157094 (host copies the template)
+lbl_80386F10
+lbl_80386F30  # rM fn_80157548 (host copies the template)
+lbl_80386F40  # rM fn_8015797C (host copies the template)
+lbl_80386F50
+lbl_804CA0C8  # ballista command menu item list (lbl_803CAA44 script, fn_80024E80 reads u32)

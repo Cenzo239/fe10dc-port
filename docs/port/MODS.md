@@ -1,0 +1,374 @@
+# Mod layer: settings, mod folder, texture replacement, overlay menu
+
+Branch `mod-layer` (worktree `../fe10-mods`, based on `port-plan`). Graphics builds only
+(`tools/port/host_build.sh --aurora ../deps/aurora`).
+
+Files: `port/include/fe10/mods.h`, `port/rvl-extra/settings.cpp`, `port/rvl-extra/mods.cpp`,
+three hooks in `port/rvl-extra/gx_aurora.cpp` (init, SDL events, frame start), tools in
+`tools/mods/`. Research for the game-side switches: [MOD_HOOKS.md](MOD_HOOKS.md).
+
+## User folder
+
+`$FE10_USER_DIR`, default `~/Library/Application Support/fe10_host/`:
+
+```
+settings.ini                    all switches (written by the menu; INI, keys "section.key")
+mods/
+  <mod>/
+    mod.ini                     optional: [mod] name, description, priority, default,
+                                variants, labels (menu names of the variants, same
+                                order; folder names stay as they are), categories = ignore
+    textures/
+      portraits/                Face/ portraits and their eye/mouth parts
+      illustrations/            illust/ art
+      fonts/                    Fonts/*.cms glyph sheets (sharp text)
+      other/                    everything else (and any unknown subfolder)
+      icons/                    window/icon*.cms sheets: item, weapon, skill, affinity icons
+      <cat>-original/           only "categories = ignore" mods: shown while <cat> = original
+    (text/, patches/            reserved for later mods)
+```
+
+`settings.ini`:
+
+```
+[textures]
+portraits = hd          ; hd | original
+illustrations = hd
+fonts = hd
+other = hd
+icons = hd
+[mods]
+hd-textures = on        ; one line per mod folder, default on
+[speed] / [battle] / [text] / [map]   placeholders the menu already stores (MOD_HOOKS.md)
+```
+
+Unknown keys survive a save, so older and newer builds can share the file.
+
+## Adding texture packs (texpack.cpp, 2026-11-28)
+
+Mod menu "Mods": **Add texture pack...** (osascript Folder/ZIP dialog, then
+`fe10_texpack_install` on a worker thread: the folder is copied with `cp -cRL` (APFS clone), a
+ZIP extracted with `ditto -x -k`, into `<mods>/<name>/textures/` plus a `mod.ini`; a pack that
+already has `textures/` keeps its layout; nothing is installed without at least one
+`tex1_*.png|.dds`), **Open mods folder** (Finder) and **Rescan mods folder**. The frame hook polls
+`fe10_texpack_poll()` and rescans after an install. A folder in `mods/` without `textures/`,
+`files/` and `mod.ini` is registered as a whole (recursively) under "other", so a Dolphin pack
+folder can be dropped in as it is. Test without the dialog:
+`fe10_host --fe10-install-texpack <folder|zip>` (uses `$FE10_USER_DIR/mods`, in the app
+`~/Library/Application Support/Radiant Dawn/mods`).
+
+## Texture replacement
+
+Aurora already has it (`deps/aurora/lib/gfx/texture_replacement.cpp`, `aurora::texture`): when
+the game binds a GX texture, Aurora hashes the texel data and looks for a registered file
+
+```
+tex1_{w}x{h}_{texhash:016x}_{fmt}.png|.dds                     direct formats
+tex1_{w}x{h}_{texhash:016x}_{tluthash:016x}_{fmt}.png|.dds     CI4 / CI8 / CI14X2
+```
+
+texhash = XXH64 (seed 0) of the base level's GX bytes; tluthash = XXH64 of the palette entries
+the base level uses (min..max index). This is the Dolphin texture-pack naming scheme. The
+replacement may be any integer multiple of the original size (the upscales are 4×).
+
+`mods.cpp` only decides which folders are registered: each (mod, category) pair is one
+Aurora `ReplacementGroup`, registered or unregistered when a switch changes. Aurora drops its
+converted-texture caches on (un)registration, so a switch takes effect on the next bind without
+reloading any game file (tested: HD → original → HD in one run, file menu background).
+
+The game hands GX its textures exactly as they sit in the files (TPL in `.tpl/.cms/.cmp`
+packs, font sheets in `Fonts/*.cms`), so the keys can be computed offline:
+
+- `tools/mods/texkeys.py [--files DIR] OUT.tsv [prefix...]`: key for every TPL image and
+  every font sheet on the disc (20,704 TPL images → 12,632 distinct keys; ~2 min).
+  Checked against Aurora's own dump at runtime: all 17 static textures of the boot/title/file
+  menu path matched, including CI8 palettes.
+- `tools/mods/build_pack.py --keys OUT.tsv --out <mods dir> --id <mod> SRC_DIR...`: links the
+  upscale outputs (named like `upscale/` names them) into a mod folder under their keys
+  (symlinks by default, `--copy` for a portable folder). Re-runnable while the upscale run is
+  still going; files younger than 2 minutes are skipped.
+- `tools/mods/font_hd.py FONT.cms SHEET OUT.png VECTOR_FONT [--latin VECTOR_FONT]`: prototype
+  for sharp fonts, see below.
+
+Current pack (2026-11-15, upscale run still going): `final_illust` (hand-picked) first, then
+`upscale/work/pt/all`: 7,163 portraits, 170 illustrations, 1,057 other = 8,390 of 12,631 keys.
+
+Not keyable: textures the game builds at runtime (render-to-texture, EFB copies, movie frames).
+Known so far: one 608×448 CMPR texture on the title path (`tex1_608x448_fa8e88dad89962f0_14`,
+no TPL/font source on the disc).
+
+Debugging: `FE10_TEX_DUMP=DIR` makes Aurora write every bound texture without a replacement
+to `DIR/texture_dumps/tex1_*.dds` (DIR must exist); misses also appear in the log as
+`missing runtime key`. Compare with `texkeys.tsv` to find unkeyed textures.
+
+## Sharp fonts (item 3)
+
+The 12 fonts (`Fonts/*.cms`, docs/formats/text.md) are GX I4 sheets of 256×256 with a glyph
+table (code, sheet, x, y, w, h, offsets, advance). The sheets are static and keyable, so sharp
+text needs no game change: draw 4× sheets with the same layout and put them in
+`textures/fonts/`. `font_hd.py` draws each glyph from a vector font and fits it into the
+glyph's original ink box (×4), so spacing and baseline stay unchanged.
+
+Encoding: single-byte codes are Windows-1252 on the US disc (accented Latin at 0x80..0xFF),
+two-byte codes Shift-JIS. Fonts: talk/system/alpha/fe_font (+ `_w` variants for 16:9),
+bigkana, ruby, debug.
+
+Tested 2026-11-15: all 20 `system.cms` sheets drawn with Optima (Latin) + Hiragino Sans (JP)
+and loaded as a mod: the file menu text renders sharp (comparison
+`upscale/work/modlayer/schrift_original_vs_scharf.png`). Small issues: a few glyphs look
+heavier (e.g. "fi", the full stop) because the ink-box fit stretches them; the 640×480-class
+internal resolution still limits how sharp text can get (item: internal resolution).
+
+Open: which vector fonts match the originals (the talk font is a humanist sans, the menu titles
+use a serif). Option B: upscale the sheets with the DAT model like the other textures (keeps the
+exact look, less crisp).
+
+## Button glyphs: Xbox / PlayStation / Switch (mod `button-icons`, 2026-11-21)
+
+The game draws every controller prompt (help bars, menus, tutorials, `@[A]`-style message
+tags) from one icon sheet: `window/icon.cms` image 0 (768x288 CI8, 24x24 cells; the 16:9
+`icon_wide.cms` has the same layout in 18x24 cells). Row 1 = GameCube, row 2 = Classic
+Controller, row 3 = Wii Remote + Nunchuk; the rest of the sheet is weapon/item icons.
+`window/ctrlinfo.tpl` images 2-6 are the GameCube control overlay. No font holds button glyphs.
+Since the port always presents a sideways Wii Remote, row 3 is what players see.
+
+`tools/mods/button_icons/build.sh KENNEY_DIR` draws the cells from Kenney's "Input Prompts"
+vectors (CC0; https://kenney.nl/assets/input-prompts, 5 MB; three PlayStation glyphs drawn
+in `glyphs/`) with a dark backing and ring, pastes them into the 4x HD sheet (other icons stay
+HD) and writes one mod with three variants `Xbox/`, `PlayStation/`, `Switch/` (whole sheets,
+because Aurora replaces whole textures). `mapping.tsv`: Wii button -> SDL position, from the
+default pad bindings of input.cpp (Wii 2 = south, 1 = east, A = west, B = north, + = start,
+- = back, Home = guide). `styles.tsv`: position -> glyph per style. SDL3 positions are
+physical, but input.cpp maps Nintendo controllers by label (below), so the Switch glyphs carry
+the Xbox letters: Wii 2 / confirm shows Switch "A".
+
+`mod.ini` key `categories = ignore` (new): the mod's textures follow only its own switch, not
+the texture categories or F2. Menu "Textures" -> "Button icons: Original / Xbox /
+PlayStation / Switch" = `[mods] button-icons = on|off` + `button-icons.variant`; a variant
+change re-registers the texture groups, so it is live (tested: Xbox -> off -> PlayStation ->
+Switch in one run). `FE10_SET_AT` now also re-applies mod switches. The "restart needed" note
+under mod variants shows only for mods with a `files/` overlay.
+
+Not replaced: the title screen's "Press the (+)": same pixels as the sheet's + cell, but not
+bound from icon.cms, from any TPL on the disc (incl. the 468 extension-less TPLs in `s/`,
+which texkeys.py skips) or a font, and not reported as a missing runtime key either; source
+unknown. Also the Wii power glyph and ctrlinfo image 7.
+
+## Overlay menu (item 1)
+
+Since 2026-11-22 the menu is drawn in the game's style and opens with Select+Start, from the
+file menu (Minus) and from the map menu: [MOD_MENU.md](MOD_MENU.md). The ImGui window below is
+its "Advanced View".
+
+Dear ImGui comes with Aurora (`aurora::core`, imgui v1.91.9b-docking). `fe10_mods_frame()` runs
+on the game thread right after `aurora_begin_frame`, inside Aurora's ImGui frame; F1 opens and
+closes the window "FE10 Mods": texture categories (Original/HD), mod list with file counts and
+"re-scan", and the planned switches as stored-but-inactive checkboxes. F2 flips all texture
+categories at once (A/B comparison). Changes are saved to `settings.ini` immediately.
+
+Pages (2026-11-16, renamed since): Graphics, Textures, Mods, Speed, Controls, Touch, Planned. While the menu
+is open the game receives no input (input.cpp); a controller navigates the menu (Dear ImGui
+gamepad navigation, d-pad/stick + A), touch works as a mouse (touch.cpp).
+
+Test helpers: `FE10_MENU=1` opens the menu at start, `FE10_TEX_FLIP=N[,M]` presses F2 at those
+frames. `FE10_SHOT` captures the EFB, which does not include the ImGui overlay.
+
+## Graphics settings (item 3)
+
+`settings.ini [graphics]`, page "Graphics":
+
+| key | values | applied |
+|---|---|---|
+| `resolution` | `window` (default: the window's pixels, Retina), `1` (the game's 640x448-class frame buffer), `2`, `3`, `4` | live (`VISetFrameBufferScale`) |
+| `msaa` | `1`, `4` (WebGPU allows only 1 or 4 samples) | at start |
+| `anisotropy` | `1`, `4`, `16` (default 16) | at start |
+| `vsync` | `on`, `off` (default off, as before) | live; turbo switches it off while active |
+| `aspect` | `16:9` (default: the game's own widescreen mode, docs/port/WIDESCREEN.md), `4:3` (pillarbox), `stretch` (fill the window, the old behaviour) | stretch/4:3 live, 16:9 on/off at start |
+
+With MSAA on, Aurora has no asynchronous readback, so `FE10_SHOT` writes nothing; use
+`FE10_PRINT_WINID=1` and `screencapture -l <number>` (captures only the game window, with the
+ImGui overlay). The game itself uses no CPU readbacks.
+
+## Turbo (item 5)
+
+`os_rvl.cpp` keeps the console clock as piecewise linear segments; `fe10_os_set_turbo(f)` starts
+a new segment with rate f (OSGetTime stays monotonic, the timer thread re-plans). Retrace,
+alarms and OSGetTime all run f times faster, so the whole game (animations, movies, menus) speeds
+up; sound keeps playing at normal pitch. Settings `[speed] turbo_factor = 1.5|2|3|4`,
+`turbo_mode = hold|toggle`; binding: action "turbo" (Tab / RB). Measured: 1,800 frames take 34 s
+normally and 12 s with Tab held at 3x (including ~4 s start-up). A "Turbo 3x" badge shows in the
+top right corner while it is on.
+
+## Level-ups (item 17, 2026-11-19)
+
+Menu section "Game rules", settings.ini `[rules] levelups = original | fixed | max` (default
+original), live. The level-up stat roll is `fn_8006D2C8(growth, blossom)` (rO, one 0..99 roll per
+stat via `fn_80089D68`; growths of 100+ give whole points first, Blossom rolls twice), called
+for the 8 stats by `fn_8006D380` (caps each gain at the room left, at least one stat) and,
+for BEXP, by `fn_8006D790` (exactly three stats). Found by tracing the roll callers during a
+forced level-up (`FE10_TRACE_RNG=1` prints every chance roll with its caller; bot `setexp 6 99`
++ `act 6 1 1` from prologue_pp1). On the host `fn_8006D380` calls `fe10_levelup_gain`
+(port/rvl-extra/gameplay.cpp): original = the game's roll; fixed = no randomness, gain =
+round((growth x level)/100) minus the same for level-1 (a counter starting at 50, Blossom as
+its doubled chance); max = every stat with growth > 0 rises. Caps, the at-least-one rule and the
+BEXP rule stay. Test (Edward lv 4 -> 5): original +HP +Str +Spd +Def, fixed +HP +Str +Spd +Lck +Def,
+max all eight.
+
+## Unlock Hard on new game (2026-11-23)
+
+Menu section "Game Rules", settings.ini `[rules] unlock_hard = on | off` (default **on**), live.
+In the US release the new-game difficulty window offers Easy / Normal / Hard (message ids
+`FM_NORMAL` / `FM_HARD` / `FM_MANIAC`, difficulty 0 / 1 / 2); Hard is drawn grey and refused
+(SFX_SYS_MISS1) until a game was cleared on Normal. That is the original lock, not a port bug:
+`fn_80194D58` (input, asm 0x80194DC0 `lwz r0, 0x20(r3); rlwinm. r0, r0, 0, 29, 29`) and
+`fn_8019A82C` (draw) test bit 2 of the system data clear flags (`fn_8024BC94()` +0x20, saved at
+system block 0x1C; `fn_80245614` sets 2/4/8/1 for clears on difficulty 0/1/2/3). On the host
+both checks also ask `fe10_unlock_hard()` (gameplay.cpp); the flag in the save stays as it is.
+The chosen value goes the normal way (`lbl_804CB93A` → `fn_800609D8(lbl_803CAB38, 1, 2, 1)`,
+header +0x35, options +0x11).
+Test (playtest.py --fast, fresh NAND): new_game presses to the difficulty window (frame 5800), UP
+(wraps Easy -> Hard), 2 = confirm: the prologue starts and the new slot has difficulty 2 in its
+header and options while the system clear flags stay 0. With `FE10_SET_AT=100:rules.unlock_hard=off`
+Hard is grey and the confirm is refused, as in the original.
+
+## Tempo, text, skips and danger zone (items 6, 7, 8, 10, 2026-11-19)
+
+`port/rvl-extra/gameplay.cpp`, menu sections "Tempo" (lower half), "Text and battles", "Map".
+Everything defaults to the original behaviour; all switches are live.
+
+| settings.ini | values (default first) | how |
+|---|---|---|
+| `speed.map` | original, fast | the 13 Game Speed readers of the map movers (rE) read the option through `FE10_GAMESPEED` → `fe10_gamespeed()`, which reports "Fast" (2) |
+| `speed.battle` | 1, 1.5, 2, 3 | clock factor (as the turbo key, `fe10_input_set_scene_speed`) while proc `E_BMainSeq2` (script 0x8038224C, the 3D battle scene) runs |
+| `speed.enemy` | 1, 2, 3, 5 | ... for the whole phase of another army (`E_BMapMain` runs and the phase side lbl_803CAB38+0x11 is not the player), its battle scenes and EXP windows included (the higher of the two factors). At 3x and 5x outside battle scenes only every 3rd / 5th frame is drawn (dynamic render skip, `fe10_gfx_set_scene_render_every`, gx_aurora.cpp), so the host draws ~60 frames a second; vsync is off while any scene factor is above 1 |
+| `speed.enemy_button` | on, off | during another army's phase each press of Confirm (Wii 2: controller A, Return) steps `speed.enemy` 1 → 2 → 3 → 5 → 1 and saves it, so the next enemy phase runs at the same speed. Presses are read from what the game sees on channel 0 (`fe10_pad_trig_take`, fe10_KPADRead). Ignored while text is on screen, while the EXP bar / level-up runs, while the mod menu is open and for the bot. Badge "Enemy phase Nx" top right during the phase while above 1x, and 2 s after every press |
+| `speed.windows` | 1, 2, 3 | ... while `E_ExpWindow` / `E_GrowSeq` (EXP bar, level-up) run |
+| `battle.anims` | game, map, off | fn_801220A0 replaces the Attack Animations option (before the "at home" and By Unit rules) |
+| `text.instant` | off, on | fn_80148D44 prints whole pages and fn_80151DE8 skips `[W]` pauses, as Message Speed "Max" |
+| `text.auto` | off, slow, normal, fast | fn_80151AA0 (`[A]` wait) gives its wait proc (fn_801519B8, advances when its counter reaches 1) a timeout: 75/45/20 frames + 5/4/2 frames per character printed on the page |
+| `text.skip_read` | off, on | each conversation text is hashed (FNV-1a 64) when it starts (fn_8014BC80, fn_8014BED4, fn_8014C148) and added to `$FE10_USER_DIR/read_text.bin` when the next text starts or the Talk proc is gone; a text already in the set makes fn_8014D220 act as if the skip button (pad 0x800, Wii A) was pressed, so the game's own skip runs (flag rules such as `[sd]` still apply) |
+| `map.danger_zone` | off, on | fn_80117A84 (part of the per-move grid rebuild fn_80114D00) marks the threat area of every enemy unit as if the player had marked each one (unit flag 0x800, the game's own orange-bordered tiles drawn by fn_8013F3D8). Switching it calls fn_80114D00 at the next free map cursor of the player phase |
+| `map.battle_models_on_map` | off, on | Prototype, restart needed: chosen map units are drawn with their battle-scene model (zu/) instead of the map model (ymu/); see [BATTLE_MODELS.md](BATTLE_MODELS.md). `map.battle_models_scale` (default 1.8) and `map.battle_models_units` (`<ymu>=<zu>:<weapon pak>,...`) tune it; `map.battle_models_motions` = map (default: map-model motions retargeted by tools/mods/battle_retarget.py, mod folder `battle-models/motions`) or battle; env `FE10_BATTLE_MODELS=0/1`, `FE10_BATTLE_MODELS_SCALE`, `FE10_BATTLE_MODELS_UNITS`, `FE10_BATTLE_MODELS_MOTIONS`; `map.battle_models_weapons` = `<ymu>=<xwp>@<node>[*scale],...` overrides the weapon of the equipped item |
+
+The clock factors are 1 while a conversation is on screen, and the turbo key wins over them.
+Tests: `FE10_TRACE_TALK=1` prints conversation hashes (new/read), auto-advance delays and scene
+speed changes; `FE10_SET_AT="F:section.key=value;..."` changes a setting at mod frame F (live
+switch tests, e.g. `3000:map.danger_zone=on` from prologue_pp1).
+
+## Hidden items (2026-11-21)
+
+`map.hidden_items` (off | on, default off; menu "Map" > "Hidden items"). Buried treasures
+are chapter-script events: kind 4 (area x0,y0,x1,y1,army,flag) whose flag name starts with the
+Shift-JIS text 埋宝 (埋宝１..), body `GetRndTreasure(item, flag)`; they fire only while the flag is
+unset (fn_8009F768). `fe10_hidden_begin()` (gameplay.cpp) walks the event list (fn_800C3BC8,
+names via fn_8009D948, flag table lbl_803CAB38 +0x144 names / +0x344 hashes / +0x544 bits) and
+builds a 64x64 mask of the tiles of every unfound treasure. fn_8013F3D8 (marked-tile draw) then
+draws a soft light veil per tile (Veil()): stacked translucent layers (corner texel of the
+tile-border texture, colour register 4 with low alpha) add up to a gradient: 12 ground octagons
+(halo) and 14 tapered columns in the x-z plane whose bases step up and tops sway, the whole
+breathing over 150 frames, plus 3 tiny faint glints drifting up. Strength: FE10_HID_AG / _AV /
+_AS (alpha per layer, defaults 16 / 14 / 170) for tuning. No tile fill.
+Found treasures vanish because the script sets the flag. Spoiler by nature (shows every spot of the chapter). 54 events in 29 chapter scripts use it
+(C0104..C0406; chapter n of part 1 is C01(n+1), e.g. 1-5 = C0106).
+
+Digging can fail: GetRndTreasure (startup.cmb) only works for force 0 and succeeds when unit
+field 0xC (UnitGet(u, 0xc)) >= GetRnd(101), or always on a tile with TT kind 0x15; only success
+calls `set(flag)`. A failed dig keeps the flag clear, so the veil stays, as the treasure does.
+`map.treasure_sure` (off | on, default off; menu "Map" > "Always find treasure"): fn_80097DF8
+(script GetTT) answers 1 for kind 0x15, which only GetRndTreasure asks, so v3 = rnd and the dig
+always succeeds (the game's own "sure" path; the following ClrTT finds no entry and does nothing).
+Tested 2026-11-21 from ch1_5_pp1 with the bot (Ilyana unit 25: turn 1 to 4,6, turn 2 to 3,3, Wait):
+on -> "You got a Concoction", items 2 -> 3, veil gone; off -> same moves, dig failed (items 2,
+veil stays). Bot notes: the first OK on a unit opens the Movement Cost tutorial prompt, 0x200
+twice declines it and deselects.
+
+While a tutorial script (T0x.cmb) runs the chapter script is suspended (magic `cmbS`), the event
+walker fn_800C3BC8 skips it and no veil is drawn (the game does not check those events either).
+
+Test: `FE10_NAND_TEMPLATE=private/saves/ch1_5_pp1` (1-5 = C0106, treasures at 3,3 and 11,11),
+settings `[map] hidden_items=on`, `FE10_TRACE_HIDDEN=1` (scripts, events, tile count),
+`FE10_HID_TEST_SET=N` calls the script command `set` (fn_8009317C) for 埋宝２ at the N-th draw:
+the count drops 2 -> 1 and the veil at 11,11 is gone in the next frame (checked 2026-11-21).
+
+## Rewind (2026-11-22)
+
+Menu section "Rewind", settings.ini `[rewind] enabled = on|off` (default off),
+`per_chapter = 1..10|0` (0 = unlimited, default 3), `rng = new|same`. Button R / LB (input
+action `rewind`) or the map menu entry "Rewind". Details and tests: [REWIND.md](REWIND.md).
+
+## Cloud saves (item 16, 2026-11-19)
+
+`port/rvl-extra/cloud.cpp`, settings.ini `cloud.saves = off | icloud` (default off). Since
+2026-11-28 there is no menu entry any more; the code and the settings key still work when set
+by hand in settings.ini (iCloud needs an app signed with an iCloud entitlement, see IOS.md).
+The NAND data folder's files (`FE10_US.dat`, `banner.bin`) are mirrored
+to the iCloud container's `Documents/Saves`:
+
+- at the first NAND use (game start) and when the switch is turned on: cloud files newer than
+  the local ones (modification time) replace them, the local file goes to `backup/<name>.<mtime>`
+  first; local files the cloud does not have (or has older) go up;
+- after the game closes a save file it wrote (`NANDClose`, mode not read-only): copy up
+  (temporary name + rename, same modification time).
+
+Last save wins; conflicting saves from two devices survive in `backup/`. Folder: iOS = the
+app's container (needs signing with iCloud, [IOS.md](IOS.md) "iCloud"), Mac =
+`~/Library/Mobile Documents/<container with ~>/Documents/Saves`, tests = `$FE10_CLOUD_DIR`.
+Runs with `FE10_NAND_TEMPLATE` never sync unless `FE10_CLOUD_DIR` is set. Tested on the Mac
+with a scratch folder: first run pushes the template saves, a Battle Save is pushed after its
+`NANDClose`, a second run with newer cloud files pulls them and keeps the old ones in backup/.
+
+## Input (items 13, 14, 11)
+
+See [INPUT.md](INPUT.md) "Implementation".
+
+## Build notes
+
+`host_link.py` must know the ImGui library (`$<TARGET_FILE:imgui>` in `FE10_EXTERN_LIBS`),
+otherwise it generates stubs for the ImGui symbols and the link fails with duplicates.
+
+## Disc file overlay and the font builder (2026-11-15)
+
+`dvd_rvl.cpp` now serves `<user dir>/mods/<mod>/files/<disc path>` instead of the disc file
+for every enabled mod (FST entry number kept, length taken from the new file; applied at
+DVDInit, so it needs a restart; later mods alphabetically win). `settings.cpp` moved into
+`fe10_host_rt` for that.
+
+`tools/mods/font_build.py FONT.cms MODDIR VECTOR_FONT [--latin VECTOR_FONT]` builds a complete
+replacement font: new glyph boxes that fit the vector glyphs (the original boxes are cut tight
+around the old pixels: the I is 3 px wide, a g has 5 px below the baseline, so redrawing only
+the sheets squeezed and clipped letters), Latin advances and side bearings from the vector
+font, condensed by one common factor chosen so typical English text is ~98% as wide as with
+the original advances (fits the game's windows), Japanese kept monospaced at the original
+advance, glyphs re-packed onto 256x256 sheets. Writes `MODDIR/files/Fonts/<name>.cms`
+(LZ10, literal-only) and the 4x sheets as `MODDIR/textures/fonts/tex1_…png`. The pick was
+Palatino (2026-11-15); tested in game with system.cms (file menu text).
+`font_hd.py` (sheets only, original boxes) is kept for comparison but superseded.
+
+### Sharp-font mod (installed 2026-11-15)
+
+Palatino as standard, Palatino Bold as option. `tools/mods/build_font_mod.sh`
+builds `build/mods/sharp-font` with `mod.ini` `variants = Palatino, Palatino Bold` (folders
+`<mod>/<variant>/files|textures`, setting `[mods] sharp-font.variant`; the menu shows the
+variants as radio buttons (`labels = ...` in mod.ini can rename them); the font files switch
+at the next start). Replaced: alpha, ruby,
+system, talk, bigkana (+ `_w` 16:9 variants). Kept original: fe_font (decorative script
+initials/swashes) and debug. Installed as a symlink
+`~/Library/Application Support/fe10_host/mods/sharp-font`, next to `hd-textures`
+(9,543 of 12,732 keys at install time). Only system.cms is verified in game so far (file
+menu); talk.cms needs a dialogue scene.
+
+## Icon category (2026-12-09)
+
+Original or HD icons switchable on the Textures page. New category `icons`
+(`[textures] icons = hd | original`, menu row "Icons (items, weapons, skills)", also flipped by F2).
+It holds the keys of `window/icon.cms`/`icon_wide.cms` images 0 and 1, incl. the 11 brightened
+palettes the game uses to flash the affinity icon on the map (whole sheet re-uploaded with another
+TLUT, so 11 extra keys). The HD set is the OpenModelDB pixel-art model 4x-Fatality-MK2 run on the
+square 4:3 sheets, each cell squeezed to 3/4 width for the 16:9 sheets
+(`upscale/scripts/install_icon_set.sh`, outside the repo).
+
+The button-icons mod ships the whole sheet (glyphs + icons) and has `categories = ignore`. So that it
+follows the switch too, a mod folder may hold `textures/<cat>-original/`: mods.cpp loads it instead
+of `textures/<cat>/` while that category is set to original (button-icons: its glyphs on the
+original icons, 4x bilinear). Mods without `categories = ignore` simply drop out as before.
+The game-style menu loads its icon.cms glyphs with category 4 (gamemenu.cpp).

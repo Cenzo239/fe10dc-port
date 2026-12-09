@@ -1,0 +1,24 @@
+# Library sources that place.py accepts but whose real link does not reproduce main.dol
+# (checked with ninja + SHA1). try_units.py --write-select leaves them out.
+# ogws dvd.c: dead-stripped model with .bss kept; the linked .text ends 0x23C early
+# (MWLD strips more than the model: DVDPause, DVDCancelAllAsync, ... and FORCEACTIVEdvd_c257)
+ogws/src/revolution/DVD/dvd.c
+# ogws PAD/Pad.c (1 function, __PADDisableRecalibration) and ogws OS/OSIdle.c (OSSetIdleFunction) are
+# subsets of wii-ipl pad/Pad.c (17 functions) and petari os/OSThread.c (25 functions), which place too:
+# exclude the small ones so that the larger alternatives are selected (m29c)
+ogws/src/revolution/PAD/Pad.c
+ogws/src/revolution/OS/OSIdle.c
+# The Home Button menu's own nw4r copy (nw4hbm, RTTI names "nw4hbm::lyt::..." in main.dol): the ogws
+# nw4r sources placed at its addresses (and ogws HBMGUIManager.cpp, compiled against nw4r) give the
+# HBM symbols nw4r names, so the nw4hbm objects (lyt_material/pane/picture/textBox/window/bounding,
+# ut_ResFont/ResFontBase) reference names the link does not have (wii-ipl's nw4r lyt_animation.cpp too). Exclude them so the nw4hbm copies
+# (wii-ipl lyt_hbm/ut_hbm, xeno HBMGUIManager.cpp) are selected; wii-ipl lyt_arcResourceAccessor.cpp
+# (4 of 6 functions; GetResource references its static GetResourceSub) gives way to xeno's (m30)
+ogws/src/homebuttonMiniLib/HBMGUIManager.cpp
+ogws/src/nw4r/lyt/lyt_animation.cpp
+wii-ipl/libs/NW4R/src/lyt/lyt_animation.cpp
+ogws/src/nw4r/ut/ut_list.cpp
+ogws/src/nw4r/ut/ut_CharStrmReader.cpp
+ogws/src/nw4r/ut/ut_Font.cpp
+ogws/src/nw4r/ut/ut_binaryFileFormat.cpp
+wii-ipl/libs/NW4R/src/lyt_hbm/lyt_arcResourceAccessor.cpp

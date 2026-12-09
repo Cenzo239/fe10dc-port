@@ -1,0 +1,17 @@
+# From the prologue_pp1 battle save: Edward attacks the bandit below him (Iron Sword) and
+# the battle scene plays; checks the battle forecast window (Wii default: the compact one with
+# Mt and the x2 marker, options bit-field fix 2026-11-19) and that the map comes back.
+# Map cursor with the remote sideways: DOWN = screen right, LEFT = screen down.
+nand   prologue_pp1
+resume
+press 2800 DOWN
+press 3000 LEFT
+press 3200 2                      # select Edward
+press 3400 DOWN
+press 3550 2                      # move one tile right
+press 3800 2                      # Attack
+press 4000 2                      # Iron Sword
+shot  4200 forecast
+press 4250 2                      # target the bandit
+press 4400 2                      # confirm
+end   6000

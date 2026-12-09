@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- iOS/iPadOS app bundle of fe10_host (docs/port/IOS.md) -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleExecutable</key><string>fe10_host</string>
+	<key>CFBundleIdentifier</key><string>@FE10_IOS_BUNDLE_ID@</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleName</key><string>FE10</string>
+	<key>CFBundleDisplayName</key><string>Radiant Dawn</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>0.1</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleSupportedPlatforms</key><array><string>@FE10_IOS_PLATFORM@</string></array>
+	<key>MinimumOSVersion</key><string>@CMAKE_OSX_DEPLOYMENT_TARGET@</string>
+	<key>LSRequiresIPhoneOS</key><true/>
+	<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+	<!-- an empty launch screen: without one iOS runs the app letterboxed at an old size -->
+	<key>UILaunchScreen</key><dict/>
+	<key>UIRequiresFullScreen</key><true/>
+	<key>UIStatusBarHidden</key><true/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+	<!-- the game files go into Documents/files through the Files app / Finder -->
+	<key>UIFileSharingEnabled</key><true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
+	<key>GCSupportsControllerUserInteraction</key><true/>
+	<key>UIApplicationSupportsIndirectInputEvents</key><true/>
+	<!-- cloud saves (rvl-extra/cloud.cpp): the iCloud container shows as a folder in iCloud Drive,
+	     which is where the Mac build finds the same saves -->
+	<key>NSUbiquitousContainers</key>
+	<dict>
+		<key>@FE10_ICLOUD_CONTAINER@</key>
+		<dict>
+			<key>NSUbiquitousContainerIsDocumentScopePublic</key><true/>
+			<key>NSUbiquitousContainerName</key><string>Radiant Dawn</string>
+			<key>NSUbiquitousContainerSupportedFolderLevels</key><string>Any</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

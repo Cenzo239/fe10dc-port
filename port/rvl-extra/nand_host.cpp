@@ -1,0 +1,304 @@
+/* P4: NAND (Wii flash file system) on a host folder. PORT_PLAN 4.6 "rvl-extra: NAND".
+
+   The game keeps its save data in its title directory (NANDGetHomeDir). Paths map to
+   $FE10_NAND_DIR (default ~/Library/Application Support/fe10_host/nand) + the NAND path, so the home directory
+   /title/00010000/52464545/data becomes <root>/title/00010000/52464545/data/.
+   NANDFileInfo (0x8C bytes, Wii layout, inside game memory) keeps its fd at +0; the fd
+   indexes this file's table of host FILE*. Results follow the SDK (NAND_RESULT_*: 0 OK,
+   -12 NOEXISTS, -6 EXISTS, -8 INVALID, -128 FATAL); reads/writes return the byte count.
+   Asynchronous calls complete before they return (the callback runs synchronously; the game's
+   save thread waits for its flag afterwards). */
+#include <cerrno>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <algorithm>
+#include <cstring>
+#include <string>
+#include <sys/stat.h>
+#include <unordered_map>
+#include <vector>
+
+extern "C" void fe10_cloud_init(const char* localDir);
+extern "C" void fe10_cloud_saved(const char* localPath);
+
+namespace {
+enum {
+    NAND_OK = 0,
+    NAND_EXISTS = -6,
+    NAND_INVALID = -8,
+    NAND_NOEXISTS = -12,
+    NAND_FATAL = -128,
+};
+const char* kHome = "/title/00010000/52464545/data";
+std::string gCwd = kHome;
+std::vector<FILE*> gFiles;
+std::vector<std::string> gPaths;   /* host path per fd (cloud saves: push after a write) */
+std::unordered_map<const void*, void*> gUser;
+
+void mkdirs(const std::string& path);
+/* FE10_NAND_TEMPLATE=DIR (tests): DIR holds save files (FE10_US.dat, banner.bin, i.e. the
+   contents of the title's data directory). At start the data directory under FE10_NAND_DIR is
+   emptied and these files are copied in, so every run starts from the same save and the
+   template itself is never written. Needs an explicit FE10_NAND_DIR: the player's own saves
+   in the default folder are never replaced. */
+void applyTemplate(const std::string& r) {
+    const char* t = getenv("FE10_NAND_TEMPLATE");
+    if (!t || !*t) return;
+    if (!getenv("FE10_NAND_DIR") || !*getenv("FE10_NAND_DIR")) {
+        fprintf(stderr, "fe10: FE10_NAND_TEMPLATE needs FE10_NAND_DIR (a scratch folder); ignored\n");
+        return;
+    }
+    std::string dst = r + kHome;
+    mkdirs(dst);
+    for (const char* name : {"FE10_US.dat", "banner.bin"}) {
+        std::string d = dst + "/" + name;
+        remove(d.c_str());
+        FILE* in = fopen((std::string(t) + "/" + name).c_str(), "rb");
+        if (!in) continue;
+        FILE* out = fopen(d.c_str(), "wb");
+        char buf[1 << 16];
+        size_t n;
+        while (out && (n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+        if (out) fclose(out);
+        fclose(in);
+        fprintf(stderr, "fe10: NAND template %s/%s\n", t, name);
+    }
+}
+
+/* Save backups: the player's save files (every plain file of the title's data folder) are copied
+   to <nand folder>/../save_backups/<date-time>-<why>/ when the game starts and, while playing,
+   before a save file is opened for writing (at most every 10 minutes). A backup is only made when
+   the files differ from the newest one; the newest 60 are kept. Nothing here ever deletes or
+   overwrites a save: it only reads them. Test runs with FE10_NAND_TEMPLATE do not back up. */
+namespace fs = std::filesystem;
+bool sameFile(const fs::path& a, const fs::path& b) {
+    std::error_code ec;
+    if (fs::file_size(a, ec) != fs::file_size(b, ec) || ec) return false;
+    std::ifstream x(a, std::ios::binary), y(b, std::ios::binary);
+    return std::equal(std::istreambuf_iterator<char>(x), {}, std::istreambuf_iterator<char>(y));
+}
+/* returns the backup folder (or the newest one when the files are identical to it); "" when there
+   was nothing to back up. force: also in test runs (save import, savetransfer.cpp); *ok = false
+   when a file could not be copied. */
+std::string backupSaves(const std::string& nandRoot, const char* why, bool force = false, bool* ok = nullptr) {
+    if (ok) *ok = true;
+    if (!force && (getenv("FE10_NAND_TEMPLATE") || getenv("FE10_NO_SAVE_BACKUP"))) return {};
+    std::error_code ec;
+    fs::path data = fs::path(nandRoot + kHome);
+    if (!fs::is_directory(data, ec)) return {};
+    std::vector<fs::path> files;
+    for (auto& e : fs::directory_iterator(data, ec))
+        if (e.is_regular_file(ec) && e.path().filename().string().find(".fe10tmp") == std::string::npos) files.push_back(e.path());
+    if (files.empty()) return {};
+    fs::path base = fs::path(nandRoot).parent_path() / "save_backups";
+    std::vector<fs::path> dirs;
+    for (auto& e : fs::directory_iterator(base, ec))
+        if (e.is_directory(ec)) dirs.push_back(e.path());
+    std::sort(dirs.begin(), dirs.end());
+    if (!dirs.empty()) {   /* identical to the newest backup: nothing to do */
+        bool same = true;
+        for (auto& f : files)
+            if (!fs::exists(dirs.back() / f.filename(), ec) || !sameFile(f, dirs.back() / f.filename())) same = false;
+        if (same) return dirs.back().string();
+    }
+    char ts[32];
+    time_t t = time(nullptr);
+    strftime(ts, sizeof ts, "%Y%m%d-%H%M%S", localtime(&t));
+    fs::path dst = base / (std::string(ts) + "-" + why);
+    if (fs::exists(dst, ec)) dst += "-2";   /* two backups in the same second */
+    fs::create_directories(dst, ec);
+    for (auto& f : files) {
+        std::error_code ce;
+        fs::copy_file(f, dst / f.filename(), fs::copy_options::skip_existing, ce);
+        if (ce || !sameFile(f, dst / f.filename())) {
+            if (ok) *ok = false;
+            fprintf(stderr, "fe10: save backup of %s FAILED (%s)\n", f.c_str(), ce.message().c_str());
+        }
+    }
+    fprintf(stderr, "fe10: save backup %s (%zu files)\n", dst.c_str(), files.size());
+    dirs.push_back(dst);
+    while (dirs.size() > 60) {   /* oldest first */
+        fs::remove_all(dirs.front(), ec);
+        dirs.erase(dirs.begin());
+    }
+    return dst.string();
+}
+const std::string& root() {
+    static std::string r = [] {
+        const char* e = getenv("FE10_NAND_DIR");
+        std::string s;
+        if (e && *e) s = e;
+        else {
+            const char* h = getenv("HOME");
+            s = std::string(h ? h : ".") + "/Library/Application Support/fe10_host/nand";
+        }
+        applyTemplate(s);
+        backupSaves(s, "start");
+        fe10_cloud_init((s + kHome).c_str());   /* cloud.cpp: pull newer saves (when on) */
+        return s;
+    }();
+    return r;
+}
+std::string nandPath(const char* p) {
+    std::string s = p && p[0] == '/' ? std::string(p) : gCwd + "/" + (p ? p : "");
+    return s;
+}
+std::string hostPath(const char* p) { return root() + nandPath(p); }
+void mkdirs(const std::string& path) {
+    for (size_t i = 1; i < path.size(); i++)
+        if (path[i] == '/') mkdir(path.substr(0, i).c_str(), 0755);
+    mkdir(path.c_str(), 0755);
+}
+bool trace() {
+    static bool t = getenv("FE10_TRACE_NAND") != nullptr;
+    return t;
+}
+FILE* fileOf(const void* info) {
+    int32_t fd = *(const int32_t*)info;
+    return fd >= 0 && (size_t)fd < gFiles.size() ? gFiles[fd] : nullptr;
+}
+} // namespace
+
+extern "C" {
+typedef void (*NANDCallback)(int32_t, void*);
+
+int32_t NANDGetHomeDir(char* out) {
+    strcpy(out, kHome);
+    mkdirs(root() + kHome);
+    return NAND_OK;
+}
+int32_t NANDChangeDir(const char* p) {
+    gCwd = nandPath(p);
+    return NAND_OK;
+}
+int32_t NANDCreate(const char* p, uint8_t, uint8_t) {
+    std::string h = hostPath(p);
+    struct stat st;
+    if (stat(h.c_str(), &st) == 0) return NAND_EXISTS;
+    mkdirs(h.substr(0, h.rfind('/')));
+    FILE* f = fopen(h.c_str(), "wb");
+    if (trace()) fprintf(stderr, "fe10: NANDCreate %s -> %s\n", nandPath(p).c_str(), f ? "ok" : "fail");
+    if (!f) return NAND_FATAL;
+    fclose(f);
+    return NAND_OK;
+}
+int32_t NANDDelete(const char* p) {
+    if (trace()) fprintf(stderr, "fe10: NANDDelete %s\n", nandPath(p).c_str());
+    return remove(hostPath(p).c_str()) == 0 ? NAND_OK : NAND_NOEXISTS;
+}
+int32_t NANDOpen(const char* p, void* info, uint8_t mode) {
+    std::string h = hostPath(p);
+    if (mode != 1) {   /* about to write a save: keep the state before it (10 minutes apart) */
+        static time_t last;
+        if (time(nullptr) - last >= 600) {
+            last = time(nullptr);
+            backupSaves(root(), "write");
+        }
+    }
+    const char* m = mode == 1 ? "rb" : mode == 2 ? "r+b" : "r+b";
+    FILE* f = fopen(h.c_str(), m);
+    if (trace()) fprintf(stderr, "fe10: NANDOpen %s mode %d -> %s\n", nandPath(p).c_str(), mode, f ? "ok" : "noexists");
+    if (!f) return NAND_NOEXISTS;
+    gFiles.push_back(f);
+    gPaths.push_back(h);
+    memset(info, 0, 0x8C);
+    *(int32_t*)info = (int32_t)gFiles.size() - 1;
+    *((uint8_t*)info + 0x88) = mode;
+    return NAND_OK;
+}
+int32_t NANDSafeOpen(const char* p, void* info, uint8_t mode, void*, uint32_t) { return NANDOpen(p, info, mode); }
+int32_t NANDClose(void* info) {
+    FILE* f = fileOf(info);
+    if (trace()) fprintf(stderr, "fe10: NANDClose fd %d mode %d%s\n", *(int32_t*)info, *((uint8_t*)info + 0x88), f ? "" : " (invalid)");
+    if (!f) return NAND_INVALID;
+    fclose(f);
+    gFiles[*(int32_t*)info] = nullptr;
+    if (*((uint8_t*)info + 0x88) != 1) fe10_cloud_saved(gPaths[*(int32_t*)info].c_str());
+    *(int32_t*)info = -1;
+    return NAND_OK;
+}
+int32_t NANDSafeClose(void* info) { return NANDClose(info); }
+int32_t NANDRead(void* info, void* buf, uint32_t len) {
+    FILE* f = fileOf(info);
+    if (!f) return NAND_INVALID;
+    size_t n = fread(buf, 1, len, f);
+    if (trace()) fprintf(stderr, "fe10: NANDRead %u -> %zu\n", len, n);
+    return (int32_t)n;
+}
+int32_t NANDReadAsync(void* info, void* buf, uint32_t len, NANDCallback cb, void* block) {
+    int32_t r = NANDRead(info, buf, len);
+    if (cb) cb(r, block);
+    return NAND_OK;
+}
+int32_t NANDWrite(void* info, const void* buf, uint32_t len) {
+    FILE* f = fileOf(info);
+    if (!f) return NAND_INVALID;
+    size_t n = fwrite(buf, 1, len, f);
+    fflush(f);
+    if (trace()) fprintf(stderr, "fe10: NANDWrite %u -> %zu\n", len, n);
+    return (int32_t)n;
+}
+int32_t NANDSeek(void* info, int32_t off, int32_t whence) {
+    FILE* f = fileOf(info);
+    if (!f) return NAND_INVALID;
+    if (fseek(f, off, whence == 0 ? SEEK_SET : whence == 1 ? SEEK_CUR : SEEK_END)) return NAND_INVALID;
+    return (int32_t)ftell(f);
+}
+/* user data of a command block: kept on the host side (the pointer may be 64-bit) */
+int32_t NANDSetUserData(void* block, void* data) {
+    gUser[block] = data;
+    return NAND_OK;
+}
+void* NANDGetUserData(const void* block) {
+    auto it = gUser.find(block);
+    return it == gUser.end() ? nullptr : it->second;
+}
+int32_t NANDCheck(uint32_t, uint32_t, uint32_t* answer) {
+    *answer = 0;
+    return NAND_OK;
+}
+/* NANDBanner (0xF0A0 bytes): signature 'WIBN', flag, then title/comment UTF-16 (BE, as the
+   game passes them) */
+void NANDInitBanner(void* banner, uint32_t flag, const uint16_t* title, const uint16_t* comment) {
+    uint8_t* b = (uint8_t*)banner;
+    memset(b, 0, 0xF0A0);
+    b[0] = 'W'; b[1] = 'I'; b[2] = 'B'; b[3] = 'N';
+    b[4] = (uint8_t)(flag >> 24); b[5] = (uint8_t)(flag >> 16); b[6] = (uint8_t)(flag >> 8); b[7] = (uint8_t)flag;
+    for (int i = 0; i < 32 && title && title[i]; i++) memcpy(b + 0x20 + 2 * i, &title[i], 2);
+    for (int i = 0; i < 32 && comment && comment[i]; i++) memcpy(b + 0x60 + 2 * i, &comment[i], 2);
+}
+}
+
+/* save export / import (savetransfer.cpp) */
+extern "C" const char* fe10_nand_data_dir(void) {
+    static std::string d = root() + kHome;
+    return d.c_str();
+}
+/* 1 while the game has a save file open (an import must wait) */
+extern "C" int fe10_nand_busy(void) {
+    for (FILE* f : gFiles)
+        if (f) return 1;
+    return 0;
+}
+/* back up the save files now (even in test runs); writes the backup folder to out; returns 0 when
+   a file could not be copied */
+extern "C" int fe10_nand_backup(const char* why, char* out, int size) {
+    bool ok = true;
+    std::string d = backupSaves(root(), why, true, &ok);
+    if (out && size > 0) snprintf(out, size, "%s", d.c_str());
+    return ok ? 1 : 0;
+}
+
+/* GameCube memory card (the game looks for Path of Radiance data in slot A to carry it over):
+   no card is attached on the host. */
+extern "C" int fe10_CARDProbeEx(int chan, int* memSize, int* sectorSize) {
+    (void)chan;
+    if (memSize) *memSize = 0;
+    if (sectorSize) *sectorSize = 0;
+    return -3;   /* CARD_RESULT_NOCARD */
+}

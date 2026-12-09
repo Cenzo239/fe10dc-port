@@ -1,0 +1,346 @@
+/* Equipment-and-aura stat bonuses, 80124CF0..801264E8. */
+#include "game/rH_80112B48/unit.h"
+#pragma auto_inline off
+
+extern "C" {
+
+extern int fn_8011B77C(void*, void*);
+extern u8* fn_801116B8(Inv*);
+extern f32 fn_801070A4(Unit*);
+extern u32 fn_80076D18(const char*);
+extern int fn_80291188(const char*, const char*);
+extern char lbl_80385DD0[];
+extern char lbl_80385DBC[];
+extern void* lbl_804CA65C;
+extern void* lbl_804CA660;
+extern void* lbl_804CA664;
+
+struct Bonus {
+    s8 v[7];
+    Bonus() {}
+    Bonus(const Bonus& o);
+};
+#if TARGET_PC   /* the definition takes the result buffer as its first argument (unit.h) */
+#define fn_80107864(s, bio) FE10_BONUS7(Bonus, s, bio)
+#else
+extern Bonus fn_80107864(u8*, f32);
+#endif
+extern int fn_80124A4C(Unit*, void*, void*);
+extern s8 fn_8010F0C8(void);
+extern s8 fn_8010F160(void);
+extern s8 fn_8010F3C0(void);
+extern s8 fn_8010F328(void);
+extern s8 fn_8010F458(void);
+
+#if TARGET_PC
+struct FlagTable {
+    u8 pad0[0x144];
+    FE10_P32(const char) names[0x80]; /* 0x144 */
+    u32 hashes[0x80];        /* 0x344 */
+    u8 bits[0x10];           /* 0x544 */
+};
+#else
+struct FlagTable {
+    u8 pad0[0x144];
+    const char* names[0x80]; /* 0x144 */
+    u32 hashes[0x80];        /* 0x344 */
+    u8 bits[0x10];           /* 0x544 */
+};
+#endif
+extern FlagTable lbl_803CAB38;
+
+static inline int flagFind(FlagTable* t, const char* name) {
+    u32 h = fn_80076D18(name);
+    int i;
+    FlagTable* p;
+    for (i = 0, p = t; i < 0x80; i++, p = (FlagTable*)((u8*)p + 4)) {
+        if (h == p->hashes[0] && fn_80291188(p->names[0], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static inline bool flagTestBit(FlagTable* t, int i) {
+    if (i < 0 || i >= 0x80) {
+        return false;
+    }
+    return t->bits[i >> 3] & (1 << (i & 7));
+}
+
+static inline bool flagGetBit(FlagTable* t, int i) {
+    if (i < 0 || i >= 0x80) {
+        return false;
+    }
+    return flagTestBit(t, i);
+}
+
+static inline bool flagHasA(FlagTable* t, const char* name) {
+    return flagFind(t, name) >= 0;
+}
+static inline int flagFind2(FlagTable* t, const char* name) {
+    u32 h = fn_80076D18(name);
+    FlagTable* p = t;
+    int i;
+    for (i = 0; i < 0x80; i++) {
+        if (h == p->hashes[0] && fn_80291188(p->names[0], name) == 0) {
+            return i;
+        }
+        p = (FlagTable*)((u8*)p + 4);
+    }
+    return -1;
+}
+static inline bool flagHas(FlagTable* t, const char* name) {
+    return flagFind2(t, name) >= 0;
+}
+
+static inline BOOL AuraOn(Unit* u) {
+    if (u == 0) {
+        return 0;
+    }
+    switch (u->team[8]) {
+    case 1:
+    case 4:
+    default:
+        return 0;
+    case 0:
+    case 2:
+    case 3:
+    case 5:
+        break;
+    }
+    return flagHasA(&lbl_803CAB38, lbl_80385DD0) && flagGetBit(&lbl_803CAB38, flagFind(&lbl_803CAB38, lbl_80385DBC));
+}
+
+static inline BOOL AuraOn2(Unit* u) {
+    if (u == 0) {
+        return 0;
+    }
+    switch (u->team[8]) {
+    case 1:
+    case 4:
+    default:
+        return 0;
+    case 0:
+    case 2:
+    case 3:
+    case 5:
+        break;
+    }
+    return flagHas(&lbl_803CAB38, lbl_80385DD0) && flagGetBit(&lbl_803CAB38, flagFind(&lbl_803CAB38, lbl_80385DBC));
+}
+
+static inline int EquipIdx(Unit* u) {
+    Inv* it = u->inv;
+    int i;
+    for (i = 0; i < 7; i++) {
+        if (it->item == 0) {
+            break;
+        }
+        if ((*(u32*)(fn_801116B8(it) + 4) & 0x11) && it->equipped) {
+            return (s8)i;
+        }
+        it++;
+    }
+    return -1;
+}
+
+static inline int EquipIdx2(Unit* u) {
+    int i;
+    for (i = 0; i < 7; i++) {
+        Inv* it = &u->inv[i];
+        if (it->item == 0) {
+            break;
+        }
+        if ((*(u32*)(fn_801116B8(it) + 4) & 0x11) && it->equipped) {
+            return (s8)i;
+        }
+    }
+    return -1;
+}
+
+#define EQUIP_SUM(off)                                                  \
+    {                                                                   \
+        int idx = EquipIdx(u);                                          \
+        if (idx < 0) {                                                  \
+            e = 0;                                                      \
+        } else {                                                        \
+            e = &u->inv[idx];                                           \
+        }                                                               \
+    }                                                                   \
+    if (e) {                                                            \
+        r = (s8)e->item[off];                                           \
+    }                                                                   \
+    for (i = 0; i < 7; i++) {                                           \
+        u32 t;                                                          \
+        if (base == 0 || base->item == 0) {                             \
+            break;                                                      \
+        }                                                               \
+        t = base->item ? base->item[0x12] : 0x13;                       \
+        if (t == 0xe) {                                                 \
+            if (base->equipped || (*(u32*)fn_801116B8(base) & 0x2000000)) { \
+                r += (s8)base->item[off];                               \
+            }                                                           \
+        }                                                               \
+        base++;                                                         \
+    }
+
+#define EQUIP_SUM2(off)                                                  \
+    {                                                                   \
+        int idx = EquipIdx2(u);                                          \
+        if (idx < 0) {                                                  \
+            e = 0;                                                      \
+        } else {                                                        \
+            e = &u->inv[idx];                                           \
+        }                                                               \
+    }                                                                   \
+    if (e) {                                                            \
+        r = (s8)e->item[off];                                           \
+    }                                                                   \
+    for (i = 0; i < 7; i++) {                                           \
+        u32 t;                                                          \
+        if (base == 0 || base->item == 0) {                             \
+            break;                                                      \
+        }                                                               \
+        t = base->item ? base->item[0x12] : 0x13;                       \
+        if (t == 0xe) {                                                 \
+            if (base->equipped || (*(u32*)fn_801116B8(base) & 0x2000000)) { \
+                r += (s8)base->item[off];                               \
+            }                                                           \
+        }                                                               \
+        base++;                                                         \
+    }
+
+#define BONUS_A(name, off, sk, idx, fn)                                 \
+s8 name(Unit* u) {                                                      \
+    Inv* base = u->inv;                                                 \
+    int r = 0;                                                          \
+    Inv* e;                                                             \
+    int i;                                                              \
+    EQUIP_SUM(off)                                                      \
+    r += fn_80124A4C(u, sk, 0) * 5;                                     \
+    f32 bio = fn_801070A4(u);                                           \
+    {                                                                   \
+        Bonus b;                                                        \
+        b = fn_80107864(u->skills, bio);                                \
+        r += b.v[idx];                                                  \
+    }                                                                   \
+    if (AuraOn(u)) {                                                    \
+        r += fn();                                                      \
+    }                                                                   \
+    if (r > 0x7f) {                                                     \
+        r = 0x7f;                                                       \
+    }                                                                   \
+    if (r < -0x80) {                                                    \
+        r = -0x80;                                                      \
+    }                                                                   \
+    return r;                                                           \
+}
+
+#pragma push
+#pragma use_lmw_stmw on
+BONUS_A(fn_80124CF0, 0x23, lbl_804CA65C, 0, fn_8010F0C8)
+BONUS_A(fn_80124FF4, 0x24, lbl_804CA660, 0, fn_8010F160)
+#pragma pop
+
+#if TARGET_PC
+struct UBits {
+    u16 pad2 : 5;
+    u16 c : 3;
+    u16 d : 2;
+    u16 pad : 2;
+    u16 b : 2;
+    u16 a : 2;
+};  /* host: Wii bit-field order (tools/port/bitfix.py) */
+#else
+struct UBits {
+    u16 a : 2;
+    u16 b : 2;
+    u16 pad : 2;
+    u16 d : 2;
+    u16 c : 3;
+    u16 pad2 : 5;
+};
+#endif
+#define UB(u) ((UBits*)&(u)->skills110[2])
+
+static inline int StatJ(Unit* u, int i) {
+    return u->stat[i] + u->job->base[i];
+}
+
+static inline s16 StatBaseF(Unit* u, int i) {
+    int a = StatJ(u, i);
+    int v = u->person->base[i] + a;
+    if (v > u->job->max[i]) {
+        v = u->job->max[i];
+    }
+    if (v < 0) {
+        v = 0;
+    }
+    return v;
+}
+
+#pragma push
+#pragma use_lmw_stmw on
+static inline s16 Stat5(Unit* u) {
+    int v = StatBaseF(u, 5);
+    if (v > u->job->max[5]) {
+        v = u->job->max[5];
+    }
+    if (v < 0) {
+        v = 0;
+    }
+    return v;
+}
+
+s8 fn_80125EB8(Unit* u) {
+    Inv* base = u->inv;
+    int r = 0;
+    Inv* e;
+    int i;
+    EQUIP_SUM2(0x27)
+    if (AuraOn2(u)) {
+        r += fn_8010F328();
+    }
+    if (UB(u)->d) {
+        r -= Stat5(u);
+    }
+    if (r > 0x7f) {
+        r = 0x7f;
+    }
+    if (r < -0x80) {
+        r = -0x80;
+    }
+    return r;
+}
+
+BONUS_A(fn_801261E4, 0x28, lbl_804CA664, 1, fn_8010F3C0)
+
+s8 fn_801264E8(Unit* u) {
+    Inv* base = u->inv;
+    int r = 0;
+    Inv* e;
+    int i;
+    EQUIP_SUM(0x29)
+    r += UB(u)->c;
+    r += fn_80124A4C(u, lbl_804CA664, 0) * 5;
+    f32 bio = fn_801070A4(u);
+    {
+        Bonus b;
+        b = fn_80107864(u->skills, bio);
+        r += b.v[1];
+    }
+    if (AuraOn(u)) {
+        r += fn_8010F458();
+    }
+    if (r > 0x7f) {
+        r = 0x7f;
+    }
+    if (r < -0x80) {
+        r = -0x80;
+    }
+    return r;
+}
+#pragma pop
+
+}

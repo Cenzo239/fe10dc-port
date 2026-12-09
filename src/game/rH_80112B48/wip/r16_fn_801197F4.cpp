@@ -1,0 +1,50 @@
+/* NOT MATCHING, not compiled. fn_801197F4: 4 of 53 words: wants lbz r0 then extsb r30,r0 before the stw r29 save (ours loads straight into r30). The rest matches. */
+#include "game/rH_80112B48/types.h"
+extern "C" {
+#if TARGET_PC
+struct Pr { FE10_P32(void) a; FE10_P32(void) b; u8 c; };
+#else
+struct Pr { void* a; void* b; u8 c; };
+#endif
+extern Pr lbl_80412C18[0x60];
+extern int lbl_804CB80C;
+#if TARGET_PC
+struct SEnt { FE10_P32(void) pid; u8 pad4; u8 val; u8 pad6[2]; };
+#else
+struct SEnt { void* pid; u8 pad4; u8 val; u8 pad6[2]; };
+#endif
+#if TARGET_PC
+struct SData { FE10_P32(void) pid; u32 n; SEnt e[1]; };
+#else
+struct SData { void* pid; u32 n; SEnt e[1]; };
+#endif
+extern void* fn_8010B1D8(void*);
+static inline u8 PairGet(void* a, void* b) {
+    int i;
+    void* t;
+    Pr* e;
+    int n;
+    u8 r;
+    n = lbl_804CB80C;
+    e = lbl_80412C18;
+    for (i = 0, r = 0; i < n; i++, e++) {
+        t = e->a;
+        if ((a == t && b == e->b) || (a == e->b && b == t)) {
+            r = e->c;
+            break;
+        }
+    }
+    return r;
+}
+static inline int Clamp(int v) { if ((s8)v > 4) v = 4; if ((s8)v < 0) v = 0; return v; }
+static inline int SV(SData* p, int i) { return (s8)p->e[i].val; }
+static inline s8 SV2(SData* p, int i) { return p->e[i].val; }
+int fn_801197F4(SData* p, int i) {
+    int v = *(s8*)&p->e[i].val;
+    void* a = fn_8010B1D8(p->pid);
+    v -= PairGet(a, p->e[i].pid);
+    if ((s8)v > 4) v = 4;
+    if ((s8)v < 0) v = 0;
+    return v;
+}
+}

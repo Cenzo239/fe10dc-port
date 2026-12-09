@@ -1,0 +1,451 @@
+/* dvd_rvl.cpp: RVL DVD file API over the extracted disc folder (P3, docs/port/P3_BOOT.md 6).
+ *
+ * The file system is the disc's own FST (orig/<ver>/sys/fst.bin, next to the files
+ * folder), so entry numbers, directory order and DVDConvertPathToEntrynum behave as on the
+ * Wii; the data of entry n is read from <files>/<path of n>. DVDInit also copies the disc
+ * ID (boot.bin 0x00-0x1F) to 0x80000000 as the apploader does.
+ *
+ * DVDFileInfo / DVDCommandBlock are game memory with the Wii layout; the fields game code
+ * reads are written natively: cb.state (0x0C), cb.transferredSize (0x20), startAddr (0x30),
+ * length (0x34). Reads are synchronous host reads; the asynchronous variants complete
+ * through fe10_irq_post, i.e. the callback runs later as an interrupt handler, as on the Wii.
+ *
+ * Mod file overlay (docs/port/MODS.md): a file at <user dir>/mods/<mod>/files/<disc path>
+ * (or <mod>/<variant>/files/, see mod.ini "variants") replaces that disc file for every
+ * enabled mod ([mods] <mod> = on; default from mod.ini "default", else on); the entry
+ * keeps its number, only its data and length change. Applied once at DVDInit, so switching
+ * such a mod takes effect at the next start. Later mods (alphabetical) win.
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <algorithm>
+#include <string>
+#include <unordered_map>
+#include <memory>
+#include <mutex>
+#include <vector>
+
+#include "fe10/host.h"
+#include "fe10/mods.h"
+
+#include <dirent.h>
+#include <sys/stat.h>
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+
+namespace {
+struct Entry {
+    bool dir;
+    uint32_t parent;   /* dir: parent entry */
+    uint32_t next;     /* dir: first entry after the directory */
+    uint32_t offset;   /* file: disc offset >> 2 */
+    uint32_t length;   /* file: bytes */
+    std::string name;
+    std::string path;  /* host path relative to the files root */
+    std::string host;  /* mod overlay: absolute host path replacing the disc file, or empty */
+    std::shared_ptr<const std::vector<uint8_t>> mem;  /* in-memory replacement (battlemodels.cpp), or null */
+};
+std::vector<Entry> gFst;
+
+/* FST names are Shift-JIS (e.g. ymu/knight1_sp_\x82\x86); the extracted disc folder and the
+   mods folder use UTF-8 names (knight1_sp_ｆ). Entry.path is the host (UTF-8) form; lookups
+   by the game compare Entry.name, which stays Shift-JIS. */
+std::string hostName(const std::string& sjis) {
+    bool ascii = true;
+    for (unsigned char c : sjis) if (c >= 0x80) { ascii = false; break; }
+    if (ascii) return sjis;
+#ifdef __APPLE__
+    CFStringRef cf = CFStringCreateWithBytes(nullptr, (const UInt8*)sjis.data(), (CFIndex)sjis.size(),
+                                             kCFStringEncodingShiftJIS, false);
+    if (cf) {
+        char buf[1024];
+        bool ok = CFStringGetCString(cf, buf, sizeof buf, kCFStringEncodingUTF8);
+        CFRelease(cf);
+        if (ok) return buf;
+    }
+#endif
+    fprintf(stderr, "fe10: DVD: cannot convert the Shift-JIS name %s\n", sjis.c_str());
+    return sjis;
+}
+std::string gRoot = "orig/RFEE01/files";
+uint32_t gCurDir;
+bool gInit;
+
+uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+
+void overlayDir(const std::string& base, const std::string& rel, int& n) {
+    DIR* d = opendir((base + rel).c_str());
+    if (!d) return;
+    std::vector<std::string> names;
+    while (dirent* e = readdir(d))
+        if (e->d_name[0] != '.') names.push_back(e->d_name);
+    closedir(d);
+    for (const std::string& nm : names) {
+        std::string r = rel.empty() ? nm : rel + "/" + nm;
+        struct stat st;
+        if (stat((base + r).c_str(), &st)) continue;
+        if (S_ISDIR(st.st_mode)) {
+            overlayDir(base, r, n);
+            continue;
+        }
+        for (Entry& x : gFst) {
+            if (x.dir || strcasecmp(x.path.c_str(), r.c_str())) continue;
+            x.host = base + r;
+            x.length = (uint32_t)st.st_size;
+            fprintf(stderr, "fe10: mod file %s -> %s\n", x.path.c_str(), x.host.c_str());
+            n++;
+        }
+    }
+}
+
+void applyOverlay() {
+    std::string mods = std::string(fe10_mods_dir()) + "/";
+    DIR* d = opendir(mods.c_str());
+    if (!d) return;
+    std::vector<std::string> ids;
+    while (dirent* e = readdir(d))
+        if (e->d_name[0] != '.') ids.push_back(e->d_name);
+    closedir(d);
+    std::sort(ids.begin(), ids.end());
+    int n = 0;
+    for (const std::string& id : ids)
+        if (fe10_mod_enabled(mods.c_str(), id.c_str())) {
+            std::string v = fe10_mod_variant(mods.c_str(), id.c_str());
+            overlayDir(mods + id + (v.empty() ? "" : "/" + v) + "/files/", "", n);
+        }
+    if (n) fprintf(stderr, "fe10: %d disc files replaced by mods\n", n);
+}
+int32_t lookup(const char* path);
+/* the helpers below take host (UTF-8) paths from battlemodels.cpp (units.txt keys such as
+   ymu/knight1_sp_ｆ, Fiona): the game's lookup compares the Shift-JIS FST names, so a
+   non-ASCII path is found by its host form instead */
+int32_t lookupHost(const std::string& path) {
+    int32_t e = lookup(path.c_str());
+    if (e >= 0) return e;
+    std::string p = path[0] == '/' ? path.substr(1) : path;
+    while (!p.empty() && p.back() == '/') p.pop_back();
+    for (unsigned char c : p)
+        if (c >= 0x80) {
+            for (size_t i = 1; i < gFst.size(); i++)
+                if (gFst[i].path == p) return (int32_t)i;
+            break;
+        }
+    return -1;
+}
+}  // namespace
+
+/* Shift-JIS game name (FST / FE10AnimData strings) -> host UTF-8 form */
+std::string fe10_dvd_host_name(const std::string& sjis) { return hostName(sjis); }
+
+/* The game calls the DVD API from its main thread and from the file loader thread, and the
+   battle-models mod replaces entries from whichever thread opens a folder first: the open-file
+   table, the virtual entries and each entry's in-memory data (shared_ptr) change under this
+   lock. Never held while calling fe10_battle_models_touch (that takes gPlanMutex and comes
+   back here through lookup / fe10_dvd_replace). */
+static std::mutex gDvdMu;
+
+void fe10_battle_models_apply();   /* battlemodels.cpp */
+void fe10_battle_models_touch(const std::string& path);
+
+/* helpers for in-memory replacements (battlemodels.cpp): original disc data (mod files
+   win), the names in a disc folder, and replacing an entry's data */
+bool fe10_dvd_read_disc(const std::string& path, std::vector<uint8_t>& out) {
+    int32_t e = lookupHost(path);
+    if (e < 0 || gFst[(uint32_t)e].dir) return false;
+    const Entry& x = gFst[(uint32_t)e];
+    std::shared_ptr<const std::vector<uint8_t>> mem;
+    {
+        std::lock_guard<std::mutex> g(gDvdMu);
+        mem = x.mem;
+    }
+    if (mem) { out = *mem; return true; }
+    FILE* f = fopen((x.host.empty() ? gRoot + "/" + x.path : x.host).c_str(), "rb");
+    if (!f) return false;
+    out.resize(x.length);
+    size_t got = fread(out.data(), 1, out.size(), f);
+    fclose(f);
+    return got == out.size();
+}
+std::vector<std::string> fe10_dvd_list(const std::string& dir) {
+    std::vector<std::string> r;
+    int32_t e = lookupHost(dir);
+    if (e < 0 || !gFst[(uint32_t)e].dir) return r;
+    for (uint32_t i = (uint32_t)e + 1; i < gFst[(uint32_t)e].next;) {
+        if (!gFst[i].dir) r.push_back(gFst[i].name);
+        i = gFst[i].dir ? gFst[i].next : i + 1;
+    }
+    return r;
+}
+/* virtual files (battlemodels.cpp: "ymu/<model>~/..." for units that alone get a battle model
+   out of a shared folder): extra entries after the FST, found by full path in lookup() */
+static std::unordered_map<std::string, uint32_t> gVirtual;
+void fe10_dvd_add_virtual(const std::string& path, std::vector<uint8_t>&& data) {
+    std::string p = path[0] == '/' ? path.substr(1) : path;
+    Entry x{};
+    x.dir = false;
+    x.path = p;
+    x.name = p.substr(p.rfind('/') + 1);
+    x.length = (uint32_t)data.size();
+    x.mem = std::make_shared<const std::vector<uint8_t>>(std::move(data));
+    std::lock_guard<std::mutex> g(gDvdMu);
+    auto it = gVirtual.find(p);
+    if (it != gVirtual.end()) { gFst[it->second] = std::move(x); return; }
+    if (gFst.size() == gFst.capacity()) { fprintf(stderr, "fe10: DVD: no room for virtual %s\n", p.c_str()); return; }
+    gFst.push_back(std::move(x));   /* capacity reserved at load: no reallocation under readers */
+    gVirtual[p] = (uint32_t)gFst.size() - 1;
+}
+void fe10_dvd_replace(const std::string& path, std::vector<uint8_t>&& data) {
+    int32_t e = lookupHost(path);
+    if (e < 0 || gFst[(uint32_t)e].dir) return;
+    auto mem = std::make_shared<const std::vector<uint8_t>>(std::move(data));
+    std::lock_guard<std::mutex> g(gDvdMu);
+    Entry& x = gFst[(uint32_t)e];
+    x.length = (uint32_t)mem->size();
+    x.mem = std::move(mem);
+}
+
+namespace {
+
+void loadFst() {
+    if (gInit) return;
+    gInit = true;
+    std::string sys = gRoot + "/../sys/";
+    FILE* f = fopen((sys + "fst.bin").c_str(), "rb");
+    if (!f) {
+        fprintf(stderr, "fe10: DVD: cannot open %sfst.bin\n", sys.c_str());
+        exit(2);
+    }
+    std::vector<uint8_t> d;
+    uint8_t buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0) d.insert(d.end(), buf, buf + n);
+    fclose(f);
+    uint32_t count = be32(&d[8]);
+    const char* strs = (const char*)&d[count * 12];
+    gFst.reserve(count + 8192);   /* room for virtual entries (fe10_dvd_add_virtual) */
+    gFst.resize(count);
+    std::vector<uint32_t> stack;   /* open directories */
+    for (uint32_t i = 0; i < count; i++) {
+        const uint8_t* e = &d[i * 12];
+        Entry& x = gFst[i];
+        x.dir = e[0] != 0;
+        if (i) x.name = strs + (be32(e) & 0xFFFFFF);
+        while (!stack.empty() && gFst[stack.back()].next <= i) stack.pop_back();
+        std::string base = stack.empty() || stack.back() == 0 ? "" : gFst[stack.back()].path + "/";
+        x.path = i ? base + hostName(x.name) : "";
+        if (x.dir) {
+            x.parent = be32(e + 4);
+            x.next = be32(e + 8);
+            stack.push_back(i);
+        } else {
+            x.offset = be32(e + 4);
+            x.length = be32(e + 8);
+        }
+    }
+    applyOverlay();
+    fe10_battle_models_apply();
+    /* disc ID at 0x80000000 (OSBootInfo.diskID) */
+    if ((f = fopen((sys + "boot.bin").c_str(), "rb"))) {
+        if (fread(FE10_WII(0x80000000), 1, 0x20, f) != 0x20) fprintf(stderr, "fe10: DVD: short boot.bin\n");
+        fclose(f);
+    }
+    fprintf(stderr, "fe10: DVD: %u FST entries from %sfst.bin\n", count, sys.c_str());
+}
+
+int32_t lookup(const char* path) {
+    loadFst();
+    if (strstr(path, "~/")) {   /* virtual battle-model folder (battlemodels.cpp) */
+        std::string p = path[0] == '/' ? path + 1 : path;
+        fe10_battle_models_touch(p);
+        std::lock_guard<std::mutex> g(gDvdMu);
+        auto it = gVirtual.find(p);
+        return it == gVirtual.end() ? -1 : (int32_t)it->second;
+    }
+    uint32_t dir = *path == '/' ? 0 : gCurDir;
+    const char* p = path;
+    while (*p) {
+        while (*p == '/') p++;
+        if (!*p) break;
+        const char* e = p;
+        while (*e && *e != '/') e++;
+        size_t len = (size_t)(e - p);
+        if (len == 1 && p[0] == '.') {
+        } else if (len == 2 && p[0] == '.' && p[1] == '.') {
+            dir = gFst[dir].parent;
+        } else {
+            uint32_t found = 0;
+            for (uint32_t i = dir + 1; i < gFst[dir].next;) {
+                if (gFst[i].name.size() == len && !strncasecmp(gFst[i].name.c_str(), p, len)) {
+                    found = i;
+                    break;
+                }
+                i = gFst[i].dir ? gFst[i].next : i + 1;
+            }
+            if (!found) return -1;
+            if (!*e) return (int32_t)found;
+            if (!gFst[found].dir) return -1;
+            dir = found;
+        }
+        p = e;
+    }
+    return (int32_t)dir;
+}
+
+/* DVDCommandBlock (0x30) + DVDFileInfo (0x3C) fields, Wii offsets, native values */
+void setU32(void* o, unsigned off, uint32_t v) { memcpy((uint8_t*)o + off, &v, 4); }
+uint32_t getU32(const void* o, unsigned off) { uint32_t v; memcpy(&v, (const uint8_t*)o + off, 4); return v; }
+enum { CB_STATE = 0x0C, CB_TRANSFERRED = 0x20, FI_START = 0x30, FI_LENGTH = 0x34 };
+
+std::unordered_map<uintptr_t, uint32_t> gOpen;   /* DVDFileInfo* -> entry */
+
+int32_t readEntry(uint32_t ent, void* dst, int32_t len, int32_t off) {
+    dst = fe10_wptr(dst);   /* game code passes buffer addresses as u32 */
+    const Entry& x = gFst[ent];
+    if (off < 0 || len < 0) return -1;
+    std::shared_ptr<const std::vector<uint8_t>> mem;
+    uint32_t length;
+    {
+        std::lock_guard<std::mutex> g(gDvdMu);
+        mem = x.mem;
+        length = x.length;
+    }
+    /* The Wii reads whole 32-byte units: a read past the end of the file (sizes rounded up
+       to 0x20) transfers the full length from the disc. The host zero-fills that tail. */
+    int32_t want = len;
+    if ((uint32_t)off >= length) len = 0;
+    else if ((uint32_t)off + (uint32_t)len > length) len = (int32_t)(length - (uint32_t)off);
+    if (want > len) memset((uint8_t*)dst + len, 0, (size_t)(want - len));
+    if (!len) return want;
+    if (mem) {
+        memcpy(dst, mem->data() + off, (size_t)len);
+        return want;
+    }
+    std::string path = x.host.empty() ? gRoot + "/" + x.path : x.host;
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) {
+        fprintf(stderr, "fe10: DVD: cannot open %s\n", path.c_str());
+        return -1;
+    }
+    fseek(f, off, SEEK_SET);
+    size_t got = fread(dst, 1, (size_t)len, f);
+    fclose(f);
+    if (got != (size_t)len) fprintf(stderr, "fe10: DVD: short read %s +%#x %#x -> %p\n", x.path.c_str(), off, len, dst);
+    if (got == (size_t)len) got = (size_t)want;
+    if (getenv("FE10_TRACE_DVD"))
+        fprintf(stderr, "fe10: DVD read %s +%#x %#x -> %p\n", x.path.c_str(), off, len, dst);
+    return (int32_t)got;
+}
+
+struct Pending {
+    void* fi;
+    int32_t result;
+    void (*cb)(int32_t, void*);
+};
+void complete(void* p) {
+    Pending* q = (Pending*)p;
+    setU32(q->fi, CB_STATE, 0);
+    if (q->cb) q->cb(q->result, q->fi);
+    delete q;
+}
+} /* namespace */
+
+extern "C" {
+
+void fe10_dvd_set_root(const char* files) { gRoot = files; }
+
+void DVDInit(void) { loadFst(); }
+void DVDSetAutoFatalMessaging(int on) { (void)on; }
+int DVDSetAutoInvalidation(int on) { (void)on; return 1; }
+int32_t DVDGetDriveStatus(void) { return 0; /* DVD_STATE_END: idle */ }
+int32_t DVDConvertPathToEntrynum(const char* path) {
+    int32_t r = lookup(path);
+    if (getenv("FE10_TRACE_DVD")) fprintf(stderr, "fe10: DVD path %s -> %d\n", path, r);
+    return r;
+}
+int DVDChangeDir(const char* path) {
+    int32_t e = lookup(path);
+    if (e < 0 || !gFst[(uint32_t)e].dir) return 0;
+    gCurDir = (uint32_t)e;
+    return 1;
+}
+int DVDGetCurrentDir(char* path, uint32_t max) {
+    snprintf(path, max, "/%s", gFst[gCurDir].path.c_str());
+    return 1;
+}
+int DVDFastOpen(int32_t ent, void* fi) {
+    fi = fe10_wptr(fi);
+    loadFst();
+    if (ent < 0 || (uint32_t)ent >= gFst.size() || gFst[(uint32_t)ent].dir) return 0;
+    fe10_battle_models_touch(gFst[(uint32_t)ent].path);   /* lazy in-memory replacements */
+    /* as the SDK: only the file fields and the command state; cb.userData (0x2C) is the
+       caller's (the game stores its entry pointer there before opening) */
+    setU32(fi, CB_STATE, 0);
+    setU32(fi, 0x38, 0);   /* callback */
+    std::lock_guard<std::mutex> g(gDvdMu);
+    setU32(fi, FI_START, gFst[(uint32_t)ent].offset);
+    setU32(fi, FI_LENGTH, gFst[(uint32_t)ent].length);
+    gOpen[(uintptr_t)fi] = (uint32_t)ent;
+    return 1;
+}
+int DVDOpen(const char* path, void* fi) {
+    fi = fe10_wptr(fi);
+    int32_t e = DVDConvertPathToEntrynum(path);
+    if (e < 0) {
+        fprintf(stderr, "fe10: DVD: file not found: %s\n", path);
+        return 0;
+    }
+    return DVDFastOpen(e, fi);
+}
+int DVDClose(void* fi) {
+    fi = fe10_wptr(fi);
+    std::lock_guard<std::mutex> g(gDvdMu);
+    gOpen.erase((uintptr_t)fi);
+    return 1;
+}
+int32_t DVDReadPrio(void* fi, void* dst, int32_t len, int32_t off, int32_t prio) {
+    fi = fe10_wptr(fi);
+    (void)prio;
+    uint32_t ent;
+    {
+        std::lock_guard<std::mutex> g(gDvdMu);
+        auto it = gOpen.find((uintptr_t)fi);
+        if (it == gOpen.end()) return -1;
+        ent = it->second;
+    }
+    int32_t r = readEntry(ent, dst, len, off);
+    setU32(fi, CB_TRANSFERRED, r > 0 ? (uint32_t)r : 0);
+    setU32(fi, CB_STATE, 0);
+    return r;
+}
+int DVDReadAsyncPrio(void* fi, void* dst, int32_t len, int32_t off, void (*cb)(int32_t, void*), int32_t prio) {
+    fi = fe10_wptr(fi);
+    (void)prio;
+    uint32_t ent;
+    {
+        std::lock_guard<std::mutex> g(gDvdMu);
+        auto it = gOpen.find((uintptr_t)fi);
+        if (it == gOpen.end()) return 0;
+        ent = it->second;
+    }
+    setU32(fi, CB_STATE, 1);   /* busy until the completion interrupt */
+    int32_t r = readEntry(ent, dst, len, off);
+    setU32(fi, CB_TRANSFERRED, r > 0 ? (uint32_t)r : 0);
+    fe10_irq_post(complete, new Pending{fi, r, cb});
+    return 1;
+}
+int32_t DVDGetTransferredSize(void* fi) { fi = fe10_wptr(fi); return (int32_t)getU32(fi, CB_TRANSFERRED); }
+int32_t DVDGetCommandBlockStatus(const void* cb) { cb = fe10_wptr(cb); return (int32_t)getU32(cb, CB_STATE); }
+int32_t DVDGetFileInfoStatus(const void* fi) { return (int32_t)getU32(fi, CB_STATE); }
+int32_t DVDCancel(void* cb) { setU32(cb, CB_STATE, 10 /* canceled */); return 0; }
+int DVDCancelAll(void) { return 1; }
+int DVDCheckDiskAsync(void* cb, void (*fn)(int32_t, void*)) {
+    if (fn) fe10_irq_post(complete, new Pending{cb, 1, fn});
+    return 1;
+}
+void* DVDGetCurrentDiskID(void) { return FE10_WII(0x80000000); }
+
+} /* extern "C" */
