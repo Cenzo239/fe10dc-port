@@ -387,8 +387,16 @@ shadow offset to the original's coverage, takes the colours (vertical fill gradi
 shadow, opacity) from the original pixels and renders at 4x. Spec: `tools/mods/textgfx_labels.json`
 (43 textures + their 16:9 `_w` twins, fonts Arial Rounded Bold, Helvetica Neue Medium, Avenir
 Next Demi Bold (status tabs), Helvetica Bold, Palatino Italic: macOS system fonts, the PNGs are not shipped in
-the repo). "parts" re-sets only boxes of a sheet (terrain_en #10: digits stay AI, Turn/Victory
-re-set).
+the repo). "parts" re-sets only boxes of a sheet (terrain_en #10: Turn/Victory and the turn digits 0-9,
+digits as a `uniform` set in Palatino Bold with one shared gradient). Fits keep 3 px off the left/right
+texture edge (the game's filtering eats the outer texels), outlines take one dark colour per label,
+`crisp` steepens the alpha ramp of the save-file style labels (Time/Clear).
+
+Phase banner (Player/Enemy/Partner/Other Phase, `yme/EID_PHASE*_E.cmp`): every letter is its own
+64x64 texture (#4-#12) that flies in separately. `tools/mods/textgfx_phase.json` re-sets the 33
+letters in Baskerville SemiBold Italic; `gain` 0.75 lowers the opacity because the sharp glyphs
+carry more light than the soft originals in the additive glow. Source dir for that spec is the
+extracted `yme/` folder.
 
 Category `labels` (`[textures] labels = hd | original`, menu row "Text labels (Time, Turn, HP ...)",
 also flipped by F2): the hd-textures pack holds them in `textures/labels/` and no longer in

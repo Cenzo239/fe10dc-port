@@ -64,8 +64,11 @@ FONTS = {  # key: (path, index)
     "optimab": ("/System/Library/Fonts/Optima.ttc", 1),
     "georgia": (SUP + "Georgia.ttf", 0),
     "palai": ("/System/Library/Fonts/Palatino.ttc", 1),
+    "hoefi": (SUP + "Hoefler Text.ttc", 2), "baski": (SUP + "Baskerville.ttc", 2), "baskbi": (SUP + "Baskerville.ttc", 5),
+    "cochi": (SUP + "Cochin.ttc", 2), "athi": (SUP + "Athelas.ttc", 1), "athbi": (SUP + "Athelas.ttc", 2), "iowbi": (SUP + "Iowan Old Style.ttc", 3), "iowi": (SUP + "Iowan Old Style.ttc", 2),
+    "charti": (SUP + "Charter.ttc", 1), "marioni": (SUP + "Marion.ttc", 1), "chancery": (SUP + "Apple Chancery.ttf", 0),
     "georgiai": (SUP + "Georgia Italic.ttf", 0),
-    "optimai": ("/System/Library/Fonts/Optima.ttc", 2),
+    "optimai": ("/System/Library/Fonts/Optima.ttc", 2), "optimabi": ("/System/Library/Fonts/Optima.ttc", 3),
     "georgiab": (SUP + "Georgia Bold.ttf", 0),
 }
 FONT_GROUPS = {
@@ -179,8 +182,8 @@ def fit_line(st, a0, f0, bbox, fix=None):
                 for sgn in (1, -1):
                     q = dict(p); q[k] += sgn * steps[k]
                     if k == "ow" and q[k] < 0.3: continue
-                    if k == "xs" and q[k] < 0.3: continue
-                    if k == "size" and q[k] < 4: continue
+                    if k == "xs" and q[k] < max(0.3, 0.6 * xs): continue  # no collapse on thin, faint glyphs
+                    if k == "size" and q[k] < max(4, 0.75 * size): continue
                     e = score(st, q, a0, f0)
                     if e < best - 1e-6: best, p, improved = e, q, True
         for k in steps: steps[k] *= 0.5
@@ -322,6 +325,7 @@ def render(name, spec, src, fonts=None, verbose=True):
         if f0 is None: w = g1 * (a0 > 0.5)
         else: w = np.where(g1 > 0.9, np.minimum(g1, f0 + 0.2), 0)
         fill = shared if shared is not None and len(st["text"]) == 1 else row_colours(img, w, shape4, spec.get("smooth", 0))
+        if spec.get("gain"): fill = fill * np.float32([1, 1, 1, spec["gain"]])  # sharp glyphs carry more ink than soft 1x ones (additive glow letters)
         over(out, fill, g)
     if spec.get("crisp"):  # steeper alpha ramp: edges stay sharp after the game's bilinear minification
         k = float(spec["crisp"]); a4 = out[..., 3]
