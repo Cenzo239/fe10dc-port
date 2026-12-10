@@ -37,6 +37,7 @@ illustrations = hd
 fonts = hd
 other = hd
 icons = hd
+labels = hd
 [mods]
 hd-textures = on        ; one line per mod folder, default on
 [speed] / [battle] / [text] / [map]   placeholders the menu already stores (MOD_HOOKS.md)
@@ -373,3 +374,22 @@ follows the switch too, a mod folder may hold `textures/<cat>-original/`: mods.c
 of `textures/<cat>/` while that category is set to original (button-icons: its glyphs on the
 original icons, 4x bilinear). Mods without `categories = ignore` simply drop out as before.
 The game-style menu loads its icon.cms glyphs with category 4 (gamemenu.cpp).
+
+## Text label category (2026-12-10)
+
+Many UI words are not font text but small pictures in the window/ sheets: "Time"/"Clear" on the
+save slots, "Turn"/"Victory" on the map, Hit/Dmg/Crt, Lv/HP/Exp in the unit window, the status
+screen tabs (Items, Ability, ...), Conditions labels, the map help words (Move, End, Cancel ...).
+They are 1x pixel lettering (8-12 px high, 1 px outline or drop shadow); the AI upscale of the HD
+pack turned them into soft blobs. `tools/mods/textgfx.py` re-sets them with a real font instead:
+per text line it fits font size, horizontal scale, letter spacing, position, outline width and
+shadow offset to the original's coverage, takes the colours (vertical fill gradient, outline,
+shadow, opacity) from the original pixels and renders at 4x. Spec: `tools/mods/textgfx_labels.json`
+(43 textures + their 16:9 `_w` twins, fonts Arial Rounded Bold, Helvetica Neue Medium, Avenir
+Next Demi Bold (status tabs), Helvetica Bold, Palatino Italic: macOS system fonts, the PNGs are not shipped in
+the repo). "parts" re-sets only boxes of a sheet (terrain_en #10: digits stay AI, Turn/Victory
+re-set).
+
+Category `labels` (`[textures] labels = hd | original`, menu row "Text labels (Time, Turn, HP ...)",
+also flipped by F2): the hd-textures pack holds them in `textures/labels/` and no longer in
+`other/`, so Original shows the game's own pixel lettering.

@@ -67,10 +67,10 @@ void fe10_texpack_open_mods_dir(void);
 }
 
 namespace {
-constexpr const char* kCats[] = {"portraits", "illustrations", "fonts", "other", "icons"};
+constexpr const char* kCats[] = {"portraits", "illustrations", "fonts", "other", "icons", "labels"};
 constexpr const char* kCatNames[] = {"Portraits", "Illustrations", "Fonts", "Other (map, menus, 3D)",
-                                     "Icons (items, weapons, skills)"};
-constexpr int kNumCats = 5;
+                                     "Icons (items, weapons, skills)", "Text labels (Time, Turn, HP ...)"};
+constexpr int kNumCats = 6;
 constexpr int kOther = 3;
 constexpr const char* kButtonIcons = "button-icons"; /* tools/mods/button_icons */
 
@@ -205,11 +205,11 @@ void scan() {
             a = b + 1;
         }
         fill(m);
-        fprintf(stderr, "fe10: mod '%s' (%s)%s%s%s%s%s%s%s\n", id.c_str(), m.name.c_str(),
+        fprintf(stderr, "fe10: mod '%s' (%s)%s%s%s%s%s%s%s%s\n", id.c_str(), m.name.c_str(),
                 m.variant.empty() ? "" : " variant ", m.variant.c_str(), m.catDir[0].empty() ? "" : " portraits",
                 m.catDir[1].empty() ? "" : " illustrations", m.catDir[2].empty() ? "" : " fonts",
                 m.catDir[kOther].empty() && m.extraDirs.empty() ? "" : " other",
-                m.catDir[4].empty() && m.origDir[4].empty() ? "" : " icons");
+                m.catDir[4].empty() && m.origDir[4].empty() ? "" : " icons", m.catDir[5].empty() ? "" : " labels");
         gMods.push_back(std::move(m));
     }
 }
@@ -877,6 +877,8 @@ void fe10_rows_textures(GRows& r) {
         row.help = c == 2   ? "Sharp font sheets (from the HD pack or a font mod)."
                    : c == 3 ? "Maps, menus, windows, 3D models and effects."
                    : c == 4 ? "Item, weapon, skill and affinity icons: smoothly redrawn (HD) or the original pixel icons."
+                   : c == 5 ? "Words drawn as pictures (Time, Clear, Turn, Hit/Dmg/Crt, HP, status tabs, map help): "
+                              "re-set with a matching font (HD) or the original small pixel lettering."
                             : "Upscaled artwork from the HD pack.";
         r.push_back(row);
     }
