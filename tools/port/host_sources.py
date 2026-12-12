@@ -191,6 +191,9 @@ def main():
             f.write('%s\t%s\t%s\n' % (rel, kind(rel), '\t'.join(st)))
             k = (kind(rel), st[0])
             stats[k] = stats.get(k, 0) + 1
+            if k == ('exact', 'error'):
+                # its functions become stubs ("unimplemented function ... called" at run time)
+                print('host_sources: WARNING: %s does not compile and is left out: %s' % (rel, '\t'.join(st[1:])))
     print('host_sources: %d files, %d compile; %s' % (len(files), len(ok),
           ', '.join('%s %s %d' % (k[0], k[1], v) for k, v in sorted(stats.items()))))
 

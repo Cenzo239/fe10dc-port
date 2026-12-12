@@ -55,8 +55,13 @@ void fn_800250B0(Str*, int, u32, const char*, const char*, Tag);
 extern u8 lbl_80387C38[];
 void* fn_80083B84(void*);
 void* fn_80081050(void*, void*);
+#if TARGET_PC
+void* fn_80010960();
+C4 fn_80010B54(void*);
+#else
 void fn_80010960();
 C4 fn_80010B54();
+#endif
 void fn_80083DC4(void*, int);
 void fn_8007E7DC(int);
 void fn_8007E7F4();
@@ -246,8 +251,12 @@ Fade* fn_8017F194(int pct, int dur, s16 mode, void* parent) {
     if (o == 0) {
         if (pct == 100) return 0;
         o = (Fade*)fn_80081050(lbl_80387C38, parent);
+#if TARGET_PC
+        C4 v = fn_80010B54(fn_80010960());   /* the Wii leaves the first result in r3 for the second call */
+#else
         fn_80010960();
         C4 v = fn_80010B54();
+#endif
         o->base = v;
         o->from = v;
         o->to = v;

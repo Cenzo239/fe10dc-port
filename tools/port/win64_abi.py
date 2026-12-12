@@ -19,7 +19,10 @@ Without modifying upstream `src/game/` files on disk, this pass:
      writes a shadowed copy under `<out_dir>/win64_abi/<relpath>` replacing that
      declaration with a `static inline` zero-overhead reordering wrapper and a
      function-like `#define fn_XXXXXXXX(...) _fe10_w64_<sym>(__VA_ARGS__)`.
-  3. Preserves original file/line info via `#line` directives.
+  3. Casts the result of a function defined with a narrow return (`u8`, `s16`, ...) to that type
+     where a caller declares `int`: Win64 leaves the upper bits of eax undefined, PowerPC code
+     returns a full register.
+  4. Preserves original file/line info via `#line` directives.
 """
 import hashlib
 import os
@@ -458,6 +461,43 @@ def _expand_def_macros(clean):
     return '\n'.join(out)
 
 
+_NARROW_RET = {
+    'u8': 'unsigned char', 'unsigned char': 'unsigned char', 'uint8_t': 'unsigned char',
+    'bool': 'unsigned char', 's8': 'signed char', 'signed char': 'signed char', 'int8_t': 'signed char',
+    'char': 'char', 'u16': 'unsigned short', 'unsigned short': 'unsigned short', 'uint16_t': 'unsigned short',
+    's16': 'short', 'signed short': 'short', 'short': 'short', 'int16_t': 'short',
+}
+_WIDE_RET = {
+    'int', 's32', 'u32', 'unsigned int', 'signed int', 'unsigned', 'signed', 'long', 'unsigned long',
+    'BOOL', 'M2C_UNK', 'UNK', 'int32_t', 'uint32_t',
+}
+
+
+def _ret_words(ret):
+    return ' '.join(w for w in ret.split() if w not in ('static', 'inline', 'extern', 'const', 'FE10_PROTO'))
+
+
+def _ret_cast(decl_ret, canon_ret):
+    """Cast of the call result when the callee returns a narrower integer than the caller declares, or ''."""
+    if not canon_ret or _ret_words(decl_ret) not in _WIDE_RET:
+        return ''
+    return f'({decl_ret.strip()})({canon_ret})'
+
+
+def _build_ret_shim(sym, cast, orig_decl, next_line, orig_file_esc):
+    """The declaration as it is, plus a macro that casts the result of each call to the callee's type."""
+    shim_name = f'_fe10_w64r_{sym}'
+    return (
+        f'#undef {sym}\n'
+        f'{orig_decl}\n'
+        f'#undef {shim_name}\n'
+        f'#define {shim_name}(...) ({cast}{sym}(__VA_ARGS__))\n'
+        f'#define {sym}(...) {shim_name}(__VA_ARGS__)\n'
+        f'#line {next_line} "{orig_file_esc}"',
+        shim_name,
+    )
+
+
 def _classify_def(args_str):
     """Signature of a definition, float-only and int-only ones included: a caller that declares an
     extra argument in front of them (`fn_80006D00(void*, f32)` for a `(f32)` function) is off by a slot."""
@@ -475,6 +515,8 @@ def collect_canonical(root, rel_files):
     prio = {k: -1 for k in SDK_CANONICAL}
     canonical_w = {}  # sym -> ([(kind, width), ...], is_variadic)
     prio_w = {}
+    canonical_r = {}  # sym -> C type of a narrow integer return, '' for any other return type
+    prio_r = {}
     defined_in = {}  # sym -> set of rel paths defining it
 
     for rel in rel_files:
@@ -495,6 +537,9 @@ def collect_canonical(root, rel_files):
                 continue
             defined_in.setdefault(sym, set()).add(rel)
             pr = _kind_prio(rel)
+            if sym not in prio_r or pr < prio_r[sym]:
+                canonical_r[sym] = _NARROW_RET.get(_ret_words(ret), '')
+                prio_r[sym] = pr
             sig = _classify_def(m.group('args'))
             if sig and (sym not in prio or pr < prio[sym]):
                 canonical[sym] = sig
@@ -503,10 +548,10 @@ def collect_canonical(root, rel_files):
             if pw and (sym not in prio_w or pr < prio_w[sym]):
                 canonical_w[sym] = ([(k, w) for _, k, w in pw], pvar)
                 prio_w[sym] = pr
-    return canonical, canonical_w, defined_in
+    return canonical, canonical_w, canonical_r, defined_in
 
 
-def _build_shim(sym, ret, decl_params, canon_sig, is_cpp, orig_text, next_line, orig_file_esc):
+def _build_shim(sym, ret, decl_params, canon_sig, is_cpp, orig_text, next_line, orig_file_esc, cast=''):
     """Generate a static inline reordering wrapper + function-like macro."""
     is_variadic = canon_sig.endswith('V')
     canon_fixed = canon_sig[:-1] if is_variadic else canon_sig
@@ -573,11 +618,11 @@ def _build_shim(sym, ret, decl_params, canon_sig, is_cpp, orig_text, next_line, 
     if is_variadic:
         if is_cpp:
             va_call_args = call_args + ['_w64_va...']
-            call_expr = f'({sym})({", ".join(va_call_args)})'
+            call_expr = f'{cast}({sym})({", ".join(va_call_args)})'
             body = f'{call_expr};' if is_void else f'return {call_expr};'
             macro_params = ', '.join(param_names)
             c_call_args = call_args + ['##__VA_ARGS__']
-            c_call_expr = f'({sym})({", ".join(c_call_args)})'
+            c_call_expr = f'({cast}({sym})({", ".join(c_call_args)}))'
             return (
                 f'#ifndef {guard}\n'
                 f'#define {guard}\n'
@@ -599,7 +644,7 @@ def _build_shim(sym, ret, decl_params, canon_sig, is_cpp, orig_text, next_line, 
             )
         macro_params = ', '.join(param_names)
         c_call_args = call_args + ['##__VA_ARGS__']
-        c_call_expr = f'({sym})({", ".join(c_call_args)})'
+        c_call_expr = f'({cast}({sym})({", ".join(c_call_args)}))'
         return (
             f'#ifndef {guard}\n'
             f'#define {guard}\n'
@@ -610,7 +655,7 @@ def _build_shim(sym, ret, decl_params, canon_sig, is_cpp, orig_text, next_line, 
             f'#line {next_line} "{orig_file_esc}"'
         )
 
-    call_expr = f'({sym})({", ".join(call_args)})'
+    call_expr = f'{cast}({sym})({", ".join(call_args)})'
     body = f'{call_expr};' if is_void else f'return {call_expr};'
 
     # Note: calling `(sym)(...)` avoids re-expanding `#define sym(...)` even if defined earlier!
@@ -626,7 +671,8 @@ def _build_shim(sym, ret, decl_params, canon_sig, is_cpp, orig_text, next_line, 
     )
 
 
-def _build_widen_shim(sym, ret, decl_params_w, widen_slots, is_variadic, is_cpp, orig_decl, next_line, orig_file_esc):
+def _build_widen_shim(sym, ret, decl_params_w, widen_slots, is_variadic, is_cpp, orig_decl, next_line, orig_file_esc,
+                      cast=''):
     """Generate a static inline widening wrapper for narrow-caller -> wide-callee integer mismatches.
 
     On Windows x64, passing a narrow integer (u8/s8/u16/s16) to a callee expecting a wider
@@ -667,11 +713,11 @@ def _build_widen_shim(sym, ret, decl_params_w, widen_slots, is_variadic, is_cpp,
     if is_variadic:
         if is_cpp:
             va_call_args = call_args + ['_w64_va...']
-            call_expr = f'{raw_name}({", ".join(va_call_args)})'
+            call_expr = f'{cast}{raw_name}({", ".join(va_call_args)})'
             body = f'{call_expr};' if is_void else f'return {call_expr};'
             macro_params = ', '.join(param_names)
             c_call_args = call_args + ['##__VA_ARGS__']
-            c_call_expr = f'{raw_name}({", ".join(c_call_args)})'
+            c_call_expr = f'({cast}{raw_name}({", ".join(c_call_args)}))'
             return (
                 f'#undef {sym}\n'
                 f'{orig_decl}\n'
@@ -695,7 +741,7 @@ def _build_widen_shim(sym, ret, decl_params_w, widen_slots, is_variadic, is_cpp,
             )
         macro_params = ', '.join(param_names)
         c_call_args = call_args + ['##__VA_ARGS__']
-        c_call_expr = f'{raw_name}({", ".join(c_call_args)})'
+        c_call_expr = f'({cast}{raw_name}({", ".join(c_call_args)}))'
         return (
             f'#undef {sym}\n'
             f'{orig_decl}\n'
@@ -708,7 +754,7 @@ def _build_widen_shim(sym, ret, decl_params_w, widen_slots, is_variadic, is_cpp,
             shim_name,
         )
 
-    call_expr = f'{raw_name}({", ".join(call_args)})'
+    call_expr = f'{cast}{raw_name}({", ".join(call_args)})'
     body = f'{call_expr};' if is_void else f'return {call_expr};'
     act = f'_FE10_W64_ACT_{sym}'
     return (
@@ -730,8 +776,8 @@ def _build_widen_shim(sym, ret, decl_params_w, widen_slots, is_variadic, is_cpp,
     )
 
 
-def rewrite_text(text, orig_rel, canonical, canonical_w, defined_syms, is_cpp):
-    """Rewrite mismatched mixed-F+I and narrow->wide int declarations in `text`. Returns (new_text, count)."""
+def rewrite_text(text, orig_rel, canonical, canonical_w, canonical_r, defined_syms, is_cpp):
+    """Rewrite mismatched mixed-F+I, narrow->wide int and narrow-return declarations in `text`. Returns (new_text, count)."""
     if 'fn_80' not in text:
         return text, 0
     active = _active_lines(text)
@@ -744,7 +790,7 @@ def rewrite_text(text, orig_rel, canonical, canonical_w, defined_syms, is_cpp):
         sym = m.group('sym')
         if sym in defined_syms:
             continue
-        if sym not in canonical and sym not in canonical_w:
+        if sym not in canonical and sym not in canonical_w and not canonical_r.get(sym):
             continue
         ret = m.group('ret')
         if not _valid_ret(ret):
@@ -755,6 +801,8 @@ def rewrite_text(text, orig_rel, canonical, canonical_w, defined_syms, is_cpp):
         clean_args = clean[m.start('args'):m.end('args')]
         orig_ret = clean[m.start('ret'):m.end('ret')].strip()
         next_line = end_line + 2  # 1-based line number of the line following the declaration
+
+        cast = _ret_cast(orig_ret, canonical_r.get(sym))
 
         # Case 1: Mixed F+I parameter order mismatch (existing shim already widens all int args to uintptr_t)
         if sym in canonical:
@@ -770,7 +818,7 @@ def rewrite_text(text, orig_rel, canonical, canonical_w, defined_syms, is_cpp):
                         need_fi = False
                 if need_fi:
                     shim = _build_shim(sym, orig_ret, decl_params, canon_sig, is_cpp,
-                                       text[m.start():m.end()], next_line, orig_esc)
+                                       text[m.start():m.end()], next_line, orig_esc, cast)
                     shim_name = f'_fe10_w64_{sym}_{decl_sig}'
                     edits.append((m.start(), m.end(), shim, sym, shim_name))
                     continue
@@ -791,9 +839,15 @@ def rewrite_text(text, orig_rel, canonical, canonical_w, defined_syms, is_cpp):
                     if widen_slots:
                         shim, shim_name = _build_widen_shim(
                             sym, orig_ret, decl_params_w, widen_slots, d_var, is_cpp,
-                            text[m.start():m.end()], next_line, orig_esc,
+                            text[m.start():m.end()], next_line, orig_esc, cast,
                         )
                         edits.append((m.start(), m.end(), shim, sym, shim_name))
+                        continue
+
+        # Case 3: the callee returns a narrower integer than this declaration says
+        if cast:
+            shim, shim_name = _build_ret_shim(sym, cast, text[m.start():m.end()], next_line, orig_esc)
+            edits.append((m.start(), m.end(), shim, sym, shim_name))
 
     if not edits:
         return text, 0
@@ -837,7 +891,7 @@ def apply_win64_abi(root, ok_files, out_dir, cxx_c_set):
                   for shadowed files so relative #includes of sibling headers still work.
       stats:      (n_hdrs, n_srcs, n_edits)
     """
-    canonical, canonical_w, defined_in = collect_canonical(root, ok_files)
+    canonical, canonical_w, canonical_r, defined_in = collect_canonical(root, ok_files)
     abi_root = os.path.join(out_dir, 'win64_abi')
 
     # Step 1: Scan and shadow any headers under src/game/ that have mismatched declarations
@@ -852,7 +906,7 @@ def apply_win64_abi(root, ok_files, out_dir, cxx_c_set):
             full = os.path.join(dirpath, fn)
             rel = os.path.relpath(full, root).replace('\\', '/')
             text = open(full, encoding='utf-8', errors='ignore').read()
-            new_text, cnt = rewrite_text(text, rel, canonical, canonical_w, set(), is_cpp=True)
+            new_text, cnt = rewrite_text(text, rel, canonical, canonical_w, canonical_r, set(), is_cpp=True)
             if cnt > 0:
                 dst = os.path.join(abi_root, rel)
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -880,7 +934,7 @@ def apply_win64_abi(root, ok_files, out_dir, cxx_c_set):
         text = open(full, encoding='utf-8', errors='ignore').read()
         is_cpp = rel.endswith('.cpp') or (rel in cxx_c_set)
         def_syms = {s for s, files in defined_in.items() if rel in files}
-        new_text, cnt = rewrite_text(text, rel, canonical, canonical_w, def_syms, is_cpp=is_cpp)
+        new_text, cnt = rewrite_text(text, rel, canonical, canonical_w, canonical_r, def_syms, is_cpp=is_cpp)
         rel_dir = os.path.dirname(rel)
         need_copy_for_hdr = (rel_dir in shadowed_hdr_dirs)
         if cnt > 0 or need_copy_for_hdr:
@@ -914,13 +968,13 @@ if __name__ == '__main__':
         for p in glob.glob(os.path.join(root, 'src/game/**/*.c*'), recursive=True)
         if p.endswith(('.c', '.cpp'))
     )
-    canon, canon_w, def_in = collect_canonical(root, files)
+    canon, canon_w, canon_r, def_in = collect_canonical(root, files)
     print(f'Canonical mixed F+I functions: {len(canon)}, total width-tracked: {len(canon_w)}')
     hits = {}
     for rel in files:
         txt = open(os.path.join(root, rel), encoding='utf-8', errors='ignore').read()
         ds = {s for s, fs in def_in.items() if rel in fs}
-        _, cnt = rewrite_text(txt, rel, canon, canon_w, ds, rel.endswith('.cpp'))
+        _, cnt = rewrite_text(txt, rel, canon, canon_w, canon_r, ds, rel.endswith('.cpp'))
         if cnt:
             hits[rel] = cnt
     print(f'Files needing Win64 ABI shims: {len(hits)}, total decls: {sum(hits.values())}')
