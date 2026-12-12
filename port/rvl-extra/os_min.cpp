@@ -1306,11 +1306,20 @@ static bool emulateDivByZero(PEXCEPTION_POINTERS ep) {
     return true;
 }
 
+extern "C" void fe10_win64_preempt_trampoline(void);   /* os_rvl.cpp */
+
 static LONG CALLBACK vehHandler(PEXCEPTION_POINTERS ep) {
     if (!ep || !ep->ExceptionRecord || !ep->ContextRecord) return EXCEPTION_CONTINUE_SEARCH;
     EXCEPTION_RECORD* er = ep->ExceptionRecord;
     CONTEXT* ctx = ep->ContextRecord;
     DWORD code = er->ExceptionCode;
+    /* The timer thread redirected this thread (pokeThreadWin64, os_rvl.cpp) after the instruction had faulted but
+       before Windows built the context: the fault belongs to the interrupted instruction, whose address the timer
+       pushed. Go back to it; the poll comes with the next poke. */
+    if (ctx->Rip == (DWORD64)(uintptr_t)&fe10_win64_preempt_trampoline) {
+        ctx->Rip = *(const uint64_t*)(uintptr_t)ctx->Rsp;
+        ctx->Rsp += 8;
+    }
     switch (code) {
         case EXCEPTION_ACCESS_VIOLATION:
         case EXCEPTION_ILLEGAL_INSTRUCTION:
