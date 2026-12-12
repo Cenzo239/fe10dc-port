@@ -11,6 +11,8 @@ disc image), LICENSE and README.txt. It never contains game data.
 .PARAMETER OutDir       output folder (default dist\Radiant Dawn); files are copied over it
 .PARAMETER DtkExe       dtk.exe to bundle (default build\tools\dtk.exe)
 .PARAMETER NoVcRuntime  do not copy the app-local VC++ runtime DLLs (vcruntime140, msvcp140, ...) from System32
+.PARAMETER LlvmBin      folder with llvm-strip.exe (default: PATH). The packaged exe has no debug info: it is 12 MB
+                        instead of 55 and does not carry the build paths of this machine
 .PARAMETER IncludeMods  also copy build\mods-out\* to mods-optional\. Those mods are generated from the
                         user's own game files and must not be shared; leave this off for anything you distribute.
 #>
@@ -18,6 +20,7 @@ param(
     [string]$BuildDir = "build\port-gfx",
     [string]$OutDir = "dist\Radiant Dawn",
     [string]$DtkExe = "build\tools\dtk.exe",
+    [string]$LlvmBin = "",
     [switch]$IncludeMods,
     [switch]$NoVcRuntime
 )
@@ -37,7 +40,10 @@ if (-not (Test-Path -LiteralPath $exe)) { throw "fe10_host.exe not found in $Bui
 if (-not (Test-Path -LiteralPath $DtkExe)) { throw "dtk.exe not found at $DtkExe (build it first with tools\windows\build.ps1)" }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-Copy-Item -LiteralPath $exe -Destination $OutDir -Force
+$strip = if ($LlvmBin) { Join-Path $LlvmBin "llvm-strip.exe" } else { (Get-Command llvm-strip.exe -ErrorAction SilentlyContinue).Source }
+if (-not $strip -or -not (Test-Path -LiteralPath $strip)) { throw "llvm-strip.exe not found: pass -LlvmBin <llvm-mingw\bin>" }
+& $strip --strip-debug -o (Join-Path $OutDir "fe10_host.exe") $exe
+if ($LASTEXITCODE -ne 0) { throw "llvm-strip failed ($LASTEXITCODE)" }
 $dlls = Get-ChildItem -LiteralPath $BuildDir -Filter *.dll -File
 foreach ($d in $dlls) { Copy-Item -LiteralPath $d.FullName -Destination $OutDir -Force }
 if (-not $NoVcRuntime) {

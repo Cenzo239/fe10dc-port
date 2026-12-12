@@ -27,7 +27,7 @@
                             done when side S lasted 120 frames
      nextturn [TIMEOUT]     wait for the next player phase (turn counter +0x12), OK during other phases
      endblock               end of a step group: when unit/near/foe fails, the script continues here
-     act U [RMIN] [RMAX] [AVOID] [MINHP] [HOLD]  select unit U (never targeting unit AVOID; skipped below MINHP hp; HOLD 1: only attack what is reachable now, never approach); attack the nearest alive enemy from a tile at weapon
+     act U [RMIN] [RMAX] [AVOID] [MINHP] [HOLD]  select unit U (never targeting unit AVOID; skipped below MINHP hp; HOLD 1: only attack what is reachable now, never approach; above 1: the same, only enemy HOLD); attack the nearest alive enemy from a tile at weapon
                             range RMIN..RMAX (1..1), else move toward it and Wait
      sethp U HP             set unit U's current hp (test setups)
      setexp U EXP           set unit U's exp (test setups: level-ups)
@@ -179,7 +179,8 @@ bool unitAlive(int i) {
 }
 int unitSide(uint8_t* u) {
     uint32_t t = *(uint32_t*)(u + 0xF4);
-    if (!t) return -1;
+    /* while a save loads, the slot holds file data that is not a pointer yet */
+    if (!((t >= 0x80000000u && t < 0x81800000u) || (t >= 0x84000000u && t < 0x88000000u) || (t >= 0x90000000u && t < 0x94000000u))) return -1;
     return ((uint8_t*)fe10_p32(t))[8];
 }
 void cursorPos(int& x, int& y) {
@@ -549,6 +550,7 @@ void actStep(const Cmd& c) {
                 uint8_t* v = unitPtr(i);
                 if (!v || !*(uint32_t*)(v + 0xEC) || unitSide(v) != 1 || (int8_t)v[0x114] <= 0) continue;
                 if (c.d > 0 && i == c.d) continue;
+                if (c.f > 1 && i != c.f) continue;
                 foes.push_back({dist(ux, uy, (int8_t)v[0x102], (int8_t)v[0x103]), i});
             }
             std::sort(foes.begin(), foes.end());
@@ -1016,7 +1018,8 @@ void step() {
         else if (sawOther && turn == startTurn && *(uint16_t*)(lbl_803CAB38 + 0x12) != 0) {
             /* the other phases ran and the player phase came back with the same turn: a game over
                reloaded the battle save (c41: Micaiah died). Stop instead of replaying it forever. */
-            static int reloads;
+            static int reloads, map;
+            if (map != gMapStart) map = gMapStart, reloads = 0;   /* counted per map */
             if (++reloads >= 2) {
                 fprintf(stderr, "fe10-bot: game over: turn %d came back after the enemy phase, stopping (frame %d)\n", turn, gFrame);
                 fflush(stderr);

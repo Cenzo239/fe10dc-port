@@ -459,7 +459,7 @@ void* MEMAllocFromAllocator(WiiAllocator* a, u32 size) {
     case ALLOC_EXP: return MEMAllocFromExpHeapEx(allocHeap(a), size, (s32)a->param1);
     case ALLOC_FRM: return MEMAllocFromFrmHeapEx(allocHeap(a), size, (s32)a->param1);
     }
-    OSPanic(__FILE__, __LINE__, "MEMAllocFromAllocator: allocator %p not initialised (funcs %#x)", a, a->funcs);
+    OSPanic(__FILE_NAME__, __LINE__, "MEMAllocFromAllocator: allocator %p not initialised (funcs %#x)", a, a->funcs);
     return NULL;
 }
 void MEMFreeToAllocator(WiiAllocator* a, void* p) {
@@ -468,5 +468,5 @@ void MEMFreeToAllocator(WiiAllocator* a, void* p) {
     case ALLOC_EXP: MEMFreeToExpHeap(allocHeap(a), p); return;
     case ALLOC_FRM: return; /* frame heaps do not free single blocks */
     }
-    OSPanic(__FILE__, __LINE__, "MEMFreeToAllocator: allocator %p not initialised", a);
+    OSPanic(__FILE_NAME__, __LINE__, "MEMFreeToAllocator: allocator %p not initialised", a);
 }
