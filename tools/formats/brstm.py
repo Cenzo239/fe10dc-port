@@ -18,7 +18,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nwsnd import Rstm, Rwar, Rwav, Rwsd, Rbnk, Rseq, write_wav  # noqa: E402
 
-signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+if hasattr(signal, "SIGPIPE"):   # not on Windows
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 
 
 def load(path):
