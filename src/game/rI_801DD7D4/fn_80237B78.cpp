@@ -90,6 +90,7 @@ static inline int* popFree(void) { int* m; fn_8031D34C(sFree, &m, 1); return m; 
    the reader resyncs on the next intact frame chain, one substitute per lost frame, so the
    frame count and the end of the movie stay as in the file. */
 static u8* sGood;          /* copy of the last good frame (header host-endian) */
+static u32 sGoodCap;       /* its size: the largest frame (T.a44) differs between movies */
 static u32 sGoodN;
 static int sSubs;          /* substitute frames still to emit */
 static u32 sResOff, sResN; /* where reading resumes after them */
@@ -180,7 +181,11 @@ void fn_80237B78(void) {
             u32 nx = fb[0];
             bool badNext = nx > (u32)T.a44 || nx < 8 + T.a6c * 4;
             if (!bad && !badNext) {
-                if (!sGood) sGood = (u8*)malloc((u32)T.a44);
+                if (sGoodCap < (u32)T.a44) {
+                    free(sGood);
+                    sGood = (u8*)malloc((u32)T.a44);
+                    sGoodCap = sGood ? (u32)T.a44 : 0;
+                }
                 if (sGood) { memcpy(sGood, fb, (u32)n); sGoodN = (u32)n; }
             } else if (sGoodN == 0) {
                 /* nothing to hold yet: report a read error, the player stops (state 5) */

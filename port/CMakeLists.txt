@@ -24,8 +24,9 @@ if(FE10_STACK_CHECK)
 endif()
 
 # MWCC dialect for the game sources: MS extensions (pointer truncation casts are
-# warnings, not errors), the compat header, no RTTI (MWCC -RTTI off).
-set(FE10_GAME_FLAGS ${FE10_COMMON} -fms-extensions -fms-compatibility -include mwcc_compat.h
+# warnings, not errors), the compat header, no RTTI (MWCC -RTTI off). -fno-strict-return: a function that
+# runs off its end without a value returns, as on the Wii (clang puts a trap there in C++).
+set(FE10_GAME_FLAGS ${FE10_COMMON} -fno-strict-return -fms-extensions -fms-compatibility -include mwcc_compat.h
     -Wno-unknown-pragmas -Wno-deprecated-non-prototype -Wno-microsoft-cast
     -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-implicit-function-declaration
     -Wno-return-type -Wno-main-return-type -Wno-pointer-sign -Wno-register

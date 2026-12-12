@@ -688,6 +688,7 @@ void fe10_GXInitTexObj(void* o, const void* data, u16 w, u16 h, GXTexFmt fmt, GX
     case 0x16: fmt = GX_TF_RGBA8; break;   /* GX_TF_Z24X8 */
     default: break;
     }
+    if ((uintptr_t)data >> 32 == 0xFFFFFFFFu) data = (const void*)(uintptr_t)(uint32_t)(uintptr_t)data;   /* through an s32: every texel read would fault and be emulated */
     if ((uintptr_t)data >= 0x80000000u && (uintptr_t)data < 0x100000000ull) {
         /* a Wii address passed as a pointer (32-bit slot read as an integer): map it, report the caller once */
         static int once;
@@ -702,6 +703,7 @@ void fe10_GXInitTexObj(void* o, const void* data, u16 w, u16 h, GXTexFmt fmt, GX
 }
 void fe10_GXInitTexObjCI(void* o, const void* data, u16 w, u16 h, GXCITexFmt fmt, GXTexWrapMode ws,
                          GXTexWrapMode wt, GXBool mip, u32 tlutName) {
+    if ((uintptr_t)data >> 32 == 0xFFFFFFFFu) data = (const void*)(fe10_win + (uint32_t)(uintptr_t)data);
     GXInitTexObjCI(texm(o, true), data, w, h, fmt, ws, wt, mip, tlutName);
 }
 void fe10_GXInitTexObjLOD(void* o, GXTexFilter minf, GXTexFilter magf, f32 minLod, f32 maxLod, f32 bias,
