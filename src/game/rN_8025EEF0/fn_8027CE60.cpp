@@ -1,5 +1,8 @@
 /* Conversation room setup (normal and FE8 data) */
 #include "game/rN_8025EEF0/prim2d.h"
+#if TARGET_PC
+#include "fe10/extras_tables.h"
+#endif
 
 struct C4 { u8 r, g, b, a; };
 #if TARGET_PC
@@ -74,6 +77,14 @@ void fn_8027CE60(void) {
     {
 #if TARGET_PC
         int* fp = ((int*)fe10_p32(*(u32*)(lbl_804CC06C + 4)));
+        if (!fe10_table_is_native(fp)) {   /* u32 n, names[n], u32 m, names[m] */
+            u32* w = (u32*)fp;
+            for (int part = 0; part < 2; part++) {
+                fe10_native32(w);
+                u32 cnt = *w++;
+                for (; cnt != 0; cnt--) fe10_native32(w++);
+            }
+        }
 #else
         int* fp = *(int**)(lbl_804CC06C + 4);
 #endif
@@ -106,10 +117,13 @@ void fn_8027CE60(void) {
     fn_801C6EAC(lbl_8037359C + 0x101, lbl_8037359C + 0x12A, buf);
     fn_800068A0(lbl_804CC06C + 0x164, buf);
     f = (int*)fn_80076F54(lbl_8037359C + 0x12F);
-    *(int*)(lbl_804CC06C + 0xC) = *f;
 #if TARGET_PC
-    *(u32*)(lbl_804CC06C + 0x10) = fe10_c32((const void*)(f + 1));
+    /* the base conversations read the same table big-endian: the room gets a copy */
+    static Fe10TableCopy conv;
+    *(int*)(lbl_804CC06C + 0xC) = (int)fe10_ld32(f);
+    *(u32*)(lbl_804CC06C + 0x10) = fe10_c32(fe10_table_copy(conv, f + 1, fe10_ld32(f), 0x30 / 4));
 #else
+    *(int*)(lbl_804CC06C + 0xC) = *f;
     *(int**)(lbl_804CC06C + 0x10) = f + 1;
 #endif
     fn_80274A14();
