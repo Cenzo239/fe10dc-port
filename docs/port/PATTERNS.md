@@ -53,6 +53,7 @@ All scans only look at files and functions the host link actually selects
 | 15 | function pointer type with a narrower integer argument than the function behind it | Win64 leaves the upper bits undefined (-1 as `short` reads as 65535); arm64 macOS extends in the caller | none | `fe10_ctordtor` fixed; node and primitive callbacks (`fn_8007F874`, `fn_8007F048`) pass `u32`; no other called type has one |
 | 16 | function without `return` in a C file that the host compiles as C++ | Wii: returns with whatever is in r3; host: clang puts a trap at its end | clang `-Wreturn-type` | 1 fixed (`fn_800EA810`), `-fno-strict-return` for all game code |
 | 17 | call with fewer arguments than the definition uses (the value was still in r3) | Win64: the result register is not the first argument register; arm64 works by luck | `argcount_scan.py` | 2 fixed, 0 left |
+| 18 | local variable read on a path that never sets it | Wii: the register keeps its last value, often a harmless one; host: undefined, clang may put a trap or pick either branch | clang `-Wsometimes-uninitialized -Wconditional-uninitialized` over the game files (about 160 warnings, nearly all false) | 3 fixed (`fn_80257154`, `fn_800A1274`, `fn_80264EF0`); left, not seen to happen: `fn_80129B20` (`r`), `fn_8022333C` / `fn_801E9F38` (`rowH`, `x` with a pinned row and no selection) |
 
 ## Testing a sweep chunk
 

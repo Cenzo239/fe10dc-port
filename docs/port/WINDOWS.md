@@ -348,11 +348,27 @@ mean this map. Hard mode has no Battle Save entry in the map menu.
 - **Sound Room: every track but the first shown as "???": fixed.** The room index of a sound record (s16 at +0x22,
   `sound_data*.cms`, big-endian) was read natively: index 1 became 256, outside the 128 "heard" bits, so a track was
   never shown as heard (`fn_8024F3C8`) nor marked when it played (`fn_800CD7F4`). Index 0 is the same both ways, hence
-  the single track. With a finished Dolphin save 84 of 85 tracks are now listed; tracks 2, 36 and 84, Random and View
-  Art work. Marking a new track while playing was not tested. A save played on an older build lacks the tracks heard
+  the single track. With the finished Dolphin save the rows seen on screen (1-7 and 79-85) match the bits stored in that
+  save, which Dolphin wrote: 67 of 85 tracks heard, track 85 (`BGM_ROOM_ED_SONG1`, bit 92) is not one of them, so its
+  "???" is right. Tracks 2, 36 and 84, Random and View Art work. Marking a new track while playing was not tested. A save played on an older build lacks the tracks heard
   there. Shared code, so macOS has the bug too.
 - File menu checked on 2026-12-12 with two finished saves: Start Chapter, Copy File, Delete File, New Game and the five
   Extras screens, no crash.
+- **Random crash "used as a pointer" at `fe10_win64_preempt_trampoline`: fixed** (seen once, chapter id 9). A
+  misaligned `movaps` (here `lbl_8036DE28` in `fn_801B486C`) faults and the handler emulates it. When the timer
+  thread suspended the thread between the fault and the call of the handler, `pokeThreadWin64` moved `rip` to the
+  trampoline, so the handler looked at the trampoline's first instruction and gave up. `vehHandler` now goes back to
+  the interrupted instruction first. The race was reproduced in a small separate program (200,000 faults, 5,588 hits,
+  all recovered with the same correction), not in the game.
+- `fn_8009AC94` (`TstConversationFlag`) handed its string to `fn_80245368` sign-extended: emulated in the normal
+  build, fatal under ASan at chapter id 23. Fixed with eight more sites of the same kind (`FE10_I2P`, `m2c_prelude.h`).
+- Variables read before they are set (pattern 18): `fn_80257154` (sound command queue) could drop a command,
+  `fn_800A1274` (battle events between given units) compared with leftover registers.
+- **Victory conditions reached without `winafter`:** rout (chapter ids 5 and 9), defend 6 turns (id 6), the turn limit
+  of id 16. Units still had the bot's help. Not won: "arrive" (id 21, nobody reached the tiles), boss (id 47), rout
+  with leaders to keep alive (id 50): the bot loses there, nothing points at the port.
+- The map of the Conditions screen is colour noise with `FE10_RENDER_EVERY=8` (its EFB copy falls in a skipped
+  frame, see P4_GFX.md); it is clean with every frame drawn.
 
 ### AddressSanitizer
 Finds heap overruns of the port and of the game code in native memory (the game's own heaps are one block to it:
@@ -363,6 +379,7 @@ Finds heap overruns of the port and of the game code in native memory (the game'
 on the game window. Needs `ASAN_OPTIONS=symbolize=0:detect_odr_violation=0:alloc_dealloc_mismatch=0:handle_segv=0:replace_str=0`
 (the game copies strings onto themselves), and `allow_user_poisoning=0` for `vtest` (it dumps poisoned memory).
 Do not set `FE10_NO_CRASH_HANDLER`: the hardware emulation is in that handler. Symbolize with `llvm-symbolizer`.
+2026-12-12: no error on the chapters played by the bot from id 16 to 41, nor on 47, 50, 51 and 54 (ending included).
 About 10 times slower. Garbage pointers show up as faults on a shadow address (`address >> 3` plus the shadow base).
 
 ### Stack overruns: `-DFE10_STACK_CHECK=ON`
@@ -457,5 +474,9 @@ player phase, btest, enemy phase). The game logic is single-threaded, so more co
   Checked 2026-12-11: a real `WM_CLOSE` (D3D12 window, WASAPI on) in a title-screen menu, and `FE10_CLOSE_FRAME`
   (offscreen) on the Prologue map, both print `fe10: window closed` and exit 0 without a crash report. Quitting goes
   through `quitClean()` in `port/rvl-extra/os_rvl.cpp` (take the CPU, stop the sound output, `_exit`), so D3D12 is
-  never torn down. Still open: a real close on a map, during a battle animation, and while a save is written.
+  never torn down. 2026-12-12: 95 offscreen runs with `FE10_CLOSE_FRAME` (chapter ids 5 and 6: player phase, enemy
+  phase, around the battle scenes, and 68 frames around the base Save): all exit 0, no crash report, and the closed
+  saves keep valid checksums (12 were loaded again). The closes were not matched with a shot, so how many fell inside
+  an animation is unknown. `NANDOpen` / `NANDWrite` write `FE10_US.dat` in place, in two writes: killing the process
+  between them (not closing the window) could leave a mixed file. Still open: a real `WM_CLOSE` on a map, Battle Save.
 - [ ] **macOS regression check**: verify `tools/macos/build.sh` and `tools/port/ppcheck.py` remain 100% green before opening an upstream PR to `Cenzo239/fe10dc-port`.

@@ -195,7 +195,7 @@ In memory it is `lbl_80427820`. Serializer `fn_80245888`, deserializer
 | 0x01C | 8 | bit-set object (+0x1c, vtable `lbl_80391160` = 8 raw bytes). u32 at 0x1C: bits 1/2/3/0 are set by `fn_80245614` when a game is cleared on difficulty 0/1/2/3. Bit 4 is set when Path of Radiance data was imported (`fn_80248154`) | layout verified, meaning inferred |
 | 0x024 | 16 | bit-set object (+0x28, vtable `lbl_8037F7E0` = 16 raw bytes) | unknown |
 | 0x034 | 0x60 | 768 "named flags", 1 bit each (+0x183c) | verified layout, see below |
-| 0x094 | 16 | bit-set +0x189c (read only if rev > 4) | unknown |
+| 0x094 | 16 | bit-set +0x189c (read only if rev > 4): "BGM heard" bits of the Sound Room, 4 big-endian u32, bit `room_index & 31` of word `room_index >> 5` (`fn_8024542C` / `fn_802454C8`) | verified (listed tracks match a Dolphin save) |
 | 0x0A4 | 16 | bit-set +0x18b0 | unknown |
 | 0x0B4 | 8 | bit-set +0x18c4 | unknown |
 | 0x0BC | 8 | bit-set +0x18d0 | unknown |
