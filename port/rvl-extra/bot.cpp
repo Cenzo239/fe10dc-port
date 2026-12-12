@@ -21,13 +21,15 @@
      weaken ARMY HP         test shortcut: cap the hp of every unit of that army (game logic and battles still run)
      guard 1|0              test shortcut, outside the player phase only: max hp of the player and allied
                             units at their class maximum, hp refilled once (see guardFrame)
+     keep U                 test shortcut, outside the player phase only: unit U gets its hp back after every loss
+                            (a leader whose death ends the chapter; one battle can still kill it)
      need U [PERIOD]        OK every PERIOD frames until unit U is on the map in the player phase
      untilmenu MASK PERIOD [N] WORD  press MASK every PERIOD frames until the Nth menu with entry WORD opens
      until S MASK [PERIOD]  press MASK every PERIOD frames (120) while the phase side is not S;
                             done when side S lasted 120 frames
      nextturn [TIMEOUT]     wait for the next player phase (turn counter +0x12), OK during other phases
      endblock               end of a step group: when unit/near/foe fails, the script continues here
-     act U [RMIN] [RMAX] [AVOID] [MINHP] [HOLD]  select unit U (never targeting unit AVOID; skipped below MINHP hp; HOLD 1: only attack what is reachable now, never approach; above 1: the same, only enemy HOLD); attack the nearest alive enemy from a tile at weapon
+     act U [RMIN] [RMAX] [AVOID] [MINHP] [HOLD]  select unit U (never targeting unit AVOID; skipped below MINHP hp; HOLD 1: only attack what is reachable now, never approach; above 1: the same, only enemy HOLD; -E: approach and attack enemy E only); attack the nearest alive enemy from a tile at weapon
                             range RMIN..RMAX (1..1), else move toward it and Wait
      sethp U HP             set unit U's current hp (test setups)
      setexp U EXP           set unit U's exp (test setups: level-ups)
@@ -117,6 +119,7 @@ size_t gPc;
 bool gActive, gLoaded;
 int gFrame = -1;
 bool gGuard;   /* guard command, see guardFrame */
+std::set<int> gKeep;   /* keep command, see keepFrame */
 /* current step state */
 int gWait;          /* frames to idle */
 uint32_t gHold;     /* mask being held */
@@ -205,10 +208,11 @@ void dump() {
         if (!u || !*(uint32_t*)(u + 0xEC)) continue;
         int items = 0;   /* item slots +0x1BC, 0x28 bytes each, first word the item data */
         while (items < 7 && *(uint32_t*)(u + 0x1BC + items * 0x28)) items++;
-        fprintf(stderr, "fe10-bot:   unit %3d side %d at %d,%d hp %d flags %#x person %#x items %d lv %d exp %d slot0 %02x%02x%02x%02x stats %d %d %d %d %d %d %d %d\n", i, unitSide(u),
+        fprintf(stderr, "fe10-bot:   unit %3d side %d at %d,%d hp %d flags %#x person %#x items %d lv %d exp %d slot0 %02x%02x%02x%02x stats %d %d %d %d %d %d %d %d %s\n", i, unitSide(u),
                 (int8_t)u[0x102], (int8_t)u[0x103], (int8_t)u[0x114], *(uint32_t*)(u + 0x10C), *(uint32_t*)(u + 0xEC), items, u[0xFE], u[0xFF],
                 u[0x1BC + 4], u[0x1BC + 5], u[0x1BC + 6], u[0x1BC + 7], (int8_t)u[0x119], (int8_t)u[0x11A], (int8_t)u[0x11B],
-                (int8_t)u[0x11C], (int8_t)u[0x11D], (int8_t)u[0x11E], (int8_t)u[0x11F], (int8_t)u[0x120]);
+                (int8_t)u[0x11C], (int8_t)u[0x11D], (int8_t)u[0x11E], (int8_t)u[0x11F], (int8_t)u[0x120],
+                (const char*)fe10_p32(*(uint32_t*)fe10_p32(*(uint32_t*)(u + 0xEC))));   /* PersonData +0: PID */
         if (getenv("FE10_BOT_RAW")) { fprintf(stderr, "fe10-bot:     raw"); for (int k = 0; k < 0x3F0; k++) fprintf(stderr, "%s%02x", k % 16 ? "" : " ", u[k]); fprintf(stderr, "\n"); }
     }
 }
@@ -446,6 +450,11 @@ void actStep(const Cmd& c) {
         next();
         return;
     }
+    if (gStepFrames == 1 && phaseSide() == 0 && (*(uint32_t*)(u + 0x10C) & 1)) {
+        fprintf(stderr, "fe10-bot: act %d: already acted\n", me);
+        next();
+        return;
+    }
     int ux = (int8_t)u[0x102], uy = (int8_t)u[0x103];
     switch (ph) {
     case 0: {   /* cursor onto the unit, select */
@@ -496,7 +505,8 @@ void actStep(const Cmd& c) {
             uint8_t* v = unitPtr(i);
             if (!v || !*(uint32_t*)(v + 0xEC) || unitSide(v) != 1 || (int8_t)v[0x114] <= 0) continue;
             if (c.d > 0 && i == c.d) continue;   /* act U RMIN RMAX AVOID: leave that unit to the others */
-            if (gUnreach.count(me * 1000 + i)) continue;   /* this unit cannot get there */
+            if (c.f < 0 && i != -c.f) continue;   /* HOLD -E: go after enemy E and nothing else */
+            if (c.f >= 0 && gUnreach.count(me * 1000 + i)) continue;   /* this unit cannot get there */
             int d = dist(ux, uy, (int8_t)v[0x102], (int8_t)v[0x103]);
             if (!hold) {   /* by walking cost; enemies with no path (closed rooms) last */
                 std::vector<int> P;
@@ -589,6 +599,13 @@ void actStep(const Cmd& c) {
         if (havePath) {   /* only tiles that get closer along the path */
             int dm = D[ux + uy * 64];
             app.erase(std::remove_if(app.begin(), app.end(), [&](auto& a) { return D[a.first + a.second * 64] >= dm; }), app.end());
+        }
+        if (c.f < 0 && cand.empty() && (!havePath || app.empty())) {   /* -E: walled in; leave the turn to the next command (act U ... 1) */
+            fprintf(stderr, "fe10-bot: act %d: no way toward unit %d\n", me, tIdx);
+            queue(0x200, 4, 30);
+            queue(0x200, 4, 30);
+            next();
+            return;
         }
         if (app.size() > 40) app.resize(40);
         cand.insert(cand.end(), app.begin(), app.end());
@@ -975,6 +992,9 @@ void step() {
             if (t != gPc) { fprintf(stderr, "fe10-bot: skipping to the tail\n"); gPc = t; }
             next();
         }
+    } else if (c.op == "keep") {   /* keep U: see keepFrame */
+        gKeep.insert((int)c.a);
+        next();
     } else if (c.op == "guard") {   /* guard 1|0: see guardFrame */
         if (gGuard != (c.a != 0)) fprintf(stderr, "fe10-bot: guard %s\n", c.a ? "on" : "off");
         gGuard = c.a != 0;
@@ -1370,6 +1390,13 @@ extern "C" void fe10_bot_menu(const char* const* names, int n) {
    (run b9j). Outside the player phase, set the hp gain (+0x119, s8) of the player and allied units to
    +100 (the getter caps at the class maximum, job +0x104) and refill once; back in the player phase,
    put the saved gain back, so saves, vtest and btest see the real stats. Damage is left alone. */
+static void keepFrame(void) {
+    if (phaseSide() == 0) return;
+    for (int i : gKeep) {
+        uint8_t* v = unitPtr(i);
+        if (v && *(uint32_t*)(v + 0xEC) && unitSide(v) == 0 && (int8_t)v[0x114] > 0 && (int8_t)v[0x114] < 120) v[0x119] = 100, v[0x114] = 120;
+    }
+}
 static void guardFrame(void) {
     struct Saved { uint32_t who; uint8_t gain; };
     static std::map<int, Saved> saved;   /* unit index -> person, original hp gain */
@@ -1413,6 +1440,7 @@ uint32_t fe10_bot_buttons(int frame, uint32_t* trig) {
             }
         }
         guardFrame();
+        keepFrame();
         if (gHoldLeft <= 0) step();
     }
     if (gHoldLeft > 0) {

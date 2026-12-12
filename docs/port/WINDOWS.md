@@ -365,8 +365,12 @@ mean this map. Hard mode has no Battle Save entry in the map menu.
 - Variables read before they are set (pattern 18): `fn_80257154` (sound command queue) could drop a command,
   `fn_800A1274` (battle events between given units) compared with leftover registers.
 - **Victory conditions reached without `winafter`:** rout (chapter ids 5 and 9), defend 6 turns (id 6), the turn limit
-  of id 16. Units still had the bot's help. Not won: "arrive" (id 21, nobody reached the tiles), boss (id 47), rout
-  with leaders to keep alive (id 50): the bot loses there, nothing points at the port.
+  of id 16, arrive (id 21: Ike and Ranulf on 16,10 and 17,10, next chapter reached, two runs), boss (id 47: Tibarn
+  kills `PID_IZCA`, turns 5 and 21, next map reached, two runs). Not won: rout with leaders to keep alive (id 50): the bot
+  loses there, nothing points at the port. The bot's help: enemies at 3 hp, hp refilled, +60 def/res on the units
+  whose death ends the map, forced rolls in the player phase (id 47), hp given back during enemy phases (`keep`, id 47).
+- Id 47: the boss warps between four tiles (9,9, 3,3, 23,9, 6,22), in varying order, every two to seven turns in the traced runs. A unit sent to a
+  fixed tile misses it; `act U RMIN RMAX AVOID MINHP -E` follows enemy E.
 - The map of the Conditions screen is colour noise with `FE10_RENDER_EVERY=8` (its EFB copy falls in a skipped
   frame, see P4_GFX.md); it is clean with every frame drawn.
 
