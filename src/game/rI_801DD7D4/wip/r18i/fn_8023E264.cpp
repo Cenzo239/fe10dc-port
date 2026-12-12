@@ -244,6 +244,7 @@ static inline void freeE(FE* c) {
     }
 }
 static inline void drop(FE* e) {
+    FE_EV("drop", e, 0)
     if (e->name[0] == 0) return;
     if (flg(e, 0x10000000)) return;
     waitDone(e);

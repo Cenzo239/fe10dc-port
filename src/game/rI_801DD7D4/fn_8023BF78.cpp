@@ -102,6 +102,7 @@ static inline void slp() { fn_80320978((s64)5 * ((*(u32*)FE10_ABS(0x800000F8) >>
 static inline void slp() { fn_80320978((s64)5 * ((*(u32*)0x800000F8 >> 2) / 1000)); }
 #endif
 static inline void waitLoaded(FE* e) {
+    FE_EV("wait", e, 0)
     inc0(e);
     while (!(e->flags & 0x200000)) slp();
     dec0(e);
@@ -116,6 +117,7 @@ static inline void post(FE* e, u32 fl) {
 #if TARGET_PC
     FE_AND(e, ~0x200000u);
     FE_OR(e, fl);
+    FE_EV("post", e, fl)
 #else
     e->flags = (e->flags & ~0x200000) | fl;
 #endif
@@ -130,6 +132,7 @@ u32 fn_8023BF78(const char* name, u32 fl) {
     if ((fl & 0x80) && (fl & 0x40)) fl &= ~0x40;
     e = fn_8023DCC0(name);
     if (e != NULL) {
+        FE_EV("found", e, fl)
 #if TARGET_PC
         FE_OR(e, fl);
 #else
@@ -165,6 +168,7 @@ u32 fn_8023BF78(const char* name, u32 fl) {
         e = fn_8023D9B8();
         fn_8023B5B0(e, name);
         a = findArc(e->name);
+        FE_EV("open", e, fl)
         if (a == NULL) fn_802396CC(e, name, fl);
         else fn_8023AC14(e, name, a, fl);
     }

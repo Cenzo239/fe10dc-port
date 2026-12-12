@@ -1175,19 +1175,20 @@ void OSSleepTicks(int64_t ticks) {
         auto it = sSleepQ.find((uintptr_t)a);
         if (it != sSleepQ.end()) wakeAll(*it->second);
     });
-    OSRestoreInterrupts(lvl);
+    /* interrupts stay off until this thread is in q (as in VIWaitForRetrace): with them on here, another
+       thread could run first and the alarm fire with q still empty; the thread then slept forever
+       (map load hang: the main thread waiting for a file that was already loaded) */
     while (self->state != ST_MORIBUND) {
-        sleepOn(q);
         osMutexLock(&gTimerMx);
         bool armed = gAlarms[(uintptr_t)alarm]->armed;
         osMutexUnlock(&gTimerMx);
         if (!armed) break;
+        sleepOn(q);
     }
     osMutexLock(&gTimerMx);
     delete gAlarms[(uintptr_t)alarm];
     gAlarms.erase((uintptr_t)alarm);
     osMutexUnlock(&gTimerMx);
-    lvl = OSDisableInterrupts();
     sSleepQ.erase((uintptr_t)alarm);
     OSRestoreInterrupts(lvl);
     delete[] alarm;

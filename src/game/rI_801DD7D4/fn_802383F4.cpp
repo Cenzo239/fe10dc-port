@@ -381,7 +381,11 @@ void fn_8023B894(FE* e) {
         }
     } else if (flg(e, 1)) {
         fn_80075AC0(e->data);
+#if TARGET_PC
+        __atomic_fetch_and((u32*)&e->flags, ~1u, __ATOMIC_SEQ_CST);   /* as FE_AND, fn_fe.h */
+#else
         e->flags &= ~1;
+#endif
     }
 }
 void fn_8023B9D8(FE* e) {

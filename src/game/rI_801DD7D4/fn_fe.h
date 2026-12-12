@@ -7,6 +7,11 @@
    (4-2 chapter start, 2 of 6 runs). Atomic read-modify-write on both sides. */
 #define FE_OR(e, v) __atomic_fetch_or((u32*)&(e)->flags, (u32)(v), __ATOMIC_SEQ_CST)
 #define FE_AND(e, v) __atomic_fetch_and((u32*)&(e)->flags, (u32)(v), __ATOMIC_SEQ_CST)
+/* file loader event ring, printed by FE10_WATCHDOG (port/rvl-extra/os_min.cpp); no `;` after a use */
+extern "C" void fe10_fe_event(const char* what, const void* e, unsigned a);
+#define FE_EV(what, e, a) fe10_fe_event(what, (const void*)(e), (unsigned)(a));
+#else
+#define FE_EV(what, e, a)
 #endif
 /* Archive/file entry manager (0x802383F4..0x8023FBF4): the entry and its file statics.
    Names are guesses. Each file that uses the statics must keep this exact order. */

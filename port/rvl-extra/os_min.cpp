@@ -26,6 +26,7 @@
 #include <windows.h>
 #include <dbghelp.h>
 #include <tlhelp32.h>
+#include <signal.h>
 #include <map>
 #include <vector>
 #include <algorithm>
@@ -121,6 +122,18 @@ static void printBacktrace(void) {
             fprintf(stderr, "  #%02u %p\n", (unsigned)i, bt[i]);
     }
 }
+#endif
+
+#ifdef _WIN32
+/* FE10_TRACE_EXIT=1: print who ends the process (an exit inside a DLL leaves no other trace). A TLS
+   callback runs on the thread that called ExitProcess */
+static void NTAPI exitTrace(PVOID, DWORD why, PVOID) {
+    if (why != DLL_PROCESS_DETACH || !getenv("FE10_TRACE_EXIT")) return;
+    fprintf(stderr, "fe10: process exit, backtrace:\n");
+    printBacktrace();
+    fflush(stderr);
+}
+extern "C" __attribute__((section(".CRT$XLY"), used)) const PIMAGE_TLS_CALLBACK fe10_exit_trace_cb = exitTrace;
 #endif
 
 void fe10_p32_fail(const void* p) {
@@ -375,6 +388,30 @@ static bool emulateHw(siginfo_t* si, void* ucv) {
 }
 #endif
 
+/* Ring of file loader events (FE_EV, src/game/rI_801DD7D4/fn_fe.h), for hangs in fn_8023BF78:
+   entry address, its flags/refcount at that time, name, a number (message type, flags, result). */
+struct FeEvent { const char* what; const uint8_t* e; uint32_t arg, flags; uint16_t rc; char name[0x40]; };
+static FeEvent sFeEvents[1024];
+static unsigned sFeEventN;
+extern "C" void fe10_fe_event(const char* what, const void* e, unsigned arg) {
+    FeEvent& v = sFeEvents[__atomic_fetch_add(&sFeEventN, 1u, __ATOMIC_RELAXED) % 1024];
+    const uint8_t* p = (const uint8_t*)e;
+    v.what = what; v.e = p; v.arg = arg;
+    if (!p) return;
+    memcpy(v.name, p + 0x0C, 0x3F);
+    memcpy(&v.flags, p + 0x50, 4);
+    memcpy(&v.rc, p + 0x54, 2);
+}
+[[maybe_unused]] static void feEventDump(unsigned last) {   /* Windows: wdMain */
+    unsigned n = sFeEventN, k = n > last ? n - last : 0;
+    for (; k < n; k++) {
+        const FeEvent& v = sFeEvents[k % 1024];
+        uint32_t now = 0;
+        if (v.e) memcpy(&now, v.e + 0x50, 4);
+        fprintf(stderr, "fe10: file event %u %-6s %#x arg %#x flags %08x rc %u now %08x %s\n", k, v.what ? v.what : "?",
+                (unsigned)(uintptr_t)v.e, v.arg, v.flags, v.rc, now, v.name);
+    }
+}
 extern "C" { const void* fe10_last_proc; uint32_t fe10_last_fn; const void* fe10_last_cmd; uint32_t fe10_last_cmd_word; }
 
 /* FE10_WATCHDOG=S (Windows): when the game thread presents no frame for S seconds, suspend it, print
@@ -449,6 +486,7 @@ static DWORD WINAPI wdMain(LPVOID arg) {
             }
             CloseHandle(snap);
         }
+        feEventDump(120);
         if (fe10_last_proc)
             fprintf(stderr, "fe10: last process callback: proc %p script %#x fn %#x\n", fe10_last_proc,
                     *(const uint32_t*)fe10_last_proc, fe10_last_fn);
@@ -1283,6 +1321,10 @@ static LONG CALLBACK vehHandler(PEXCEPTION_POINTERS ep) {
         case EXCEPTION_IN_PAGE_ERROR:
         case EXCEPTION_DATATYPE_MISALIGNMENT:
             break;
+        case EXCEPTION_BREAKPOINT:   /* an int3 (padding after a function without `ret`, an assert of a DLL): it ended the
+                                        process with 0x80000003, "exit 3" in a shell, without a word */
+            if (IsDebuggerPresent()) return EXCEPTION_CONTINUE_SEARCH;
+            break;
         default:
             /* Let benign Windows / C++ / debugger / OutputDebugString exceptions pass through */
             return EXCEPTION_CONTINUE_SEARCH;
@@ -1496,6 +1538,9 @@ void fe10_host_init(void) {
 #ifdef _WIN32
     initTextBoundsWin();
     fe10_win = FE10_WIN_BASE;
+#if __has_feature(address_sanitizer)
+    VirtualFree((void*)0x80000000ull, 0, MEM_RELEASE);   /* tools/windows/asan_run.py kept the ASan shadow off the window */
+#endif
     winAllocRegion(FE10_HOSTMEM_LO, FE10_HOSTMEM_HI, "HOSTMEM");
     winAllocRegion(FE10_WIDE_LO, FE10_WIDE_HI, "WIDE");
     sMem1Map = winMapMirror(0x80000000u, 0xC0000000u, FE10_MEM1_HI - 0x80000000u, "MEM1");
@@ -1550,7 +1595,17 @@ void fe10_host_init(void) {
     ZydisDecoderInit(&sZydisDecoder, ZYDIS_MACHINE_MODE_LONG_64, ZYDIS_STACK_WIDTH_64);
     if (!getenv("FE10_NO_CRASH_HANDLER")) {
         fe10_crash_init();
+        signal(SIGABRT, [](int) {   /* abort() is no exception on Windows: it ended the process with exit code 3 and no word */
+            fprintf(stderr, "fe10: abort() called, backtrace:\n");
+            printBacktrace();
+            fflush(stderr);
+            _exit(3);
+        });
+#if __has_feature(address_sanitizer)
+        AddVectoredExceptionHandler(0, vehHandler);   /* after ASan's, which commits its shadow memory on faults */
+#else
         AddVectoredExceptionHandler(1, vehHandler);
+#endif
     }
 #else
     if (!getenv("FE10_NO_CRASH_HANDLER")) {  /* sanitizer builds report on their own */
@@ -1665,7 +1720,17 @@ void* fe10_wii2fn(uint32_t wii) {
         if (fe10_fn_table[m].wii < wii) lo = m + 1; else hi = m;
     }
     if (lo < fe10_fn_count && fe10_fn_table[lo].wii == wii) return fe10_fn_table[lo].fn;
-    fprintf(stderr, "fe10: no host function for Wii code address %#x\n", wii);
+    /* not a function: a bad pointer field read through fe10_p32. Once per address (it may be read every frame) */
+    static uint32_t seen[16];
+    static int nSeen;
+    for (int i = 0; i < nSeen; i++) if (seen[i] == wii) return NULL;
+    if (nSeen < 16) seen[nSeen++] = wii;
+    fprintf(stderr, "fe10: no host function for Wii code address %#x (reported once)\n", wii);
+#ifdef _WIN32
+    void* bt[12];
+    USHORT n = CaptureStackBackTrace(1, 12, bt, NULL);
+    for (USHORT i = 0; i < n; i++) fprintf(stderr, "  #%u %p\n", (unsigned)i, bt[i]);
+#endif
     return NULL;
 }
 

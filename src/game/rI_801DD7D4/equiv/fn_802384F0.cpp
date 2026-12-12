@@ -128,7 +128,11 @@ static inline void* head2(u32 size) {
 static inline void startLoad(FE* e) {
     u32 src = e->data;
     e->pos = 0;
+#if TARGET_PC
+    FE_OR(e, 2);
+#else
     e->flags |= 2;
+#endif
     if ((src & 0xF0000000) != 0x90000000) {
         u32 size = fn_8017F658(src);
         int n = strlen(e->name) - 0xf;
@@ -184,7 +188,11 @@ extern "C" {
 void fn_802384F0(FE* e) {
     if (e->flags & 0x40) {
         FE* c;
+#if TARGET_PC
+        FE_OR(e, 4);
+#else
         e->flags |= 4;
+#endif
         c = fn_8023D9B8();
         if (c != NULL && fn_8023A0BC(c, e->name, e, 0x80484, fn_8023BE80) != 0) {
             c->a4b = -1;
@@ -193,7 +201,11 @@ void fn_802384F0(FE* e) {
             }
             return;
         }
+#if TARGET_PC
+        FE_AND(e, ~4u);
+#else
         e->flags &= ~4;
+#endif
         if (c != NULL && !(c->flags & 0x10000000)) {
             fn_802FAED4(c->task);
             while (!(c->flags & 0x00230000)) {
@@ -229,7 +241,11 @@ void fn_802384F0(FE* e) {
     } else {
         if (e->flags & 0x08000000) fn_8023B6C4(e);
         DCFlushRange(e->data, e->size);
+#if TARGET_PC
+        FE_OR(e, 0x200000);
+#else
         e->flags |= 0x200000;
+#endif
     }
 }
 #pragma pop
