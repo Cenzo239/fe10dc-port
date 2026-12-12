@@ -17,6 +17,9 @@ void fn_80264EF0(int x, int y) {
     DictState* pg;
     const char* text;
     const char* msg;
+#if TARGET_PC   /* left unset for other modes: clang puts a trap on that path */
+    msg = 0;
+#endif
     pg = DICT_PAGE(lbl_804CC004, lbl_804CC004->page);
     fn_801BCA5C(-3.0f);
     switch (lbl_804CC004->mode) {
