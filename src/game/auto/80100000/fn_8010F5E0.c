@@ -23,5 +23,5 @@ fn_8010F5E0(s8 *arg0) {
         return fn_800D0864(M2C_FIELD(arg0, s32 *, 4));
 #endif
     }
-    return M2C_FIELD(arg0, s32 *, 0);
+    return FE10_I2P(M2C_FIELD(arg0, s32 *, 0));
 }

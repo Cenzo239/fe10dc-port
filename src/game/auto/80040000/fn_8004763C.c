@@ -51,7 +51,7 @@ s32 fn_8004763C(s32 arg0)
     if ((s8) M2C_FIELD(var_r30, u8 *, 0x114) == 0) {
         return 0;
     }
-    if (fn_8011B77C(M2C_FIELD(var_r30, s32 *, 0x3F0) + 0x12C, lbl_804CA4E8) != 0) {
+    if (fn_8011B77C(FE10_I2P(M2C_FIELD(var_r30, s32 *, 0x3F0) + 0x12C), lbl_804CA4E8) != 0) {
 #if TARGET_PC
         fn_80128D70(fe10_p32((u32)M2C_FIELD(var_r30, s32 *, 0x3F0)));
 #else

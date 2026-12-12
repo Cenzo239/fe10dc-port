@@ -32,6 +32,14 @@ typedef s64 M2C_UNK64;
 /* Unknown field access, like `*(type_ptr) &expr->unk_offset` */
 #define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
 
+/* An integer that holds a Wii address, handed to a pointer parameter (host: not sign-extended) */
+#if TARGET_PC
+#include "fe10/endian.h"
+#define FE10_I2P(v) fe10_i2p((u32)(v))
+#else
+#define FE10_I2P(v) v
+#endif
+
 /* Bitwise (reinterpret) cast */
 #define M2C_BITWISE(type, expr) ((type)(expr))
 
