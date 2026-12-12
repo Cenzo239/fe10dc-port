@@ -344,7 +344,15 @@ mean this map. Hard mode has no Battle Save entry in the map menu.
   `ConvSt::names` stepped through 4-byte slots as host pointers. The setup functions convert the tables
   (`fe10/extras_tables.h`). Shared code, so macOS should crash there too. All five Extras screens were opened
   and left again. The second room (`E_ConversationRoomFe8`, `CONVERSATION_FE8_YELL_DATA`, `fn_8027D14C`) got the same
-  conversion, but was not reached; only one Sound Room track was unlocked on the test save.
+  conversion, but was not reached.
+- **Sound Room: every track but the first shown as "???": fixed.** The room index of a sound record (s16 at +0x22,
+  `sound_data*.cms`, big-endian) was read natively: index 1 became 256, outside the 128 "heard" bits, so a track was
+  never shown as heard (`fn_8024F3C8`) nor marked when it played (`fn_800CD7F4`). Index 0 is the same both ways, hence
+  the single track. With a finished Dolphin save 84 of 85 tracks are now listed; tracks 2, 36 and 84, Random and View
+  Art work. Marking a new track while playing was not tested. A save played on an older build lacks the tracks heard
+  there. Shared code, so macOS has the bug too.
+- File menu checked on 2026-12-12 with two finished saves: Start Chapter, Copy File, Delete File, New Game and the five
+  Extras screens, no crash.
 
 ### AddressSanitizer
 Finds heap overruns of the port and of the game code in native memory (the game's own heaps are one block to it:
