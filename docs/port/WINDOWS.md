@@ -89,13 +89,20 @@ Windows x64 has three ABI differences from PowerPC EABI and ARM64 AAPCS64 that b
      whose 5th parameter is `void* parent`: the parent arrived as `0xC2808F5C00000000` (2026-12-12, 22 files).
    - Calls through a function pointer are not covered by the tool: a callback type must have the width of
      the functions behind it (`fe10_ctordtor`, `os_min.cpp`: `short` flag, `s32` in the destructors).
-   - **Not covered yet, the same problem for return values**: a function defined with a narrow return
-     (`u8`, `s8`, `u16`) and declared `int` elsewhere. Clang's arm64 macOS callee extends the result, its
-     Win64 callee does not. Static count on 2026-12-12: 360 declarations of 124 functions; the machine code
-     of 42 of them can leave other bits above the narrow part (a linear scan, not checked one by one).
+   - **Narrow return values**: a function defined with a narrow return (`u8`, `s16`, `bool`) and declared
+     `int` by a caller. Win64 leaves the bits of `eax` above the value undefined, PowerPC code returns a
+     full register. The generator keeps such a declaration and adds a macro that casts each call's result
+     to the callee's type (`_fe10_w64r_*`); the 360 declarations (124 functions) the audit found are all covered.
+     Its limit is the regular expressions: a definition it cannot see leaves its callers uncast.
+   - **Function pointer types with narrow arguments** (node and primitive callbacks, `fn_8007F874.cpp`,
+     `fn_8007F048.cpp`) pass `u32` on the host, so a callback that takes `int` gets a full value. No other
+     called type has one (`SndMgrVt::playA8` in `evproc.h` does, but nothing calls it).
 3. **Return-to-arg0 implicit pass-through (`r3`/`x0` vs. `rax`/`rcx`)**:
    - On PPC (`r3`) and ARM64 (`x0`), the return register is the same register as argument 0; a few decompiled calls omitted arguments expecting the prior return value to still sit in `r3`/`x0`.
    - On x86-64, return is `rax` while arg0 is `rcx`, so those sites pass arguments explicitly under `#if TARGET_PC` (e.g., `fn_80053A80 -> fn_800679EC(u)`, `fn_80062454 -> fn_80138FF8(fn_8013B9A8())`, `fn_8004CF18`/`fn_8004D0AC -> fn_8006A144(a, b, c)`).
+   - `tools/port/argcount_scan.py` (2026-12-12) preprocesses every selected file and lists the calls with fewer
+     arguments than the definition uses: 54,238 calls, two were left, both fixed: `fn_8017F194` (the fade took its
+     base colour from a garbage address) and `fn_800ECCCC -> fn_801125B4`. Calls through pointers and methods are not covered.
 4. **Variadic text formatting (`fn_800CB278` / `3A8` / `520`)**:
    - Fixed with explicit Win64 variadic shims so text rendering receives arguments cleanly.
 
@@ -284,15 +291,21 @@ mean this map. Hard mode has no Battle Save entry in the map menu.
   destructors take an `s32`, Win64 leaves the upper half of a narrow argument undefined (`movw $0xffff,
   %dx`), so 65535 > 0 and `fn_80111C24` freed the array elements inside the unit. arm64 macOS extends
   narrow arguments in the caller: Windows only. The flag is an `int` now. With the fix the same save plays on
-  to chapter id 12. The hang of the first run may have been the open one below instead.
-- **Open: intermittent hang while the next map loads.** Twice: end of chapter id 11 (g3, frame 219375)
+  to chapter id 12. The hang of the first run may have been the one below instead.
+- **Intermittent hang while the next map loads (cause found since, see `OSSleepTicks` below).** Twice: end of chapter id 11 (g3, frame 219375)
   and start of chapter id 14 (g5, frame 116249, with the fixes above and the stack check). The game
   thread waits for ever in `waitLoaded` (`fn_8023BF78` <- `fn_8023F1A4` <- `fn_80139A7C`) for a file entry
   that never gets flag 0x200000. The stacks of all threads (g5) show the loader threads waiting for
   messages, four threads suspended in `fn_80237B78` (line 239), and the sound thread running: the
   system is alive and the file request is lost, or one of its steps is. Three more loads of the same
-  map from its base save went through. Next step: log the state of that entry (name, flags, queue
-  messages) from the watchdog.
+  map from its base save went through.
+  Not reproduced that day: 115 bot runs through those same loads without it, several games
+  at once (CPU load), 45 of them with the builds of g3 and g5 themselves. Found on the way: plain
+  read-modify-writes of the entry's flags were left (`fn_802384F0`, `fn_8023B894`, `fn_8023F7EC`); a thread
+  switch inside one can drop the loader's 0x200000. They are atomic now, as in `fn_fe.h`, but nothing
+  shows that this was the cause. `FE10_WATCHDOG` now prints the last 120 events of the file loader
+  (`FE_EV` in `fn_fe.h`): opened, read, queued, copied, dropped, with the flags then and now. In the next
+  hang, look up the entry of the last `wait` and see which step is missing.
 - Chapter ids 9 to 14 played by the bot (maps ended by `winafter`); `vtest` / `btest` on ids 9, 10 and
   11: 0 differences. Ids 5 to 8 again on the stack-check build: no overrun.
 - `vtest` / `btest` at the first player phase, 0 differences on every line: 1-3 (chapter id 4), chapter
@@ -300,6 +313,49 @@ mean this map. Hard mode has no Battle Save entry in the map menu.
 - **Seen once, not explained: hang at the start of chapter id 7** (opening scene, Jarod "I need a
   volunteer", frame 151244), in the first run after the stack-slot widening: no more frames, the process
   kept using CPU. Later runs (c2, c3, f2, s2) all went through that scene.
+- **Crash or silent exit (127) around chapter id 17, about one run in four: fixed.** The process heap was
+  corrupt; the crash came later, in any `malloc`. The frame recovery of the movie player (`fn_80237B78.cpp`)
+  allocated its copy of the last good frame once, with the largest frame of the *first* movie (64,000 bytes);
+  the movie before chapter id 17 has frames of 71,936. The buffer now grows with the movie. It is port
+  code, so macOS had the overrun too. Earlier unexplained hangs could have the same cause; nothing shows it.
+- **Hang while a map loads: fixed.** It came back twice (chapter ids 19 and 21). The loader had finished, the main
+  thread slept in `OSSleepTicks` with no alarm left. `OSSleepTicks` armed its alarm, then switched interrupts
+  back on *before* it queued the thread: another thread could run in between, the alarm fired with nobody in
+  the queue, and the wake-up was lost. Interrupts now stay off until the thread is queued. Check: with a
+  forced 12 ms gap at that place the old code hangs at frame 1 every time, the new one ran 6 of 6 loads
+  (about 4,700 sleeps each). Port code, so macOS had it too.
+- **Silent "exit 3" on chapter id 21, enemy phase (every run): fixed.** The real exit code was 0x80000003: `fn_800EA810`
+  (`void*`, no `return`) is a C file that the host compiles as C++, where clang puts an `int3` at the end of such a
+  function. It returns now, and the game is compiled with `-fno-strict-return`. `-Wreturn-type` over all selected
+  files finds no other function that does it unconditionally (two switch helpers in `fn_801DD7D4.cpp`).
+- The crash handler now also reports breakpoints and `abort()`, which ended the process without a word;
+  `FE10_TRACE_EXIT=1` prints who calls `exit`.
+- `fn_800DADA0` handed a script string to `strcmp` as a sign-extended `s32`: every byte read was a fault that
+  the handler emulated. Mapped with `fe10_i2p`; it was the only such site on chapter ids 16 and 17 (`FE10_TRACE_RAWPTR=1`).
+  Texture data passed the same way (chapter id 19) is mapped in `fe10_GXInitTexObj` / `CI`.
+- **The bot reaches the ending** (2026-12-12). Four runs from a chapter id 16 save went to chapter ids 47-50 without a
+  crash or a hang (wins forced with `winafter 2`); from there the tower (ids 50 to 54), the epilogue, the result
+  screens and a new game's first maps. Ashera was also beaten without the forced win: the eight auras first (she cannot
+  be selected before), then Ike's blow, the movies and the ending. Enemy hp capped, player hp refilled and hit rolls
+  forced, so this shows that the maps load, play and end, not that their difficulty is right. The chapters' own
+  victory conditions are otherwise not tested. `ppcdiff` on 84 dumps of chapter ids 14 to 54: 0 differences.
+- **Extras > Sound Room and Extras > Replay Event crashed as soon as they opened: fixed.** Their screens read
+  `soundroom.bin`, `conversationroom.bin` and `CONV_INFO_DATA` natively, but the data is big-endian, and
+  `ConvSt::names` stepped through 4-byte slots as host pointers. The setup functions convert the tables
+  (`fe10/extras_tables.h`). Shared code, so macOS should crash there too. All five Extras screens were opened
+  and left again. The second room (`E_ConversationRoomFe8`, `CONVERSATION_FE8_YELL_DATA`, `fn_8027D14C`) got the same
+  conversion, but was not reached; only one Sound Room track was unlocked on the test save.
+
+### AddressSanitizer
+Finds heap overruns of the port and of the game code in native memory (the game's own heaps are one block to it:
+`FE10_HEAPCHECK` covers those). Same arguments as step 5 of `tools/windows/build.ps1`, another `-B` folder, plus
+`-fsanitize=address -mllvm -asan-globals=0 -mllvm -asan-stack=0 -fno-omit-frame-pointer` in `CMAKE_C_FLAGS` and
+`CMAKE_CXX_FLAGS`. Put `libclang_rt.asan_dynamic-x86_64.dll` next to the exe and start it with
+`python tools/windows/asan_run.py fe10_host.exe`: ASan would otherwise place its shadow memory at 0x80000000,
+on the game window. Needs `ASAN_OPTIONS=symbolize=0:detect_odr_violation=0:alloc_dealloc_mismatch=0:handle_segv=0:replace_str=0`
+(the game copies strings onto themselves), and `allow_user_poisoning=0` for `vtest` (it dumps poisoned memory).
+Do not set `FE10_NO_CRASH_HANDLER`: the hardware emulation is in that handler. Symbolize with `llvm-symbolizer`.
+About 10 times slower. Garbage pointers show up as faults on a shadow address (`address >> 3` plus the shadow base).
 
 ### Stack overruns: `-DFE10_STACK_CHECK=ON`
 A separate diagnostic build (same arguments as step 5 of `tools/windows/build.ps1`, other `-B` folder,
@@ -315,7 +371,7 @@ handler. Use it when saved registers or locals hold values of another type (floa
 - `FE10_TRACE_FRAMES=1` / `FE10_TRACE_DVD=1` / `FE10_TRACE_NAND=1`: subsystem tracing.
 - `FE10_WATCHDOG=S`: if the game thread presents no frame for `S` seconds, print four unwound
   stacks of it (250 ms apart; a loop repeats the same frames), one stack of every other thread
-  (the file loader, for a wait in `fn_8023BF78`), the last process callback and
+  (the file loader, for a wait in `fn_8023BF78`), the last 120 file loader events, the last process callback and
   script command, then exit with code 124. For hangs in unattended bot runs (no debugger in
   llvm-mingw). Symbolize addresses with `llvm-symbolizer --obj=fe10_host.exe ADDR` when the
   printed name is `?`. Keep `S` above the longest loading pause (30 s is safe with `FE10_FAST`).
@@ -377,6 +433,10 @@ player phase, btest, enemy phase). The game logic is single-threaded, so more co
   It also copies the VC++ runtime (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`,
   `msvcp140_atomic_wait.dll`) from System32, app-local: `dtk.exe`, `SDL3.dll`, `dxcompiler.dll`, `dxil.dll` and
   `webgpu_dawn.dll` import them (`-NoVcRuntime` skips them).
+  The exe is copied through `llvm-strip --strip-debug` (`-LlvmBin`, else `PATH`): its DWARF held the absolute build
+  paths of the machine 8,000 times, and it goes from 55 MB to 12 MB. Addresses do not change: symbolize a crash
+  report of the packaged exe with the unstripped one of the same build. Audit of 2026-12-12: every DLL import is either
+  in the folder or part of Windows.
   First start: until 2026-12-11 the Windows `main` never called `fe10_game_setup` (only the macOS app bundle did), so a
   dist could not find or extract the game. `host_main.cpp` `winGameSetup` now calls it when there is no command line and
   either `FE10_DISC` is set or `.\orig\RFEE01\files` is absent (a run from the repository root keeps the old default),
