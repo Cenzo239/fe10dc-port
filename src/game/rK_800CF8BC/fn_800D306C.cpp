@@ -615,10 +615,18 @@ void fn_800D306C(RectPart* p) {
     fn_80080578(0);
     {
         Color c[4];
+#if TARGET_PC
+        /* The Wii packs r,g,b,a into one word; on a little-endian host that word's bytes read a,b,g,r. */
+        c[0] = p->c[0];
+        c[1] = p->c[1];
+        c[2] = p->c[2];
+        c[3] = p->c[3];
+#else
         *(u32*)&c[0] = p->c[0].a + (p->c[0].b << 8) + ((p->c[0].r << 24) + (p->c[0].g << 16));
         *(u32*)&c[1] = p->c[1].a + (p->c[1].b << 8) + ((p->c[1].r << 24) + (p->c[1].g << 16));
         *(u32*)&c[2] = p->c[2].a + (p->c[2].b << 8) + ((p->c[2].r << 24) + (p->c[2].g << 16));
         *(u32*)&c[3] = p->c[3].a + (p->c[3].b << 8) + ((p->c[3].r << 24) + (p->c[3].g << 16));
+#endif
         grad(c[0], c[1], c[2], c[3]);
     }
     fn_80080308();
