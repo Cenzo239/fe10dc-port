@@ -757,6 +757,24 @@ The other maps look the same: 6 8 9 10 14 15 16 17 19 20 21 22 25 27 28 29 32 38
 Not compared: 11 (another camera zoom, not traced) and 44 (a conversation was on screen in Dolphin). The boss shield (id 19) and the
 laguz "MAX" gauge (id 21) over units, fix 2 above, were seen and are the same on both sides. SID_HERO and the other gauge were not seen.
 
+### Effects, battle scenes and menus (2026-12-13)
+
+Same save and script on both sides, compared by eye. Same: full battle scenes (sword, light magic, enemy tiger), level-up, yes/no
+prompts, a conversation, map and preparations menus, weapon panel, forecast and its effective-weapon blink (id 35), heat wave (ids 25,
+41), ripple (id 9), dissolve (world-map narration of chapter 2), ids 11 and 44 (the zoom mismatch of id 11 did not come back).
+
+Three bugs, all fixed, all in shared code:
+
+10. **Gradient rectangles** had R/A and G/B swapped (`fn_800D306C`, pattern 23): the preparations menu did not darken the map.
+11. **Unit list, names of Micaiah and Sothe in teal** (`fn_801B7004`): the draft put the flag tests under `default:`; the Wii runs them
+    for list mode 4 only (801B70E4), so modes 0, 3 and 5 keep the plain colour. Mode 1 ("Choose Units") was right.
+12. **No help bar under the unit list** (`fn_8017A188`): the long-string flag of the MSL string header was read from a native word, so a
+    help text over 10 characters was taken for an empty short string (pattern 24). Same mistake in the destructor in `fn_8024BCAC`
+    (found by reading).
+
+Not compared: ripple of ids 1, 7, 10, 23, 24 and of battle backgrounds, player laguz and transformation in battle, cinematic bars,
+the `P` text command, other users of tinted palettes.
+
 ### Player actions replayed (2026-12-13)
 
 The bot command `army` plays every player unit on the port for a turn (attack what is in reach, else walk toward the enemy) and logs
@@ -779,7 +797,26 @@ defeat. What differs is cosmetic: the pose (+0x38..+0x60, +0xC4) of units that m
 step, follows the cursor and the two sides do not move it alike (not traced); on id 44 also the drawing position of PID_NIKE at turn 3, one tile off in another direction on each side, with
 the same tile; and the known ones: flag 120 (6), bit 0 of +0x00 (17), 1 ulp of +0x58 (19 25 41), facing of PID_ERINCIA (28), a heap address (15).
 
-Not covered: staves, items, trade, shops, chests, laguz transformation, skills chosen by the player, recruiting by conversation.
+Not covered in that pass: staves, items, trade, shops, chests, laguz transformation, skills chosen by the player, recruiting by conversation.
+
+### Staves, items, trade, shops, chests, shifting, recruiting (2026-12-13)
+
+One scenario each, Hard, same script on both sides: **same random state at every dump, no unit or item difference**, no crash.
+
+| action | chapter id | what was done |
+|---|---|---|
+| staff | 5 | healing staff only |
+| items | 5, 16 | Vulnerary, Laguz Stone |
+| trade | 5 | one swap on the map |
+| shops | 5 (base) | armory and item shop purchases, one sale |
+| chest | 5 | opened by Sothe over 3 turns |
+| shifting | 16 | Shift command and stone, then an enemy phase |
+| recruiting | 12 | Marcia talks to Haar at turn 5, Haar joins |
+| talk without army change | 6 | one bit of `gamestate` set in the port only at turn 1, gone at the next dump; not traced |
+
+Test setups, identical on both sides: refilled hp, set laguz gauge, held enemies, extra movement for one unit. Not covered: forge,
+the revert command, other staves than healing, skills chosen by the player. With the opening event of id 12 skipped by `+` instead
+of OK, the enemies' rolled stats differed between the two sides; not traced.
 
 ### Still open
 
@@ -789,4 +826,7 @@ Not covered: staves, items, trade, shops, chests, laguz transformation, skills c
 - `rN_8025EEF0/fn_8026C1C8.cpp` (reading a *Path of Radiance* save): its `Reader` is smaller than the `MemStream` that `fn_8008A4B0` writes
   into it, and it is passed as a native polymorphic `Buf`. Found by reading; the port has no way to reach that screen with data today.
 - A functor is written in one file and read in another, so `layoutdiff.py` cannot see mistakes like fix 4. The vtables of 95 such objects were
-  listed and about 70 checked by hand (2026-12-13): fix 4 was the only wrong one that the game uses. Not checked: the rest (rJ, rK, rG).
+  listed and about 70 checked by hand (2026-12-13): fix 4 was the only wrong one that the game uses. A second static pass screened 40 more
+  (167 methods, raw offsets and layouts, not every body read): no other wrong offset. Not checked: method slots without a selected source
+  (`fn_8007A96C`..`fn_8007AD5C`, `fn_8025F2A0`, `fn_8025F31C`, `fn_802A5F24`..`fn_802A6800`) and vtables built without a direct `lbl_`
+  reference.

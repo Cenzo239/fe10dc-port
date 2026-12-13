@@ -446,6 +446,9 @@ player phase, btest, enemy phase). The game logic is single-threaded, so more co
   everything `ppcdiff.py` has no hook for (menus, map, AI, graphics).
   Two of these 49 game starts ended in an access violation inside the AMD Direct3D 12 driver (`amdxc64.dll`, copying past the end of a mapped region while creating a
   pipeline at frame 0), both while other copies of the game were starting; the same command worked the second time. Not our code, not reproduced alone.
+  Second sweep, same 49 saves, enemy-phase battles and a second random state (2026-12-13): 3,157 dumps (3,061 real battles,
+  96 `vtest`/`btest`), 2.75 million calls, 0 differences. Real battles compare the battle structs and random state only; some
+  runs ended in a defeat before turn 4.
 - [~] **Enhancement mod scripts on Windows**: `tools\windows\make_mods.ps1` (options mirror `tools/macos/make_mods.sh`:
   `-Files -Out -Only -Font -Python -VenvOnly`; output default `%APPDATA%\Radiant Dawn\mods`, the folder the host reads)
   generates `sharp-font`, `button-icons`, `refined-props` and `battle-models` from `orig\RFEE01\files` (2026-12-11).
