@@ -27,7 +27,7 @@ s32 fn_801C92D0(s32 arg0) {
     fn_80108C80(lbl_803C8E80 + 0x5B0, lbl_803C8E80 + 0x4A0, 7);
     fn_8006C794(lbl_803C8E80);
 #if TARGET_PC
-    fn_801C89B4(fe10_i2p(*fn_80044FD0(lbl_803CA870)), fe10_i2p(arg0), 0);
+    fn_801C89B4(fe10_p32(*(u32*)fn_80044FD0(lbl_803CA870)), fe10_i2p(arg0), 0);
 #else
     fn_801C89B4(*fn_80044FD0(lbl_803CA870), arg0, 0);
 #endif

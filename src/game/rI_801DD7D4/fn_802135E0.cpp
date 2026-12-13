@@ -1303,11 +1303,19 @@ class V3C { public: uint32_t fe10_vt; /* MWCC vptr (fe10/vcall.h, tools/port/vco
 class V3C { public: virtual int v08(); virtual int v0C(void*, int); };
 #endif
 void fn_8021C638(V3C* o, int i) {
+#if TARGET_PC   /* +0x4C: five 32-bit card slots (Wii layout) */
+    u32* s = (u32*)o + 0x13 + i;
+    if (*s != 0) {
+        o->v0C(fe10_p32(*s), 0);
+        *s = 0;
+    }
+#else
     void** s = (void**)o + 0x13 + i;
     if (*s != NULL) {
         o->v0C(*s, 0);
         *s = NULL;
     }
+#endif
 }
 u32 fn_8021C68C(const u8* o) {
     u32 r; XY p;

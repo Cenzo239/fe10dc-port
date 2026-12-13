@@ -814,8 +814,46 @@ One scenario each, Hard, same script on both sides: **same random state at every
 | recruiting | 12 | Marcia talks to Haar at turn 5, Haar joins |
 | talk without army change | 6 | flag 120, set when a unit menu first opens: the bot had opened one before the first dump |
 
-Test setups, identical on both sides: refilled hp, set laguz gauge, held enemies, extra movement for one unit. Not covered: forge,
-the revert command, other staves than healing, skills chosen by the player.
+Test setups, identical on both sides: refilled hp, set laguz gauge, held enemies, extra movement for one unit. Not covered: skills chosen by the player. Forge,
+Revert and the other staves: next section.
+
+### Other staves, Revert, forge (2026-12-13)
+
+Same method, Windows build against Dolphin: same save, same presses, same random state. After the fixes below, **every dump of these
+scenarios has 0 differences and the same random state** (no unit, item, convoy or gold difference). The saves are the kit's, with other
+items and staff ranks written into the bags by a script; no item was used that the game does not have.
+
+| action | chapter id | what was done | dumps |
+|---|---|---|---|
+| Sleep, Silence | 21 | on an enemy; one random state where the staff misses, another where it hits (status on the target) | after the staff, turns 2 and 3 (Sleep hit: turn 2, then a defeat on both sides) |
+| Elsleep, Elsilence | 21 | same, one target at range | same |
+| Physic, Mend, Recover, Fortify | 21 | hurt allies, Fortify heals two | after the staff |
+| Restore | 21 | on an ally given the silence status in memory, status gone | after the staff, turn 2 |
+| Ward | 21 | neighbour; the bonus goes down each turn | after the staff, turns 2 and 3 |
+| Rescue, Rewarp | 21 | the ally lands next to the user; the user moves to a chosen tile | after the staff |
+| Hammerne | 21 | 7 uses back to 15 | after the staff |
+| Torch | 23 (fog) | used once (then a defeat on both sides) | after the staff |
+| Matrona, Ashera Staff | 50 | used by Micaiah (rank `*`); greyed for Rhys on both sides. Matrona on a hurt ally (5 to 39 hp), Ashera Staff with three hurt allies and one status | after the staff |
+| Revert | 16 | Shift by command, then Revert by two units; another run lets the gauge run out | after each action, turns 2 and 3 |
+| forge | 20 (base) | a weapon with +1 Mt, a colour and a typed name, given to Ike; a lance near the limit of the gold, sent to storage; a price over the gold ("You can't afford that."); leaving at the last question; two coins, one card that gives coins and one that gives +1 Mt | before the payment, after the delivery |
+| forged weapon | 20 | forged and saved by the port, the save loaded by the port and by Dolphin, then one attack with it | after loading, after the attack, turn 2 |
+
+**Unlock is not compared.** It needs a door next to the user, and no save of the kit is on a map with one in reach. A save of id 5 with its
+chapter id changed to 4 (1-3, where a door was opened on macOS) does not load the map. It needs a real save of 1-3.
+
+Bugs found and fixed, none of them visible in the dumps except the facing after Ward:
+
+1. **No staff animation and units not turned to face each other** after Ward and the Ashera Staff, in shared code. `fn_801C92D0` and
+   `fn_801C9980` read the item word with `*fn_80044FD0(...)`, declared `unsigned char*` in C files, so one byte instead of
+   the 32-bit address. The effect process did not know the item and stopped. `fn_801C7A04` had the same line.
+2. **Forge, coin card drawn too low**, over the text of the bonus, in shared code: `fn_8021C638` cleared the card slots of the list as
+   8-byte pointers, the object has 32-bit slots.
+3. **Forge, the values of Mt, Hit, Crit and Wt missing** on the price screen, Windows only: a virtual call passed a `u8` on the stack to a
+   method that takes an `int` (`docs/port/WINDOWS.md` 3.4).
+
+The three were checked on pictures after the fix. Six older scenarios (staff, items, trade, shops, shifting, recruiting) were replayed with the new
+build: still 0 differences. Limits: each staff was used on one map only. Several Dolphin runs had to be
+repeated because a press was counted twice or lost (seen on the pictures): look at the picture before reading a difference.
 
 ### Differences made by the scripts (2026-12-13)
 

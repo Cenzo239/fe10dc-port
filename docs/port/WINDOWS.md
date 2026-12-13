@@ -97,6 +97,10 @@ Windows x64 has three ABI differences from PowerPC EABI and ARM64 AAPCS64 that b
    - **Function pointer types with narrow arguments** (node and primitive callbacks, `fn_8007F874.cpp`,
      `fn_8007F048.cpp`) pass `u32` on the host, so a callback that takes `int` gets a full value. No other
      called type has one (`SndMgrVt::playA8` in `evproc.h` does, but nothing calls it).
+   - **Virtual calls** (`fe10_vcall`, `fe10_vcall_vt` in `port/include/fe10/vcall.h`): the argument types come
+     from the slot as the calling file declares it, sometimes narrower than the method's parameter. On Windows
+     integers narrower than `int` are passed as `int`. Found on the forge's price screen: `fn_8021ABE4` passes a
+     `u8` as the 5th argument (stack slot) to `fn_8021A8F4`, which takes an `int`; the values were not drawn (2026-12-13).
 3. **Return-to-arg0 implicit pass-through (`r3`/`x0` vs. `rax`/`rcx`)**:
    - On PPC (`r3`) and ARM64 (`x0`), the return register is the same register as argument 0; a few decompiled calls omitted arguments expecting the prior return value to still sit in `r3`/`x0`.
    - On x86-64, return is `rax` while arg0 is `rcx`, so those sites pass arguments explicitly under `#if TARGET_PC` (e.g., `fn_80053A80 -> fn_800679EC(u)`, `fn_80062454 -> fn_80138FF8(fn_8013B9A8())`, `fn_8004CF18`/`fn_8004D0AC -> fn_8006A144(a, b, c)`).

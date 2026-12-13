@@ -19,7 +19,7 @@ void fn_801C7A04(s32 arg0) {
 
     fn_800453B4(lbl_803CA870, 0xA);
 #if TARGET_PC
-    fn_8010F4F0(&sp8, fe10_i2p(*fn_80044FD0(lbl_803CA870)));
+    fn_8010F4F0(&sp8, fe10_p32(*(u32*)fn_80044FD0(lbl_803CA870)));
 #else
     fn_8010F4F0(&sp8, *fn_80044FD0(lbl_803CA870));
 #endif

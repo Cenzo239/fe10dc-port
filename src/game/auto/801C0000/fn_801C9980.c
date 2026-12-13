@@ -25,7 +25,7 @@ s32 fn_801C9980(s32 arg0) {
     fn_8002C0EC(lbl_803C8E80, (s8) M2C_FIELD(lbl_803CA870, u8 *, 0xE));
     fn_8006C794(lbl_803C8E80);
 #if TARGET_PC
-    fn_801C89B4(fe10_i2p(*fn_80044FD0(lbl_803CA870)), fe10_i2p(arg0), (int)fe10_c32((const void*)fn_801C9890));  /* Wii address of the callback */
+    fn_801C89B4(fe10_p32(*(u32*)fn_80044FD0(lbl_803CA870)), fe10_i2p(arg0), (int)fe10_c32((const void*)fn_801C9890));  /* Wii address of the callback */
 #else
     fn_801C89B4(*fn_80044FD0(lbl_803CA870), arg0, fn_801C9890);
 #endif
