@@ -32,6 +32,8 @@
 #endif
 #include <windows.h>
 #include <direct.h>
+#include <fcntl.h>
+#include <io.h>
 #include <shellapi.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -117,16 +119,83 @@ void classify(char* b, size_t n, int sig, uintptr_t a, uintptr_t pc, DWORD exCod
     }
     if (a && a == pc) { snprintf(b, n, "a call through a bad function pointer (%#llx)", (unsigned long long)a); return; }
     if (a < 0x10000) { snprintf(b, n, "a NULL pointer access (address %#llx)", (unsigned long long)a); return; }
-    if (fe10_win && a >= fe10_win && a - fe10_win < 0x100000000ull)
+    if (a >= fe10_win && a - fe10_win < 0x100000000ull)   /* always the case of a 32-bit value on Windows, window base 0 */
         snprintf(b, n, "a bad game pointer: Wii address %#x is not mapped (garbage or uninitialised 32-bit value used as a pointer)",
                  (unsigned)(a - fe10_win));
-    else if ((a >> 32) == 0)
-        snprintf(b, n, "a 32-bit value %#llx used directly as a host pointer (missing window base / truncated pointer)",
-                 (unsigned long long)a);
     else if ((a >> 32) == 0xFFFFFFFFu)
         snprintf(b, n, "a sign-extended 32-bit value %#llx used as a pointer", (unsigned long long)a);
     else
         snprintf(b, n, "an invalid host pointer %#llx", (unsigned long long)a);
+}
+
+/* Log tee (a person plays): stderr -> pipe -> the old stderr + a ring for the report + last_run.log.
+   The console of a double-clicked game closes with it, and its messages were lost. */
+int gOrigErr = -1, gPipeR = -1, gLogFd = -1;
+constexpr size_t kRing = 128 * 1024;
+char gRing[kRing];
+std::atomic<uint64_t> gRingPos{0};
+std::atomic<size_t> gLogBytes{0};
+void pump(const char* b, int n) {
+    if (gOrigErr >= 0) (void)_write(gOrigErr, b, n);
+    uint64_t p = gRingPos.fetch_add(n);
+    for (int i = 0; i < n; i++) gRing[(p + i) % kRing] = b[i];
+    if (gLogFd >= 0 && gLogBytes.fetch_add(n) < (64u << 20)) (void)_write(gLogFd, b, n);
+}
+DWORD WINAPI teeMain(LPVOID) {
+    char b[4096];
+    int n;
+    while ((n = _read(gPipeR, b, sizeof b)) > 0) pump(b, n);
+    return 0;
+}
+void startTee() {
+    int p[2];
+    if (_pipe(p, 1 << 16, _O_BINARY | _O_NOINHERIT)) return;
+    char lp[1100];
+    std::error_code ec;
+    fs::create_directories(gUser, ec);
+    snprintf(lp, sizeof lp, "%s\\last_run.log", gUser);
+    gLogFd = _open(lp, _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY | _O_NOINHERIT, _S_IREAD | _S_IWRITE);
+    gOrigErr = _dup(2);   /* -1 without a console */
+    gPipeR = p[0];
+    fflush(stderr);
+    HANDLE t = _dup2(p[1], 2) == 0 ? CreateThread(nullptr, 0, teeMain, nullptr, 0, nullptr) : nullptr;
+    _close(p[1]);
+    if (t) CloseHandle(t);
+    else if (gOrigErr >= 0) _dup2(gOrigErr, 2);
+    setvbuf(stderr, nullptr, _IONBF, 0);
+}
+/* before the report: give the tee thread time to take what is still in the pipe (500 ms at most) */
+void drain() {
+    if (gPipeR < 0) return;
+    fflush(stderr);
+    for (int i = 0; i < 100; i++) {
+        DWORD left = 0;
+        if (!PeekNamedPipe((HANDLE)_get_osfhandle(gPipeR), nullptr, 0, nullptr, &left, nullptr) || !left) break;
+        Sleep(5);
+    }
+    Sleep(5);
+}
+void writeLogTail(FILE* f, int lines) {
+    uint64_t end = gRingPos.load(), start = end > kRing ? end - kRing : 0, p = end;
+    if (end == start) return;
+    for (int n = 0; p > start; p--)
+        if (gRing[(p - 1) % kRing] == '\n' && ++n > lines) break;
+    fprintf(f, "\nLast log lines\n--------------\n");
+    for (; p < end; p++) fputc(gRing[p % kRing], f);
+}
+
+/* The alert is this program run again (fe10_crash_dialog_main): a message box opened by the game
+   thread came back at once, unseen. MESSAGE and DIR hold no double quote. */
+bool spawnDialog(const char* title, const char* msg, const char* dir) {
+    std::string cmd = std::string("\"") + gExe + "\" --fe10-crash-dialog fatal \"" + title + "\" \"" + msg + "\" \"" + dir + "\"";
+    STARTUPINFOA si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessA(gExe, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return false;
+    AllowSetForegroundWindow(pi.dwProcessId);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
 }
 
 FILE* openReport(char* dir, size_t n) {
@@ -141,12 +210,12 @@ FILE* openReport(char* dir, size_t n) {
         FILE* f = fopen(p, "wb");
         if (f) return f;
     }
+    dir[0] = 0;   /* no folder: the caller says "not written" */
     return nullptr;
 }
 
 void dumpMem1(const char* dir) {
-    if (!fe10_win) return;
-    char p[1200];
+    char p[1200];   /* fe10_win is 0 on Windows: Wii addresses are host addresses */
     snprintf(p, sizeof p, "%s\\mem1.bin", dir);
     FILE* f = fopen(p, "wb");
     if (!f) return;
@@ -239,6 +308,7 @@ void writeReport(FILE* f, int sig, const EXCEPTION_RECORD* er, const CONTEXT* c,
     }
 #endif
     fprintf(f, "window base %#llx\n", (unsigned long long)fe10_win);
+    writeLogTail(f, 200);
 }
 }  // namespace
 
@@ -264,6 +334,7 @@ void fe10_crash_init(void) {
     if (const char* e = getenv("FE10_CRASH_DIALOG")) gInteractive = atoi(e) != 0;
     gAutoContinue = getenv("FE10_CRASH_CONTINUE") && atoi(getenv("FE10_CRASH_CONTINUE"));
     gReady = true;
+    if (gInteractive && !getenv("FE10_NO_LOG_TEE")) startTee();
 }
 
 __attribute__((noinline)) void fe10_crash_test(const char* kind) {
@@ -318,6 +389,7 @@ void fe10_crash_fatal(int sig, void* si, void* uc) {
     classify(cls, sizeof cls, sig, faultAddr, pc, exCode);
     snprintf(what, sizeof what, "%s at %#llx", cls, (unsigned long long)pc);
     char dir[1100] = "";
+    drain();
     FILE* f = openReport(dir, sizeof dir);
     if (f) {
         writeReport(f, sig, er, c, what, "fatal: the game was closed");
@@ -337,14 +409,7 @@ void fe10_crash_fatal(int sig, void* si, void* uc) {
                  "A crash report was saved to:\n%s\n\n"
                  "Open the crash report folder in Explorer?",
                  what, dir[0] ? dir : "(could not be written)");
-        if (MessageBoxA(nullptr, msg, "Radiant Dawn has crashed", MB_YESNO | MB_ICONERROR) == IDYES && dir[0]) {
-            HMODULE sh = LoadLibraryA("shell32.dll");
-            if (sh) {
-                using ShellExecFn = HINSTANCE(WINAPI*)(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT);
-                auto pExec = (ShellExecFn)GetProcAddress(sh, "ShellExecuteA");
-                if (pExec) pExec(nullptr, "open", dir, nullptr, nullptr, SW_SHOWNORMAL);
-            }
-        }
+        if (!spawnDialog("Radiant Dawn has crashed", msg, dir)) fprintf(stderr, "fe10: crash alert not shown (error %lu)\n", GetLastError());
     }
 }
 
@@ -357,7 +422,13 @@ const char* fe10_crash_last_report(void) { return gLastReport; }
 int fe10_crash_dialog_main(int argc, char** argv) {
     if (argc < 6) return 2;
     bool fatal = !strcmp(argv[2], "fatal");
-    int r = MessageBoxA(nullptr, argv[4], argv[3], (fatal ? MB_YESNO : MB_OKCANCEL) | MB_ICONERROR);
+    /* FE10_CRASH_DIALOG_TIMEOUT=N (tests): the alert closes after N s, as if No was pressed */
+    if (const char* t = getenv("FE10_CRASH_DIALOG_TIMEOUT"); t && atof(t) > 0)
+        CloseHandle(CreateThread(nullptr, 0, [](LPVOID ms) -> DWORD {
+            Sleep((DWORD)(uintptr_t)ms);
+            ExitProcess(0);
+        }, (LPVOID)(uintptr_t)(atof(t) * 1000), 0, nullptr));
+    int r = MessageBoxA(nullptr, argv[4], argv[3], (fatal ? MB_YESNO : MB_OKCANCEL) | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
     bool first = (r == IDYES || r == IDOK);
     if (!fatal) {
         printf("%s", first ? "Continue" : "Quit");

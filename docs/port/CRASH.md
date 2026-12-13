@@ -69,3 +69,20 @@ it outlives the game and the Terminal window. iOS: reports only, no alert.
 | FE10_FAST windowed bad read | no alert, report, exit 138 |
 | no fault, offscreen to frame 3000 vs. unchanged build | shots 1500/2900 byte-identical |
 | playtest.py --fast prologue_pp1, new vs. unchanged build | same results (2900 map_menu ~2 % DIFF in both: pre-existing) |
+
+## Windows (2026-12-13)
+
+Same folder and switches, less in it: no "Continue" (every fault that is not emulated is fatal), no `fn_` names in the report
+(symbolize the addresses with the unstripped exe of the same build). Exit codes: 139 for a fault, 3 for `abort`.
+
+Until this date an interactive crash left much less than this page says. Fixed, each checked offscreen with `FE10_CRASH_TEST`:
+
+- `mem1.bin` was never written (the code gave up when the window base was 0, which is its normal value on Windows);
+- the alert was a message box opened by the game thread, and in an automated test it came back at once. It is the program run again
+  now, as on macOS, with `FE10_CRASH_DIALOG_TIMEOUT`; the window was seen on screen by its title;
+- `abort` wrote no report;
+- the log tee did not exist: `last_run.log` and the last 200 log lines of the report. The console of a double-clicked game closes with it;
+- a garbage Wii pointer was described as a "missing window base".
+
+Reports hold local paths (the program, and the disc image in `settings.ini`) and a copy of the saves: look before sharing one.
+Not checked: the button that opens the folder.

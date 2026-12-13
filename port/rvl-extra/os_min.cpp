@@ -1607,6 +1607,7 @@ void fe10_host_init(void) {
         signal(SIGABRT, [](int) {   /* abort() is no exception on Windows: it ended the process with exit code 3 and no word */
             fprintf(stderr, "fe10: abort() called, backtrace:\n");
             printBacktrace();
+            fe10_crash_fatal(SIGABRT, NULL, NULL);
             fflush(stderr);
             _exit(3);
         });
