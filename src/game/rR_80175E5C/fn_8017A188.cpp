@@ -15,6 +15,15 @@ typedef float f32;
 struct C4 { u8 r, g, b, a; };
 
 /* Small-string layout: top bit of the first byte means heap. */
+#if TARGET_PC   /* MSL string header in the Wii layout (fe10/msl_str.h): word 0 big-endian, 32-bit data pointer */
+struct Str {
+    union {
+        be32 w;
+        struct { u8 l; char d[11]; } s;
+        struct { be32 cap; u32 len; FE10_P32(char) ptr; } h;
+    };
+};
+#else
 struct Str {
     union {
         u32 w;
@@ -25,14 +34,11 @@ struct Str {
         struct {
             u32 cap;
             u32 len;
-#if TARGET_PC   /* Wii layout: 12-byte string */
-            FE10_P32(char) ptr;
-#else
             char* ptr;
-#endif
         } h;
     };
 };
+#endif
 
 struct Panel {
     u8 kind;

@@ -40,7 +40,7 @@ struct Blob {
     u32 cap;
 };
 struct LongStr {
-    u32 word0;
+    be32 word0; /* MSL string header: the long flag is the top bit of byte 0 */
     u32 size;
     FE10_P32(void) data;
 };
