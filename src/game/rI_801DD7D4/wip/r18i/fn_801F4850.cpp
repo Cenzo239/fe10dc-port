@@ -174,7 +174,16 @@ static inline M13C* newBox() {
         {
             each0(MF(lbl_8038D720));
         }
+#if TARGET_PC
+        /* slot 0x2C of the header child is fn_801FE504(O3*, T3): lbl_8038D720 by value is its tab callback.
+           Without the argument the callback was garbage and changing the tab crashed. */
+        {
+            L50* h = o->a138;
+            fe10_vcall_vt<void>(h, *(uint32_t*)h, 0x2C, *(const T3*)&lbl_8038D720);
+        }
+#else
         ((Lst*)o->a138)->v2C();
+#endif
         fn_801E2F40(o, o->a138);
         o->w.tx = 0x12;
         o->w.ty = 8;

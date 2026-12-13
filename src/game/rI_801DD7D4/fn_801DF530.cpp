@@ -1,3 +1,8 @@
+#if TARGET_PC   /* second argument (r4) that the Wii code hands on without naming it */
+#define R4_ARG , void* r4arg
+#else
+#define R4_ARG
+#endif
 typedef unsigned char u8;
 typedef signed char s8;
 typedef unsigned short u16;
@@ -99,7 +104,7 @@ static inline const char* txt(AV* o) {
     if (o->x20) return fn_800D0864(o->x20);
     return lbl_8036ED60 + 0x10;
 }
-extern "C" void fn_801DF530(AV* o) {
+extern "C" void fn_801DF530(AV* o R4_ARG) {
     /*P*/
     int hh;
     int a;
@@ -109,7 +114,11 @@ extern "C" void fn_801DF530(AV* o) {
     f32 x;
     f32 y;
 /*E*/
+#if TARGET_PC   /* the Wii code leaves the caller's r4 in place: the method draws with it */
+    fe10_vcall_vt<int>(o, o->fe10_vt, 0xD0, r4arg);
+#else
     o->vD0();
+#endif
     if (txt(o)) {
         fn_8007E154();
         fn_8007E720(-1.0f);
@@ -157,7 +166,7 @@ void* __alloca(unsigned int);
 }
 static inline f32 yOf(AV* o, int a) { s16 h7 = o->vC4(); int dd = h7 - (s16)o->vCC(); return dd + a; }
 static inline f32 xOf(AV* o, const char* s) { s16 h7 = o->v50(); return (h7 - fn_800CA3DC(s, 1.0f, -1)) >> 1; }
-extern "C" void fn_801E0B68(AV* o) {
+extern "C" void fn_801E0B68(AV* o R4_ARG) {
     /*P*/
     char* s;
     f32 y;
@@ -168,7 +177,11 @@ extern "C" void fn_801E0B68(AV* o) {
     f32 x;
     char* buf;
 /*E*/
+#if TARGET_PC   /* the Wii code leaves the caller's r4 in place: the method draws with it */
+    fe10_vcall_vt<int>(o, o->fe10_vt, 0xD0, r4arg);
+#else
     o->vD0();
+#endif
     if (txt(o)) {
         buf = (char*)__alloca(strlen(txt(o)) + 1);
         strcpy(buf, txt(o));
