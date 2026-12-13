@@ -460,6 +460,9 @@ player phase, btest, enemy phase). The game logic is single-threaded, so more co
   `os_min.cpp`), reserved at start with the 0x94000000 MEM2 cache extension and committed on first use; the same run
   then reaches the map and exits 0. Not checked yet: the fonts and button icons on screen (no text on those shots),
   battle animations with the mod, the mod menu (F1).
+  Checked by eye on pictures 2026-12-13 (chapter id 5): sharp font in menus, shop, lists and conversations, the three icon sets, a full
+  battle scene and the map with `battle-models` and `refined-props`. Accented text not seen. The mod menu is not in offscreen shots: its pages were
+  only built, opened and closed by a virtual pad. The icon set is chosen by hand, it does not follow the pad.
   Latin font: Palatino Linotype (`pala.ttf`/`palab.ttf`), else TeX Gyre Pagella downloaded from CTAN; Japanese: Yu Gothic,
   else Meiryo, else MS Gothic. Python needs Pillow, numpy, `xxhash` (replaces the macOS C-compiler helper) and `resvg_py`
   when cairo is absent (the script installs them into the venv named by `FE10_MODS_PYTHON`, else `build\venv`).
@@ -485,6 +488,12 @@ player phase, btest, enemy phase). The game logic is single-threaded, so more co
   the bundled `dtk.exe` extracted the disc (2.81 GB into `<user>\game`), the game ran to `FE10_QUIT_FRAME` 3000,
   exit 0. Not covered: a machine without LLVM-MinGW or the VC++ redistributable, the interactive picker
   (`MessageBox` + file dialog), the crash dialog and texture pack install.
+  Checked 2026-12-13 on the packaged copy in a folder and with a user folder whose names hold a space and an accent, `PATH` reduced to
+  Windows: every module of the running game comes from the package or from Windows (the VC++ runtime from the package; one shell
+  extension of a third-party program is injected by Windows); first start extracts the disc and the next one does not; a file
+  that is no disc gives a message and exit 1; `--fe10-install-texpack` takes a folder and a ZIP and refuses a broken ZIP; no
+  path of the build machine is left in the files. The crash report was incomplete and is fixed (CRASH.md, "Windows").
+  Still open: a machine that never had the toolchain or the redistributable, and the interactive picker.
 - [ ] **Clean-window shutdown**: check window-close behavior during maps and confirm no dangling WASAPI / D3D12 shutdown crashes.
   Checked 2026-12-11: a real `WM_CLOSE` (D3D12 window, WASAPI on) in a title-screen menu, and `FE10_CLOSE_FRAME`
   (offscreen) on the Prologue map, both print `fe10: window closed` and exit 0 without a crash report. Quitting goes
@@ -492,6 +501,11 @@ player phase, btest, enemy phase). The game logic is single-threaded, so more co
   never torn down. 2026-12-12: 95 offscreen runs with `FE10_CLOSE_FRAME` (chapter ids 5 and 6: player phase, enemy
   phase, around the battle scenes, and 68 frames around the base Save): all exit 0, no crash report, and the closed
   saves keep valid checksums (12 were loaded again). The closes were not matched with a shot, so how many fell inside
-  an animation is unknown. `NANDOpen` / `NANDWrite` write `FE10_US.dat` in place, in two writes: killing the process
-  between them (not closing the window) could leave a mixed file. Still open: a real `WM_CLOSE` on a map, Battle Save.
+  an animation is unknown. 2026-12-13: 21 more closes around a Battle Save (11 before the write, 10 after): all exit 0, checksums valid.
+  The save was written in place, in two writes, so a process killed between them could leave a mixed file. `NANDSafeOpen` now works on a
+  copy and `NANDSafeClose` moves it over the save, as on the Wii (all platforms, `nand_host.cpp`). Checked with a
+  small program: killed between the writes, the old save is whole; with the save locked by another program, the close reports an
+  error after half a second and the old save stays. Still open: a real `WM_CLOSE` on a map (offscreen runs have no window).
+  Found on the way: the count of rewinds used in a chapter was saved only the first time on Windows, where `rename()` does not replace a
+  file; a restart gave the uses back. Fixed and checked: two rewinds leave 2 in `rewind_uses.txt`, 1 before.
 - [ ] **macOS regression check**: verify `tools/macos/build.sh` and `tools/port/ppcheck.py` remain 100% green before opening an upstream PR to `Cenzo239/fe10dc-port`.

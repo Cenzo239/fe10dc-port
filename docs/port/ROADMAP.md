@@ -32,17 +32,17 @@ This roadmap covers the evolution of [MisterPxl/fe10dc-port](https://github.com/
 **Goal**: Make Windows x64 (`win64`) reach full release parity with macOS ARM64, eliminate platform regressions, and establish automated builds and verification.
 
 ### M1.1 — Windows x64 Full Gameplay Verification
-- [~] Run extended automated bot + `oracle.py` comparisons against Dolphin across Parts I–IV (1-1, 1-2 chests, 1-5 enemy phase, Part II–IV base/prep/combat, Endgame). First enemy phase of 28 chapters identical, 15 of them through turn 4 (2026-12-13, ORACLE.md); player moves and attacks replayed on 26 chapters, same random state everywhere; staves, items, shops and recruiting left.
+- [~] Run extended automated bot + `oracle.py` comparisons against Dolphin across Parts I–IV (1-1, 1-2 chests, 1-5 enemy phase, Part II–IV base/prep/combat, Endgame). First enemy phase of 28 chapters identical, 15 of them through turn 4 (2026-12-13, ORACLE.md); player moves and attacks replayed on 26 chapters, same random state everywhere; staves, items, trade, shops, a chest, shifting and one recruit too. Forge, revert, other staves left.
 - [x] Run full `ppcdiff.py` sweeps to confirm `0` remaining Win64 ABI (`float/int`, narrow-to-wide, `r3/x0` → `rax/rcx`) regressions. 2026-12-13: 196 dumps from 31 chapters, 6.2 million calls, 0 differences, for the functions the tool covers (battle, stats, level-up; limits in WINDOWS.md §5).
 - [ ] Full interactive playthrough check on Windows: menus, battle animations, THP movies + audio sync, base conversations, shops/convoy, saves & save transfer, rewind, danger zone, mouse + Xbox/PlayStation/Switch controllers.
-- [ ] Fix window-close shutdown stability during active maps (D3D12 / WASAPI teardown).
+- [x] Fix window-close shutdown stability during active maps (D3D12 / WASAPI teardown). 116 offscreen closes, 0 failure (WINDOWS.md §5); a real window close on a map is part of the playthrough.
 
 **Exit criterion**: Windows x64 completes the full `GAMEPLAY_VERIFY` suite with `0` diffs against Dolphin and no interactive blockers.
 
 ### M1.2 — Packaging, Mod Scripts & CI
 - [ ] Port/verify enhancement mod generators (`tools/mods/` — `sharp-font`, `button-icons`, `refined-props`, `battle-models`) on Windows (Windows font discovery / TeX Gyre Pagella fallback).
-- [ ] Self-contained Windows distribution (`dist/Radiant Dawn/`): verify on a clean Windows machine without LLVM-MinGW installed (`fe10_host.exe`, DLLs, bundled `dtk.exe` for first-start extraction).
-- [ ] Add GitHub Actions CI building both macOS ARM64 and Windows x64 + running `tools/port/ppcheck.py` (ensuring `main.dol` MWCC token streams stay untouched).
+- [~] Self-contained Windows distribution (`dist/Radiant Dawn/`): verify on a clean Windows machine without LLVM-MinGW installed (`fe10_host.exe`, DLLs, bundled `dtk.exe` for first-start extraction).
+- [x] Add GitHub Actions CI building both macOS ARM64 and Windows x64 + running `tools/port/ppcheck.py` (ensuring `main.dol` MWCC token streams stay untouched).
 - [ ] Verify macOS `tools/macos/build.sh` stays green and prepare clean upstream PRs to `Cenzo239/fe10dc-port` where appropriate.
 
 ### M1.3 — Linux x64 Support (Optional / Fast Follow)
