@@ -441,7 +441,9 @@ player phase, btest, enemy phase). The game logic is single-threaded, so more co
   `oracle.py`, 2026-12-13: first enemy phase of 28 chapters against Dolphin, identical apart from cosmetic bytes, 15 of them through turn 4
   (ORACLE.md, "Windows x64 build against Dolphin"). Player moves and attacks replayed on 26 chapters (321 actions): same random state in all 106 dumps,
   cosmetic differences only. Pictures of 26 maps compared: fog colour and fog-of-war light mask fixed. `ppcdiff.py` with `vtest` / `btest`
-  at two points (turn 1, turn 2) of 49 saves: 147 of 192 dumps compared so far, 4.9 million calls, 0 differences.
+  at two points (turn 1, turn 2) of 49 saves from 31 chapters, all Parts: 196 dumps, 6.2 million calls, 0 differences. Covered: battle setup and forecasts, 39,200 full simulated
+  battles (3,920 setups), rolls, stat getters, level-up, bonus experience and automatic level-ups. Not covered: real battles of the enemy phase, a second random state, and
+  everything `ppcdiff.py` has no hook for (menus, map, AI, graphics).
   Two of these 49 game starts ended in an access violation inside the AMD Direct3D 12 driver (`amdxc64.dll`, copying past the end of a mapped region while creating a
   pipeline at frame 0), both while other copies of the game were starting; the same command worked the second time. Not our code, not reproduced alone.
 - [~] **Enhancement mod scripts on Windows**: `tools\windows\make_mods.ps1` (options mirror `tools/macos/make_mods.sh`:
