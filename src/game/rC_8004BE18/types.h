@@ -121,7 +121,7 @@ public:
     void _vpad16() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x48); } void _vpad17() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x4C); }
     void v50() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x50); }                                
     void _vpad19() { return fe10_vcall_vt<void>(this, this->fe10_vt, 0x54); }
-    ItemRef* v58(void* key) { return fe10_vcall_vt<ItemRef*>(this, this->fe10_vt, 0x58, key); }                   
+    ItemRef* v58(void* key, u32 idx) { return fe10_vcall_vt<ItemRef*>(this, this->fe10_vt, 0x58, key, idx); }                   
     ItemRef* v5c(struct MenuEntry* e) { return fe10_vcall_vt<ItemRef*>(this, this->fe10_vt, 0x5C, e); }           
 };
 #else
