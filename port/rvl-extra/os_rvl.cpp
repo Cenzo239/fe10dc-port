@@ -1414,11 +1414,14 @@ const char* OSGetFontWidth(const char* s, int32_t* width) {
     return s && *s ? s + 1 : s;
 }
 
-/* ---------------- caches (no-ops on the host) ---------------- */
-void DCFlushRange(void*, uint32_t) {}
-void DCFlushRangeNoSync(void*, uint32_t) {}
-void DCStoreRange(void*, uint32_t) {}
-void DCStoreRangeNoSync(void*, uint32_t) {}
+/* ---------------- caches (no-ops on the host) ----------------
+   Writing a range back to memory is also how the game says that texture pixels changed:
+   gx_aurora.cpp sets this hook (null in a build without graphics). */
+void (*fe10_on_dcflush)(const void*, uint32_t);
+void DCFlushRange(void* p, uint32_t n) { if (fe10_on_dcflush) fe10_on_dcflush(p, n); }
+void DCFlushRangeNoSync(void* p, uint32_t n) { DCFlushRange(p, n); }
+void DCStoreRange(void* p, uint32_t n) { DCFlushRange(p, n); }
+void DCStoreRangeNoSync(void* p, uint32_t n) { DCFlushRange(p, n); }
 void DCInvalidateRange(void*, uint32_t) {}
 void DCZeroRange(void* p, uint32_t n) { memset(p, 0, n); }
 void ICInvalidateRange(void*, uint32_t) {}

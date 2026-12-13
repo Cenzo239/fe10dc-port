@@ -38,10 +38,20 @@ static inline void Upd(MapModel* mm) {
     f = fn_80010960();
     fn_80010AB8();
     {
+#if TARGET_PC
+        /* the writers (fn_8013608C, fn_80133EB4, fn_small) store one Color at lbl_804CB83C; its four bytes have a
+           symbol each, which are not neighbours in the host's data */
+        const Clr& fc = *(const Clr*)&lbl_804CB83C;
+        u8 r = fc.r;
+        u8 g = fc.g;
+        u8 b = fc.b;
+        u8 a = fc.a;
+#else
         u8 r = lbl_804CB83C;
         u8 g = lbl_804CB83D;
         u8 b = lbl_804CB83E;
         u8 a = lbl_804CB83F;
+#endif
         f->mode = lbl_804CB839;
         *(u8*)&c.r = r;
         *(u8*)&c.g = g;

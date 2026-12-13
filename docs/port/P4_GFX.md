@@ -429,3 +429,14 @@ common edge (at 1440 lines the scale is 45/14: every 14th line of the 608x448 pi
 bottom edge, the portrait samples the hole, and the background shows as a one-pixel line. Seen with `MICAIAH_B` at
 3440x1440, under one eye and under the mouth. The sprites are now 1/32 unit larger on each side (`TARGET_PC`).
 Before / after with the same dialogue at 3440x1440: 84 of 87 pictures with a line / 0.
+
+## Textures rewritten in place (2026-12-13)
+
+Aurora decodes a texture object once and keeps the result until the object is initialised again or its data version changes; it does not watch the
+pixels, and its `GXInvalidateTexAll` does nothing. The game rewrites the pixels of several textures and draws with the same `GXTexObj`: the light
+mask of the fog-of-war maps, the ripple and heat-wave offsets, the dissolve and the tinted sprite palettes. They kept their first picture.
+
+Every one of them calls `DCFlushRange` after writing. `os_rvl.cpp` passes that call to a hook of `gx_aurora.cpp` (null without graphics), which counts
+flushes per address range. At `GXLoadTexObj` / `GXLoadTlut`, an object whose data was flushed since its last load gets a new data version, so Aurora hashes the
+pixels again and uploads them if they changed. Cost on chapter id 35: 224 ranges known, 0.36 s of lookups in 14,200 frames.
+Seen working: the light mask (ORACLE.md, "Pictures of 26 maps"). The other effects were not compared with Dolphin.

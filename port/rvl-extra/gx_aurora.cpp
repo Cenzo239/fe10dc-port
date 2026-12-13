@@ -91,7 +91,8 @@ struct WiiHandle {
 };
 static_assert(sizeof(WiiHandle) <= 0xC, "fits the Wii GXTlutObj");
 std::vector<GXTexObj> gTex;
-struct TlutRec { GXTlutObj obj; const void* data; u16 n; };  /* Aurora has no GXGetTlutObj* */
+/* Aurora has no GXGetTlutObj*; flushes / serial: see texRefresh */
+struct TlutRec { GXTlutObj obj; const void* data; u16 n; GXTlutFmt fmt; uint32_t flushes, serial; };
 std::vector<TlutRec> gTlut;
 
 template <class T> T* lookup(std::vector<T>& tab, const void* w, uint32_t magic, bool fresh) {
@@ -125,23 +126,73 @@ template <class T> T* lookup(std::vector<T>& tab, const void* w, uint32_t magic,
    kept for a few frames under its old generation, and a copy whose generation is older than its
    source's resolves to that snapshot. */
 std::vector<uint32_t> gTexGenOf;  /* per gTex entry: generation of its current state */
-struct TexSnap { GXTexObj obj; int frame; };
+/* Pixels rewritten in place. On the Wii a texture is read from memory at every draw, so the game
+   rewrites the pixels, calls DCFlushRange and draws with the same GXTexObj (the fog-of-war mask,
+   rL fn_801478F4). Aurora decodes a texture object once and keeps it until its data version
+   changes. So every flushed range is counted, and an object whose pixels were flushed since its
+   last load gets a new version (GXInitTexObjData); Aurora then hashes the pixels again and
+   uploads them if they changed. The version is 1 + the flushes applied since the init, also in a
+   copy or a snapshot, so equal versions of one object always mean equal pixels. */
+struct TexFlush { uint32_t applied; uint32_t serial; };  /* flushes applied, gFlushSerial at the last check */
+std::vector<TexFlush> gTexFlush;  /* per gTex entry */
+struct FlushRange { uint32_t len; uint32_t count; };
+std::mutex gFlushLock;                         /* loader threads flush too */
+std::map<uintptr_t, FlushRange> gFlushes;      /* by start address; len only grows */
+uint32_t gFlushMax;                            /* longest len */
+std::atomic<uint32_t> gFlushSerial{1};
+void onFlush(const void* p, uint32_t n) {
+    if (!p || !n) return;
+    std::lock_guard<std::mutex> l(gFlushLock);
+    FlushRange& f = gFlushes[(uintptr_t)p];
+    if (n > f.len) f.len = n;
+    if (f.len > gFlushMax) gFlushMax = f.len;
+    f.count++;
+    gFlushSerial.fetch_add(1, std::memory_order_release);
+}
+uint32_t flushesOver(uintptr_t a, uint32_t n) {
+    uint32_t sum = 0;
+    std::lock_guard<std::mutex> l(gFlushLock);
+    auto it = gFlushes.lower_bound(a > gFlushMax ? a - gFlushMax : 0);
+    for (; it != gFlushes.end() && it->first < a + n; ++it)
+        if (it->first + it->second.len > a) sum += it->second.count;
+    return sum;
+}
+uint32_t flushesOver(const GXTexObj* t) {
+    const void* d = GXGetTexObjData(t);
+    const u32 n = d ? GXGetTexBufferSize(GXGetTexObjWidth(t), GXGetTexObjHeight(t), GXGetTexObjFmt(t), GX_FALSE, 0) : 0;
+    return n ? flushesOver((uintptr_t)d, n) : 0;
+}
+void texRefresh(GXTexObj* t) {
+    TexFlush& f = gTexFlush[t - gTex.data()];
+    const uint32_t serial = gFlushSerial.load(std::memory_order_acquire);
+    if (f.serial == serial) return;
+    f.serial = serial;
+    for (const uint32_t n = flushesOver(t); (int32_t)(n - f.applied) > 0; f.applied++)
+        GXInitTexObjData(t, GXGetTexObjData(t));
+}
+struct TexSnap { GXTexObj obj; int frame; TexFlush flush; };
 std::unordered_map<uint32_t, TexSnap> gTexSnap;
-const GXTexObj* texSnap(const void* w) {
+const TexSnap* texSnap(const void* w) {
     const WiiHandle* h = (const WiiHandle*)w;
     if (h->magic != kTexMagic || h->index >= gTex.size() || h->owner == (uint32_t)(uintptr_t)w) return nullptr;
     const uint32_t gen = ((const uint32_t*)w)[3];
     if (h->index < gTexGenOf.size() && gen == gTexGenOf[h->index]) return nullptr;
     auto it = gTexSnap.find(gen);
-    return it == gTexSnap.end() ? nullptr : &it->second.obj;
+    return it == gTexSnap.end() ? nullptr : &it->second;
 }
 GXTexObj* tex(const void* w, bool fresh = false) {
-    const GXTexObj* snap = fresh ? nullptr : texSnap(w);
-    const GXTexObj keep = snap ? *snap : GXTexObj{};
+    const TexSnap* snap = fresh ? nullptr : texSnap(w);
+    const TexSnap keep = snap ? *snap : TexSnap{};
+    const WiiHandle* h = (const WiiHandle*)w;
+    const TexFlush src = h->magic == kTexMagic && h->index < gTexFlush.size() ? gTexFlush[h->index] : TexFlush{};
     GXTexObj* t = lookup(gTex, w, kTexMagic, fresh);
-    if (gTexGenOf.size() < gTex.size()) gTexGenOf.resize(gTex.size(), 0);
+    if (gTexGenOf.size() < gTex.size()) {
+        gTexGenOf.resize(gTex.size(), 0);
+        gTexFlush.resize(gTex.size(), src);
+    }
     if (snap) {  /* lookup made the copy its own entry from the source's current state */
-        *t = keep;
+        *t = keep.obj;
+        gTexFlush[t - gTex.data()] = keep.flush;
         gTexGenOf[t - gTex.data()] = ((const uint32_t*)w)[3];
     }
     return t;
@@ -160,7 +211,7 @@ GXTexObj* texm(void* w, bool fresh = false) {
             for (auto it = gTexSnap.begin(); it != gTexSnap.end();)
                 it = it->second.frame < gFrameNo - 2 ? gTexSnap.erase(it) : std::next(it);
         }
-        gTexSnap[gTexGenOf[i]] = {*t, gFrameNo};
+        gTexSnap[gTexGenOf[i]] = {*t, gFrameNo, gTexFlush[i]};
     }
     ((uint32_t*)w)[3] = ++gTexGen;
     gTexGenOf[i] = gTexGen;
@@ -168,7 +219,7 @@ GXTexObj* texm(void* w, bool fresh = false) {
 }
 TlutRec* tlut(const void* w, bool fresh = false) { return lookup(gTlut, w, kTlutMagic, fresh); }
 const GXTexObj* texc(const void* w) {
-    if (const GXTexObj* snap = texSnap(w)) return snap;
+    if (const TexSnap* snap = texSnap(w)) return &snap->obj;
     const WiiHandle* h = (const WiiHandle*)w;
     if (h->magic == kTexMagic && h->index < gTex.size()) return &gTex[h->index];
     return tex(w);
@@ -183,8 +234,10 @@ const TlutRec* tlutc(const void* w) {
 extern "C" {
 
 /* ---- lifecycle (host_main.cpp / os_rvl.cpp) ---- */
+extern void (*fe10_on_dcflush)(const void*, uint32_t);  /* os_rvl.cpp */
 int fe10_gfx_init(int argc, char** argv) {
     if (getenv("FE10_HEADLESS")) return 0;
+    fe10_on_dcflush = onFlush;
     AuroraConfig cfg{};
     cfg.appName = "FE10";
     cfg.logCallback = &logCb;
@@ -699,12 +752,16 @@ void fe10_GXInitTexObj(void* o, const void* data, u16 w, u16 h, GXTexFmt fmt, GX
         }
         data = (const void*)(fe10_win + (uintptr_t)data);
     }
-    GXInitTexObj(texm(o, true), data, w, h, fmt, ws, wt, mip);
+    GXTexObj* t = texm(o, true);
+    GXInitTexObj(t, data, w, h, fmt, ws, wt, mip);
+    gTexFlush[t - gTex.data()] = {flushesOver(t), 0};
 }
 void fe10_GXInitTexObjCI(void* o, const void* data, u16 w, u16 h, GXCITexFmt fmt, GXTexWrapMode ws,
                          GXTexWrapMode wt, GXBool mip, u32 tlutName) {
     if ((uintptr_t)data >> 32 == 0xFFFFFFFFu) data = (const void*)(fe10_win + (uint32_t)(uintptr_t)data);
-    GXInitTexObjCI(texm(o, true), data, w, h, fmt, ws, wt, mip, tlutName);
+    GXTexObj* t = texm(o, true);
+    GXInitTexObjCI(t, data, w, h, fmt, ws, wt, mip, tlutName);
+    gTexFlush[t - gTex.data()] = {flushesOver(t), 0};
 }
 void fe10_GXInitTexObjLOD(void* o, GXTexFilter minf, GXTexFilter magf, f32 minLod, f32 maxLod, f32 bias,
                           GXBool clamp, GXBool edge, GXAnisotropy aniso) {
@@ -720,7 +777,9 @@ void fe10_GXLoadTexObj(void* o, GXTexMapID id) {
         fprintf(stderr, "fe10: tev f%d loadtex map %d obj %p data %p %dx%d fmt %d <- %s\n", gFrameNo, id, o, GXGetTexObjData(t),
                 GXGetTexObjWidth(t), GXGetTexObjHeight(t), GXGetTexObjFmt(t), dladdr(ra, &di) && di.dli_sname ? di.dli_sname : "?");
     }
-    GXLoadTexObj(tex(o), id);
+    GXTexObj* t = tex(o);
+    texRefresh(t);
+    GXLoadTexObj(t, id);
 }
 GXBool fe10_GXGetTexObjMipMap(const void* o) { return GXGetTexObjMipMap(texc(o)); }
 GXTexFmt fe10_GXGetTexObjFmt(const void* o) { return GXGetTexObjFmt(texc(o)); }
@@ -733,8 +792,23 @@ void fe10_GXInitTlutObj(void* o, const void* data, GXTlutFmt fmt, u16 n) {
     GXInitTlutObj(&r->obj, data, fmt, n);
     r->data = data;
     r->n = n;
+    r->fmt = fmt;
+    r->flushes = flushesOver((uintptr_t)data, n * 2);
+    r->serial = 0;
 }
-void fe10_GXLoadTlut(const void* o, u32 idx) { GXLoadTlut(&tlutc(o)->obj, idx); }
+void fe10_GXLoadTlut(const void* o, u32 idx) {
+    TlutRec* r = const_cast<TlutRec*>(tlutc(o));
+    const uint32_t serial = gFlushSerial.load(std::memory_order_acquire);
+    if (r->data && r->serial != serial) {   /* colours rewritten in place (tinted sprites, rK fn_800CE3C4) */
+        r->serial = serial;
+        const uint32_t n = flushesOver((uintptr_t)r->data, r->n * 2);
+        if (n != r->flushes) {
+            r->flushes = n;
+            GXInitTlutObj(&r->obj, r->data, r->fmt, r->n);
+        }
+    }
+    GXLoadTlut(&r->obj, idx);
+}
 void* fe10_GXGetTlutObjData(const void* o) { return (void*)tlutc(o)->data; }
 u16 fe10_GXGetTlutObjNumEntries(const void* o) { return tlutc(o)->n; }
 
