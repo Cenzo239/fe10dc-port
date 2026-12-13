@@ -83,6 +83,13 @@ Images: `../private/battle_models_on_map/` (not in git).
 * **Map-mode attacks** (battle anims "Map only") play `att1`/`dam1`/`dog1`, which are full
   battle motions with their own root travel (dashes, jumps); not checked yet, may leave the
   tile visually. Event motions (`evt*`, `up`, `down`) fall back to `pois`.
+* **Attacks without a hit event** (fixed 2026-12-12): without the retargeted motions, Leonardo's map attack
+  plays `att1_bw`. Battle attacks with a projectile (`bw`, `bg`, `ha`, `ja`, `kt`) have the release event 0x12 but
+  no hit event 0 and no dodge event 1 (in the battle scene the projectile reports the hit), and the map battle waits
+  for these two (`fn_800D5FC8`, `fn_800D6044`): no damage number, hp unchanged until the motion ended. `addHitEvent`
+  (battlemodels.cpp) adds event 1 at release + 1 and event 0 at release + 3, the distances in
+  `ymu/archer1_le/atk_1.ga`. Checked in the Prologue with "Map Only" (two arrows, 25 -> 14 -> 3). The retargeted
+  motions carry the map motion's own events and were never concerned. A miss (event 1) was not seen in a run.
 * **Colour variants**: every `<model>*.tpl` gets the battle model's base texture (enemy/ally
   palettes of generic classes would lose their colour); fine for the three named units.
 * **Restart needed** to switch, like the other file mods (the FST data is set at DVDInit).

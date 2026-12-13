@@ -124,6 +124,56 @@ struct Battle {
     std::map<std::string, Bytes> motions;   /* weapon pak first, then no.pak */
 };
 
+/* Battle attacks with a projectile (bow, crossbow, thrown axe / lance / knife) have no hit event: in the
+   battle scene the arrow reports the hit. The map battle only knows the motion's events (type 5 block,
+   docs/formats/graphics.md 5.3): 1 starts the dodge, 0 applies the damage. Without them the hp stayed
+   unchanged until the motion ended. Add both after the release (event 0x12), as far from it as in the
+   map's own bow attack (ymu/archer1_le/atk_1.ga: 0x12 at frame 38, 1 at 39, 0 at 41). */
+void addHitEvent(Bytes& b) {
+    auto be16 = [&](size_t o) { return (unsigned)(b[o] << 8 | b[o + 1]); };
+    if (b.size() < 0x30 || !b[8]) return;
+    size_t node = be32(&b[0]), blk = 0;
+    for (int guard = 0; node && node + 12 <= b.size() && guard < 64; guard++) {
+        if (be32(&b[node]) == 5) { blk = be32(&b[node + 4]); break; }
+        node = be32(&b[node + 8]);
+    }
+    if (!blk || blk + 8 > b.size()) return;
+    struct Set { unsigned frame; Bytes raw; };   /* u16 frame, u8, u8 count, {u16 id, s16 value}[count] */
+    std::vector<Set> sets;
+    unsigned n = be16(blk), end = be32(&b[0x18]);
+    int release = -1;
+    for (unsigned i = 0; i < n; i++) {
+        if (blk + 8 + 2 * i + 2 > b.size()) return;
+        unsigned rel = be16(blk + 8 + 2 * i);
+        if (rel == 0xFFFF) continue;
+        size_t o = blk + rel;
+        if (o + 4 > b.size() || o + 4 + 4 * (size_t)b[o + 3] > b.size()) return;
+        for (unsigned k = 0; k < b[o + 3]; k++) {
+            unsigned id = be16(o + 4 + 4 * k);
+            if (id == 0 || id == 2) return;   /* hit, or spell cast: the map battle can use it as it is */
+            if (id == 0x12 && release < 0) release = (int)be16(o);
+        }
+        sets.push_back(Set{be16(o), Bytes(b.begin() + o, b.begin() + o + 4 + 4 * (size_t)b[o + 3])});
+    }
+    if (release < 0 || (unsigned)release + 3 > end) return;
+    for (unsigned id : {1u, 0u}) {
+        unsigned fr = (unsigned)release + (id ? 1 : 3);
+        size_t at = 0;
+        while (at < sets.size() && sets[at].frame <= fr) at++;
+        sets.insert(sets.begin() + at, Set{fr, Bytes{(uint8_t)(fr >> 8), (uint8_t)fr, 0, 1, 0, (uint8_t)id, 0, 0}});
+    }
+    while (b.size() & 3) b.push_back(0);   /* new block at the end of the file */
+    put32(b, node + 4, (uint32_t)b.size());
+    size_t rel = (8 + 2 * sets.size() + 3) & ~(size_t)3;
+    Bytes t(rel, 0);
+    t[0] = (uint8_t)(sets.size() >> 8); t[1] = (uint8_t)sets.size();
+    for (size_t i = 0; i < sets.size(); i++) {
+        t[8 + 2 * i] = (uint8_t)(t.size() >> 8); t[9 + 2 * i] = (uint8_t)t.size();
+        t.insert(t.end(), sets[i].raw.begin(), sets[i].raw.end());
+    }
+    b.insert(b.end(), t.begin(), t.end());
+}
+
 bool loadBattle(Battle& b) {
     std::string dir = "/zu/" + b.id + "/";
     Bytes raw, pk;
@@ -151,7 +201,9 @@ bool loadBattle(Battle& b) {
         for (PackFile& f : m) {
             if (f.name.size() <= suffix.size() || f.name.compare(f.name.size() - suffix.size(), suffix.size(), suffix)) continue;
             std::string k = f.name.substr(0, f.name.size() - suffix.size());
-            if (!b.motions.count(k)) b.motions[k] = std::move(f.data);
+            if (b.motions.count(k)) continue;
+            if (k == "att1" || k == "att2") addHitEvent(f.data);
+            b.motions[k] = std::move(f.data);
         }
     }
     if (b.body.empty() || b.skeleton.empty() || !b.motions.count("pois")) {
