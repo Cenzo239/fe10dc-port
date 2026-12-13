@@ -32,8 +32,8 @@ This roadmap covers the evolution of [MisterPxl/fe10dc-port](https://github.com/
 **Goal**: Make Windows x64 (`win64`) reach full release parity with macOS ARM64, eliminate platform regressions, and establish automated builds and verification.
 
 ### M1.1 — Windows x64 Full Gameplay Verification
-- [ ] Run extended automated bot + `oracle.py` comparisons against Dolphin across Parts I–IV (1-1, 1-2 chests, 1-5 enemy phase, Part II–IV base/prep/combat, Endgame).
-- [ ] Run full `ppcdiff.py` sweeps to confirm `0` remaining Win64 ABI (`float/int`, narrow-to-wide, `r3/x0` → `rax/rcx`) regressions.
+- [~] Run extended automated bot + `oracle.py` comparisons against Dolphin across Parts I–IV (1-1, 1-2 chests, 1-5 enemy phase, Part II–IV base/prep/combat, Endgame). First enemy phase of 28 chapters identical, 15 of them through turn 4 (2026-12-13, ORACLE.md); player moves and attacks replayed on 26 chapters, same random state everywhere; staves, items, shops and recruiting left.
+- [~] (147 of 192 dumps, 0 differences, 2026-12-13) Run full `ppcdiff.py` sweeps to confirm `0` remaining Win64 ABI (`float/int`, narrow-to-wide, `r3/x0` → `rax/rcx`) regressions.
 - [ ] Full interactive playthrough check on Windows: menus, battle animations, THP movies + audio sync, base conversations, shops/convoy, saves & save transfer, rewind, danger zone, mouse + Xbox/PlayStation/Switch controllers.
 - [ ] Fix window-close shutdown stability during active maps (D3D12 / WASAPI teardown).
 

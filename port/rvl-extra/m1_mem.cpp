@@ -68,6 +68,7 @@ void fn_8030E3F4(uint32_t heap, void* p) { (void)heap; (void)p; }
 /* COFF does not resolve undefined weak references to NULL like Mach-O N_WEAK_REF;
    provide M1-only defaults for hooks that fe10_host supplies in other units. */
 int fe10_rng_force = 0;
+int fe10_blink_pin = 0;
 extern const unsigned fe10_data_count = 0;
 extern const struct { unsigned addr; unsigned size; } fe10_data_table[] = {{0, 0}};
 void fe10_verify_note_file(const void* p, unsigned n, const char* name) { (void)p; (void)n; (void)name; }

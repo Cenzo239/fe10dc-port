@@ -14,6 +14,9 @@ struct Blink { u8 p[0x30]; FE10_P32(Face) m30; s16 m34, m36; };
 struct Blink { u8 p[0x30]; Face* m30; s16 m34, m36; };
 #endif
 int fn_80089C88(int);
+#if TARGET_PC
+extern int fe10_blink_pin;   /* bot command `blinkpin` (docs/port/ORACLE.md) */
+#endif
 void fn_800C57B0(Face*, int, int, int, int, int, f32);
 void fn_800C6468(Blink* b) {
     Face* f = b->m30;
@@ -25,7 +28,11 @@ void fn_800C6468(Blink* b) {
     if (b->m36 > 0) {
         b->m36--;
         if (b->m36 == 0) {
+#if TARGET_PC
+            b->m36 = (fe10_blink_pin ? 3 : fn_80089C88(8)) + 1;
+#else
             b->m36 = fn_80089C88(8) + 1;
+#endif
             b->m34 = (b->m34 + 1) & 3;
         }
     }

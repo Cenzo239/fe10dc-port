@@ -31,15 +31,22 @@
      endblock               end of a step group: when unit/near/foe fails, the script continues here
      act U [RMIN] [RMAX] [AVOID] [MINHP] [HOLD]  select unit U (never targeting unit AVOID; skipped below MINHP hp; HOLD 1: only attack what is reachable now, never approach; above 1: the same, only enemy HOLD; -E: approach and attack enemy E only); attack the nearest alive enemy from a tile at weapon
                             range RMIN..RMAX (1..1), else move toward it and Wait
+     army [SKIP] [HOLD]     act 1 2 (HOLD: act's) for every player unit on the map that has not acted, except unit SKIP (0: the first one),
+                            so that the phase does not end by itself. Each action is logged as "did U X Y DOWNS TARGET rng" (the random state before it), which
+                            tools/port/oracle/dolphin_win.py replays in Dolphin (command act, docs/port/ORACLE.md)
      sethp U HP             set unit U's current hp (test setups)
      setexp U EXP           set unit U's exp (test setups: level-ups)
      poke U OFF VAL         set byte OFF of unit U's record (test setups, e.g. stats at +0x119)
+     pokemap OFF VAL        set byte OFF of the map object (lbl_804CB860; rendering tests, e.g. 0x57 = strength of
+                            the reflection in water). Dolphin: writep 804CB860 OFF HEX
      toward X Y [SKIP]      with a unit selected: cursor onto the reachable free tile closest to X,Y
                             by walking cost (never terrain id SKIP); OK yourself
      ready [TIMEOUT]        wait for map control: nudge the d-pad until the cursor moves, else OK
      bgm LABEL              play LABEL as the map music (pool A slot 0; tests of the rewind's music restore)
      tutno 1|0              answer every Yes/No prompt with No (tutorial offers in 1-1)
      rnglow 1|0             the game's random rolls all return 0 (every hit/crit/skill chance succeeds)
+     blinkpin 1|0           portraits blink without drawing random numbers, so a conversation does not move the RNG
+                            (Dolphin: write 38600003 to 800C6518; docs/port/ORACLE.md)
      phase S [TIMEOUT]      end the player phase (map menu End) and wait for the start of phase side S
      rngset A B C           set the game's RNG state (3 x u16; seeded from the clock at boot, so two
                             runs only play the same battles after this, docs/port/ORACLE.md)
@@ -78,6 +85,8 @@ extern "C" {
 extern uint8_t lbl_803CAB38[];
 extern uint8_t lbl_803E7320[];   /* target list of the attack selection, see aimTarget */
 extern uint8_t* lbl_804CB810;
+extern uint32_t lbl_803CA870[];  /* [0]: unit whose command menu is open */
+extern uint32_t lbl_804CB860;   /* map object (fn_8013B9A8) */
 extern uint8_t lbl_803EC898[];
 }
 
@@ -96,6 +105,7 @@ static std::vector<std::string> gBaseMenu;   /* the base camp menu (stays open u
 static signed char* gBaseCur;   /* the Wait after an attack was taken (Canto) */
 
 extern "C" int fe10_rng_force;   /* rnglow */
+extern "C" int fe10_blink_pin;   /* blinkpin */
 extern "C" uint8_t lbl_804CB830;   /* map mode, 1 = fog of war (docs/formats/maps_events.md) */
 extern "C" int fn_800DDAB8(int x, int y);   /* script DoorOpen */
 extern "C" int fn_800DD7C4(int x, int y);   /* script InstantDoorOpen */
@@ -428,7 +438,7 @@ void aimTarget() {
 }
 
 void actStep(const Cmd& c) {
-    static int ph, origX, origY, tIdx, menuSerial0, waitMenu;
+    static int ph, origX, origY, tIdx, menuSerial0, waitMenu, wrongUnit;
     static size_t ci;
     static std::vector<std::pair<int, int>> cand;
     const bool go = c.op == "goto";   /* goto U X Y: walk unit U toward tile X,Y (Seize / Arrive when the menu offers it) */
@@ -438,7 +448,7 @@ void actStep(const Cmd& c) {
     if (go && c.f && lbl_803CAB38[0x10] != c.f) { next(); return; }   /* goto U X Y PERSON MINHP CHAPTER: only in that chapter (GameData +0x10) */
     const bool hold = !go && c.f > 0;
     uint8_t* u = unitPtr(me);
-    if (gStepFrames == 1) { ph = 0; actCheckHit(); }
+    if (gStepFrames == 1) { ph = 0; wrongUnit = 0; actCheckHit(); }
     if (!u || !*(uint32_t*)(u + 0xEC) || unitSide(u) != 0 || (*(uint32_t*)(u + 0x10C) & 0x4010) || (go && c.d && *(uint32_t*)(u + 0xEC) != (uint32_t)c.d)) {   /* goto U X Y PERSON: only while U is that person (chapter changed) */
         if (u && *(uint32_t*)(u + 0xEC) && unitSide(u) != 0 && gStepFrames == 1) fprintf(stderr, "fe10-bot: act: unit %d is not a player unit\n", me);
         else fprintf(stderr, "fe10-bot: act: unit %d not present\n", me);
@@ -668,6 +678,12 @@ void actStep(const Cmd& c) {
         return;
     }
     case 4: {
+        if (lbl_803CA870[0] != (uint32_t)(uintptr_t)u && wrongUnit++ < 2) {   /* OK was pressed on another unit */
+            fprintf(stderr, "fe10-bot: act %d: another unit is selected, again\n", me);
+            for (int i = 0; i < 3; i++) queue(0x200, 4, 40);
+            ph = 0;
+            return;
+        }
         uint8_t* t = unitPtr(tIdx);
         ux = cand[ci].first;
         uy = cand[ci].second;
@@ -697,6 +713,7 @@ void actStep(const Cmd& c) {
         }
         if (att) {
             fprintf(stderr, "fe10-bot: act %d: attack unit %d from %d,%d\n", me, tIdx, ux, uy);
+            fprintf(stderr, "fe10-bot: did %d %d %d %d %d rng %04x%04x%04x\n", me, ux, uy, ai, tIdx, lbl_804CB5D0[0], lbl_804CB5D0[1], lbl_804CB5D0[2]);
             gActHit = {me, tIdx, *(uint32_t*)(u + 0xEC), *(uint32_t*)(t + 0xEC), (int8_t)t[0x114]};
             queue(0xFFFFFFFFu, 0, 3);
             for (int i = 0; i < ai; i++) queue(0x1, 4, 40);
@@ -719,6 +736,7 @@ void actStep(const Cmd& c) {
             if (getenv("FE10_BOT_SHOTS")) gShotReq = true;
             queue(0xFFFFFFFFu, 0, 5);
             if (wi < 0) wi = (int)gMenu.size() - 1;   /* Wait is the last entry */
+            fprintf(stderr, "fe10-bot: did %d %d %d %d 0 rng %04x%04x%04x\n", me, ux, uy, wi, lbl_804CB5D0[0], lbl_804CB5D0[1], lbl_804CB5D0[2]);
             for (int i = 0; i < wi; i++) queue(0x1, 4, 40);
             queue(0xFFFFFFFFu, 0, 3);
             queue(0xFFFFFFFFu, 0, 5);
@@ -761,7 +779,7 @@ void step() {
             if (gMenuSerial != gMarkSerial && w >= 0 && !mapMenu && !gCantoDone) {
                 /* Canto (flying units, Part 2): after the attack the unit may move again; OK on its own tile
                    opened its menu (Order|Wait): take Wait so the turn can go on */
-                fprintf(stderr, "fe10-bot: canto: Wait\n");
+                fprintf(stderr, "fe10-bot: canto: Wait (did canto %d)\n", w);
                 std::vector<QP> w2;
                 for (int k = 0; k < w; k++) w2.push_back({0x1, 4, 40});
                 w2.push_back({0x100, 4, 90});
@@ -783,6 +801,29 @@ void step() {
         if (gStepFrames > 8000 && gStepFrames % 150 == 0) press(0x100, 4);
         if (gStepFrames > 30000) { fprintf(stderr, "fe10-bot: act %lld: stuck, skipped (frame %d)\n", c.a, gFrame); gQueue.clear(); next(); return; }
         actStep(c);
+        return;
+    }
+    if (c.op == "army") {
+        std::vector<Cmd> acts;
+        int skip = (int)c.a;
+        for (int i = 1; i <= 0xFE; i++) {
+            uint8_t* u = unitPtr(i);
+            if (!u || !*(uint32_t*)(u + 0xEC) || unitSide(u) != 0 || (int8_t)u[0x114] <= 0 || !(u[0x102] | u[0x103]) ||
+                (*(uint32_t*)(u + 0x10C) & 0x84011) || !(*(uint32_t*)(u + 0x10C) & 0x400)) continue;
+            if (!skip) skip = i;
+            if (i == skip) continue;
+            Cmd a;
+            a.op = "act", a.a = i, a.b = 1, a.c = 2, a.f = c.b;
+            acts.push_back(a);
+        }
+        fprintf(stderr, "fe10-bot: army: %zu units act, unit %d does not (turn %d)\n", acts.size(), skip, (int)*(uint16_t*)(lbl_803CAB38 + 0x12));
+        gCmds.insert(gCmds.begin() + (long)gPc + 1, acts.begin(), acts.end());   /* invalidates c */
+        next();
+        return;
+    }
+    if (c.op == "pokemap") {
+        if (lbl_804CB860) ((uint8_t*)fe10_p32(lbl_804CB860))[c.a] = (uint8_t)c.b;
+        next();
         return;
     }
     if (c.op == "wait") {
@@ -1165,6 +1206,9 @@ void step() {
         int played = turn - base + 1;
         if (played >= c.a) { fprintf(stderr, "fe10-bot: winafter %lld: turn %d (%d on this map), setflag gf_complete\n", c.a, turn, played); fn_8009317C("gf_complete"); }
         next();
+    } else if (c.op == "blinkpin") {
+        fe10_blink_pin = c.a != 0;
+        next();
     } else if (c.op == "rnglow") {
         fe10_rng_force = c.a != 0;
         next();
@@ -1350,6 +1394,7 @@ void step() {
 }
 } // namespace
 
+extern "C" int fe10_blink_pin = 0;   /* blinkpin: read by fn_800C6468 */
 extern "C" int fe10_rng_force = 0;   /* read by the game's rnd() (rD fn_80089AA8.cpp) */
 
 extern "C" void fe10_bot_menu_proc(void* proc, int curOff) {

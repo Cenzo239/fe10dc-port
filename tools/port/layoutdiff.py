@@ -67,6 +67,8 @@ def commands(build):
     them most wip/equiv files). Every compile entry whose source (wrapper -> wrapped file)
     owns a function in hostgen/selection.tsv or appears in objects.txt is taken."""
     db = json.load(open(os.path.join(build, "compile_commands.json")))
+    if os.name == "nt":
+        return commands_nt(build, db)
     objs = [l.strip() for l in open(os.path.join(build, "hostgen", "objects.txt")) if l.strip()]
     live = set()
     for o in objs:
@@ -87,6 +89,47 @@ def commands(build):
         if rel in live and rel not in seen:
             seen.add(rel)
             out.append((rel, e))
+    return out
+
+
+def commands_nt(build, db):
+    """Windows: objects are .obj, and the build compiles generated copies (win64_abi/) and wrappers
+    (cxxwrap/) of the sources. The original files are compared, without the generated shims."""
+    live = set()
+    for l in open(os.path.join(build, "hostgen", "objects.txt")):
+        m = re.search(r"/(src/game/.*?)(\.cpp)?\.o(bj)?$", l.strip().replace("\\", "/"))
+        if m:
+            live.add(m.group(1) + (m.group(2) or "" if "/cxxwrap/" not in l.replace("\\", "/") else ""))
+    sel = os.path.join(build, "hostgen", "selection.tsv")
+    if os.path.exists(sel):
+        for l in open(sel):
+            f = l.rstrip("\n").split("\t")
+            if len(f) > 1 and not l.startswith("#") and f[1].startswith("src/game/"):
+                live.add(f[1])
+    wrap = os.path.join(build, "layoutdiff", "wrap").replace("\\", "/")
+    out, seen = [], set()
+    for e in db:
+        f = e["file"].replace("\\", "/")
+        m = re.search(r"/(src/game/.*)$", f)
+        if not m:
+            continue
+        rel = m.group(1)
+        cxx = "/cxxwrap/" in f and rel.endswith(".cpp")
+        if cxx:
+            rel = rel[:-4]
+        if rel not in live or rel in seen:
+            continue
+        seen.add(rel)
+        src = ROOT.replace("\\", "/") + "/" + rel
+        if cxx:
+            w = os.path.join(ROOT, wrap, rel + ".cpp")
+            os.makedirs(os.path.dirname(w), exist_ok=True)
+            with open(w, "w") as o:
+                o.write('extern "C" {\n#include "%s"\n}\n' % src)
+            src = w.replace("\\", "/")
+        cmd = e["command"].replace('\\"', "\0").replace("\\", "/").replace("\0", '\\"')
+        cmd = re.sub(r"-I\S*/win64_abi/src\s", "", cmd).replace(f, src)
+        out.append((rel, dict(e, command=cmd, file=src)))
     return out
 
 
@@ -123,6 +166,8 @@ def host_wii_argv(entry, compat):
         wii.append(a)
         i += 1
     src = entry["file"]
+    if "-arch" not in argv:     # no Apple clang: the host is the compiler's default target
+        wii.insert(1, "--target=powerpc-unknown-eabi")
     return host + DUMP + [src], wii + DUMP + [src]
 
 
@@ -188,7 +233,7 @@ def keyed(recs):
             path = m.group(1) or m.group(4)
             if not os.path.realpath(path).startswith(os.path.join(ROOT, "src")):
                 continue
-            rel = os.path.relpath(os.path.realpath(path), ROOT)
+            rel = os.path.relpath(os.path.realpath(path), ROOT).replace(os.sep, "/")
             k = "%s#%d" % (rel, ordn[rel])
             ordn[rel] += 1
             r["loc"] = rel
@@ -340,7 +385,7 @@ def main():
     open(compat, "w").write(WII_COMPAT)
     cmds = commands(build)
     if a.files:
-        want = {os.path.relpath(os.path.realpath(f), ROOT) for f in a.files}
+        want = {os.path.relpath(os.path.realpath(f), ROOT).replace(os.sep, "/") for f in a.files}
         cmds = [c for c in cmds if c[0] in want]
     # files that provide at least one selected function (others only weak duplicates)
     used = defaultdict(int)
