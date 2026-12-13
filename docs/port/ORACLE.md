@@ -711,9 +711,9 @@ back to the sources: 3,061 files.
 |---|---|---|
 | 5 7 8 10 11 14 15 16 20 21 22 23 26 27 29 30 32 35 38 44 47 50 | preparations or base | 0 differences |
 | 19 25 41 | preparations / base | only unit +0x58 of 1-3 units, a 3.6e-10 that is 1 ulp off |
-| 6 | preparations | only flag 120, set in the port: the bot answers the tutorial question (likely, not traced) |
-| 17 | base | only bit 0 of the u16 at unit +0x00 of 11 player units: not traced |
-| 28 | base | only the facing of one unit (PID_ERINCIA) after the opening scene, which the Dolphin script skips: not traced |
+| 6 | preparations | only flag 120, set when a unit menu first opens, which the bot did before the dump |
+| 17 | base | only bit 0 of the u16 at unit +0x00 of 11 player units: script, see "Differences made by the scripts" |
+| 28 | base | only the facing of one unit (PID_ERINCIA) after the opening scene, which the Dolphin script skips: same section |
 | 9 | preparations | t1 0 differences; the enemy phase ends in a game over on both sides with one random state, not compared with another |
 | 51 52 | preparations | not compared (the script removed units in Choose Units; the save runs on into the next chapter) |
 
@@ -731,9 +731,9 @@ dump that both sides reached, so every attack, critical hit, skill and level-up 
 | 16 20 21 22 26 27 29 30 35 44 | turn 4 | 0 differences |
 | 15 | turn 4 | only a heap address kept at unit +0x3C4 |
 | 19 25 | turn 4 | the 1 ulp of +0x58 |
-| 17 38 | turn 4 | bit 0 of unit +0x00, and +0x37E on id 38 from turn 4: see below |
+| 17 38 | turn 4 | bit 0 of unit +0x00, and +0x37E on id 38 from turn 4: made by the script, see below |
 | 7 11 47 | turn 3 | 0 differences |
-| 6 | turn 3 | flag 120 at turn 1, support points of four units at turn 2 (not traced), 0 differences at turn 3 |
+| 6 | turn 3 | flag 120 at turn 1, support points of four units at turn 2 (made by the script, see below), 0 differences at turn 3 |
 | 28 | turn 3 | the facing of PID_ERINCIA |
 | 5 8 10 14 23 32 50 | turn 2 | 0 differences |
 | 41 | turn 2 | the 1 ulp of +0x58 |
@@ -772,7 +772,7 @@ Three bugs, all fixed, all in shared code:
     help text over 10 characters was taken for an empty short string (pattern 24). Same mistake in the destructor in `fn_8024BCAC`
     (found by reading).
 
-Not compared: ripple of ids 1, 7, 10, 23, 24 and of battle backgrounds, player laguz and transformation in battle, cinematic bars,
+Not compared: ripple of ids 1, 23, 24 and of battle backgrounds, cinematic bars,
 the `P` text command, other users of tinted palettes.
 
 ### Player actions replayed (2026-12-13)
@@ -812,21 +812,41 @@ One scenario each, Hard, same script on both sides: **same random state at every
 | chest | 5 | opened by Sothe over 3 turns |
 | shifting | 16 | Shift command and stone, then an enemy phase |
 | recruiting | 12 | Marcia talks to Haar at turn 5, Haar joins |
-| talk without army change | 6 | one bit of `gamestate` set in the port only at turn 1, gone at the next dump; not traced |
+| talk without army change | 6 | flag 120, set when a unit menu first opens: the bot had opened one before the first dump |
 
 Test setups, identical on both sides: refilled hp, set laguz gauge, held enemies, extra movement for one unit. Not covered: forge,
-the revert command, other staves than healing, skills chosen by the player. With the opening event of id 12 skipped by `+` instead
-of OK, the enemies' rolled stats differed between the two sides; not traced.
+the revert command, other staves than healing, skills chosen by the player.
+
+### Differences made by the scripts (2026-12-13)
+
+The small differences left open above were traced by running Dolphin again with another script. None comes from the port:
+
+| id | difference | cause | after the change |
+|---|---|---|---|
+| 12 | rolled stats of the enemies | Dolphin skipped the opening event with `+` and set the random state after the load; the port played the event | 0 differences with `+` on both sides, and with OK on both sides |
+| 17 | bit 0 of unit +0x00, 11 units | Dolphin skipped the opening event with `+` (command `fight`) | 0 differences with OK only |
+| 28 | facing of PID_ERINCIA | same | 0 differences with OK only |
+| 38 | unit +0x37E and bit 0 of +0x00 at turn 4 | the command `ready` pressed keys on the map and opened something that drops the map model (which screen was not identified) | 0 differences at turn 4 without `ready` |
+| 6 | support points at turn 2 | `ready` pressed OK on a unit, whose first menu entry is Converse (deduced, not seen); two Dolphin runs differ from each other in the same way | 0 differences against the run without `ready` (flag 120 aside) |
+
+So an event skipped with `+` leaves another state than one that is played, on the Wii too: both sides must do the same. And take the Dolphin dump before
+`ready`, or check the picture: it presses OK when the cursor does not answer.
+
+### Second static pass, laguz pictures (2026-12-13)
+
+- **Virtual call with a missing argument**, in shared code: `fn_8004BEA4` (state of a row in the list of a unit's skills, shown when a unit gets a skill it has no
+  room for) calls slot 0x58, `fn_8006A70C(list, unit, index)`, and the Wii leaves the index in r5. The port passed no index, so the row
+  state could be that of another skill or "empty". Fixed from the disassembly; that list was not opened in the game.
+- The rest of the pass found nothing: of 7,509 vtable slots, 15 have no game source, all in the sound library and never called by the port; 47 calls whose
+  object has an unknown class were read in the disassembly, none wrong.
+- Pictures the same on both sides: a player laguz (id 16: Shift, MAX gauge, transformation, full battle scene), ripple of ids 7 (a small corner of
+  the river only) and 10 (night map, judged by eye). Id 23 showed no water.
 
 ### Still open
-
-- Ids 17 and 38: `fn_8013A054`, which frees the map model, also clears unit +0x37E. On id 38 Dolphin did that between turns 3 and 4 and the port did not, so
-  an event there drops and reloads the map in Dolphin only. Positions, hp and the random state are the same. Not traced.
 
 - `rN_8025EEF0/fn_8026C1C8.cpp` (reading a *Path of Radiance* save): its `Reader` is smaller than the `MemStream` that `fn_8008A4B0` writes
   into it, and it is passed as a native polymorphic `Buf`. Found by reading; the port has no way to reach that screen with data today.
 - A functor is written in one file and read in another, so `layoutdiff.py` cannot see mistakes like fix 4. The vtables of 95 such objects were
   listed and about 70 checked by hand (2026-12-13): fix 4 was the only wrong one that the game uses. A second static pass screened 40 more
-  (167 methods, raw offsets and layouts, not every body read): no other wrong offset. Not checked: method slots without a selected source
-  (`fn_8007A96C`..`fn_8007AD5C`, `fn_8025F2A0`, `fn_8025F31C`, `fn_802A5F24`..`fn_802A6800`) and vtables built without a direct `lbl_`
-  reference.
+  (167 methods, raw offsets and layouts, not every body read): no other wrong offset. Not checked: vtables built without a direct
+  `lbl_` reference.
