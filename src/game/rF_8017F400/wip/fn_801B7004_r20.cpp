@@ -229,7 +229,11 @@ void fn_801B7004(LView* p) {
                 if (*(u32*)(u + 0x10C) & 0x200000) col = 3;
                 else if ((*(u32*)(u + 0x10C) & 0x400000) == 0) col = 0;
                 break;
+#if TARGET_PC
+            case 4: /* 801B70E4: modes 0, 3 and 5+ keep colour 1 */
+#else
             default:
+#endif
                 if (*(u32*)(u + 0x10C) & 0x200000) col = 3;
                 else if (*(u32*)(u + 0x10C) & 0x10000) col = 0x3F;
                 break;
