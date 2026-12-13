@@ -11,7 +11,11 @@ typedef union PSlot {
     f32 f;
     u16 h;
     GXColor c;
+#if TARGET_PC
+    FE10_P32(void) p;   /* 4-byte slot, as in fn_800FCA40.c */
+#else
     void* p;
+#endif
 } PSlot;
 
 #if TARGET_PC   /* Wii layout: 32-bit pointer slots */

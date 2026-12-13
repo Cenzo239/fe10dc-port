@@ -77,6 +77,18 @@ public:
 };
 #endif
 
+#if TARGET_PC
+struct WinA {   /* the menu process (rK menu.h MenuProc): Wii layout */
+    u8 pad[0x18];
+    struct Sub { u8 pad[0x54]; u8 b54; };
+    FE10_P32(Sub) p18;
+    u8 pad1C[0x20];
+    FE10_P32(VP4) p3C;
+    u8 b40[0x66];
+    s8 sA6;
+};
+static_assert(__builtin_offsetof(WinA, p3C) == 0x3C && __builtin_offsetof(WinA, sA6) == 0xA6, "WinA");
+#else
 struct WinA {
     u8 pad[0x18];
     struct Sub { u8 pad[0x54]; u8 b54; }* p18;
@@ -85,6 +97,7 @@ struct WinA {
     u8 b40[0x66];
     s8 sA6;
 };
+#endif
 
 #if TARGET_PC
 struct WinB {
