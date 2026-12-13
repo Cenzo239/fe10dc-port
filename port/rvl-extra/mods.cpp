@@ -378,7 +378,11 @@ void textMenu(bool& changed) {
    aspect = stretch | 4:3 | 16:9          screen shape (docs/port/WIDESCREEN.md): stretch and 4:3
                                           switch live; 16:9 changes what the game draws, restart */
 constexpr const char* kResVals[] = {"window", "1", "2", "3", "4", "6", "8"};
+#ifdef _WIN32
+constexpr const char* kResNames[] = {"Window", "1x (Original)", "2x", "3x", "4x", "6x", "8x"};
+#else
 constexpr const char* kResNames[] = {"Window (Retina)", "1x (Original)", "2x", "3x", "4x", "6x", "8x"};
+#endif
 constexpr int kNumRes = 7;   /* 6x/8x are above a Retina window: supersampling (the frame is
                                 drawn larger and filtered down when shown, smoother edges) */
 int resIndex() {
@@ -959,7 +963,7 @@ void fe10_rows_mods(GRows& r) {
     r.push_back(grow_action("Open mods folder", [] {
         fe10_texpack_open_mods_dir();
         fe10_menu_sound("SFX_SYS_SELECT1");
-    }, "Shows the mods folder in the Finder: drop texture packs or other mods here, then Rescan."));
+    }, "Shows the mods folder: drop texture packs or other mods here, then Rescan."));
     r.push_back(grow_action("Rescan mods folder", [] {
         rescanMods();
         fe10_menu_sound("SFX_SYS_SELECT1");

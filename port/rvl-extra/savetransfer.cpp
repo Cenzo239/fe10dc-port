@@ -74,6 +74,12 @@
 #include <mach-o/dyld.h>
 #endif
 
+#ifdef _WIN32
+#define FE10_FILE_MANAGER "Explorer"
+#else
+#define FE10_FILE_MANAGER "Finder"
+#endif
+
 extern "C" const char* fe10_nand_data_dir(void);              /* nand_host.cpp */
 extern "C" int fe10_nand_busy(void);
 extern "C" int fe10_nand_backup(const char* why, char* out, int size);
@@ -1015,9 +1021,9 @@ void fe10_rows_saves(GRows& r) {
         d.enabled = !gBusy;
         r.push_back(d);
     }
-    r.push_back(grow_action("Show Backups in Finder", [] { openInFinder(backupsDir()); },
+    r.push_back(grow_action("Show Backups in " FE10_FILE_MANAGER, [] { openInFinder(backupsDir()); },
                             "Copies of your saves: made at every start, before saving (every 10 minutes) and before every import."));
-    r.push_back(grow_action("Show Save Folder in Finder", [] { openInFinder(localDir()); },
+    r.push_back(grow_action("Show Save Folder in " FE10_FILE_MANAGER, [] { openInFinder(localDir()); },
                             "The folder the game saves to (FE10_US.dat, banner.bin)."));
     GRow n = grow_info("Dolphin: right-click the game, Open Wii Save Folder, and copy FE10_US.dat (and banner.bin) "
                        "from or into it while Dolphin is closed.");
@@ -1055,7 +1061,7 @@ void fe10_saves_menu(void) {
         ImGui::PopID();
     }
     ImGui::EndDisabled();
-    if (ImGui::Button("Show backups in Finder")) openInFinder(backupsDir());
+    if (ImGui::Button("Show backups in " FE10_FILE_MANAGER)) openInFinder(backupsDir());
     ImGui::SameLine();
     if (ImGui::Button("Show save folder")) openInFinder(localDir());
     ImGui::TextDisabled("Before every import all saves are copied to save_backups; the game restarts after an import.");
