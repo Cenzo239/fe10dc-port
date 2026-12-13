@@ -79,7 +79,11 @@ static inline BB* mkB() {
         b->x50 = 0;
         b->x51 = 1;
         b->x52 = 0;
+#if TARGET_PC   /* the original does this; the draft does not */
+        b->x54 = 2.0f;
+#else
         b->x54 = 0.5f;
+#endif
         b->x7a = -0x8000;
         b->x7c = -0x8000;
         b->x7e = 0;

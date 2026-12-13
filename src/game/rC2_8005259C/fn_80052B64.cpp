@@ -80,8 +80,9 @@ extern "C" void fn_80052B64(void* p) {
     /* port shortcuts (input.cpp): Next unit (RT) = the game's own B+2 jump to the next unit
        that has not moved; Wii B (Y) tapped alone toggles the mod menu's danger zone, with the
        sounds of marking / unmarking one enemy */
-    if (fe10_input_take_next_unit()) m |= 0x1000;
-    if (fe10_input_take_b_tap()) {
+    int demo = lbl_804CB700 & 0x820;   /* a tutorial demonstration plays the pad itself (mouse.cpp demo()) */
+    if (fe10_input_take_next_unit() && !demo) m |= 0x1000;
+    if (fe10_input_take_b_tap() && !demo) {
         fn_80253EE4(lbl_80361B8C + (fe10_map_danger_toggle() ? 0x1c : 0x4c), 0.0f);
         return;
     }

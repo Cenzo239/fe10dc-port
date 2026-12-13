@@ -140,6 +140,15 @@ map tile for touch (the mouse code below has the transform).
   update in `fe10_mouse_select(1/0)`: then only tiles in the candidate TileList `lbl_803E7320`
   (`fn_800CFCB4`) count, hover elsewhere leaves the cursor, a click there is dropped. Map selections where the cursor hook does not run but the cursor is shown:
   `cycle()` presses the d-pad toward the clicked tile until the cursor is there.
+- **Tutorial demonstrations and scripted scenes** (2026-12-13): while the game plays its own button
+  presses (flags `lbl_804CB700` 0x20, set by TutPadActor `fn_800A286C`, and 0x800, set by
+  `fn_800A307C`), it wipes the pad each frame. The mouse used to set the map cursor and menu rows
+  directly, past that lock: in the prologue's first tutorial, moving the mouse led the scripted
+  presses into the wrong menus and the game stopped. Now the mouse points at nothing during these
+  scenes and a click is a plain Confirm, wiped like the pad's. The port's next-unit and danger-zone
+  shortcuts (`fn_80052B64`) wait too. Checked with simulated mouse moves
+  (`FE10_MOUSE_SIM`): same cursor path as without a mouse, the demonstration ends, and the mouse
+  works again afterwards.
 - **rI grid lists** (`fn_801E82D4`, focused widget: Support unit grid, other unit/item lists):
   `fe10_mouse_grid` maps the mouse to a cell (origin +0x1E/+0x20, cell v44() x +0x5E, columns
   +0x5C, top row +0x5A, count +0x70) and the game's own `fn_801E77E8` sets the cursor.

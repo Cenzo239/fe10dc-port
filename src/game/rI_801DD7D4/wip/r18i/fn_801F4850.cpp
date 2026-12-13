@@ -156,7 +156,11 @@ static inline M13C* newBox() {
         o->w.vt = lbl_8038DD34;
         o->a4c = 0;
         o->a50 = 0; o->a51 = 1; o->a52 = 0;
+#if TARGET_PC   /* the original does this; the draft does not */
+        o->a54 = 2.0f;
+#else
         o->a54 = 0.5f;
+#endif
         o->a8a = -0x8000; o->a8c = -0x8000; o->a8e = 0;
         o->a90 = 0.0f;
         o->a94 = 0; o->a96 = 0;

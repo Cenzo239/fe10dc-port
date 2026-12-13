@@ -472,7 +472,11 @@ void fn_801BD420(int v, int plus, f32 x, f32 y) {
         n = fn_8028DB44(v);
         arch = lbl_804CB588;
         f = 1.0f + (f32)fn_80295940(6.2831855f * (fn_8017F990(0, 3000) / 3000.0f));
+#if TARGET_PC   /* the original does this; the draft does not */
+        if (plus) a = 24.0f * f; else a = 0xFF;
+#else
         if (plus) a = 127.0f * f; else a = 0xFF;
+#endif
         fl = 0x11;
         if (plus) fl = 0x51;
         {
@@ -487,8 +491,13 @@ GXColor2 c = {a, a, a, 0xFF};
         len = strlen(buf);
         {
         s16 sv = v > 0 ? 0 : 0x14;
+#if TARGET_PC   /* the original does this; the draft does not */
+        py = 2.0f + y;
+        px = 13.0f + x;
+#else
         py = 4.0f + y;
         px = 10.0f + x;
+#endif
         s = buf;
         for (i = 0; i < len; i++, s++) {
             GXColor2 c = {a, a, a, 0xFF};

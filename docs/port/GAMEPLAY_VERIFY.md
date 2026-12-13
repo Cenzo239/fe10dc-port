@@ -118,3 +118,28 @@ Open (reported to the struct thread): rN fn_8026C1C8 / rF fn_801959A0 save-data-
 - grep "raw wide-area" over all round-6 logs (1-1, 1-5, endgame 8 turns each, 1-2 chest run, 1-1 battle diff run): **no hits**.
 ### Regression
 - before and after the 4 vcall fixes: 1-1, 1-5, endgame 8 turns each, no crash; chest run OK; battle differential 1-1: setup 50 / sim 500 / full 500 calls, 0 differences.
+
+## Round 8 (2026-12-13): the drafts never compared
+The port compiles 163 functions from drafts (`src/game/*/wip/`, C written from the assembly that does not give the same bytes). 45 are in the gameplay regions
+of the first audit above. The other 118 (about 44,000 instructions) were read against the original code of `main.dol`, branch by branch, by review
+agents; each difference they reported was then checked again on the assembly before any change. No function called by the game lacks C any more.
+
+Fixed under `TARGET_PC` (so for macOS too; the Wii side of the sources is unchanged, the drafts keep these errors there):
+- **Level-up screen** (`fn_801BD420`): the pulsing `+1` beside a raised stat used 127, 4 and 10 where the original has 24, 2 and 13: white instead of green, and
+  a few pixels off. Checked on pictures before and after.
+- **Path of Radiance transfer** (`fn_8026D0F8`): each support pair is written once, in the alphabetical order of the names, compared as one 32-bit number. On a little-endian
+  host that order was wrong for 1,153 of the 2,415 possible pairs; of the five flags the map scripts test, three (`FLG_8_CHAP_ZIHARK_A`,
+  `FLG_8_ELAICE_ZIHARK_A`, `FLG_8_JILL_LETHE_A`) were written the other way round, so their scenes could not start. Not played: no transfer data here.
+- **Camera after a map scene** (`fn_800DC824`, `fn_800DC9D4`): the saved look-at target was not restored (the drafts said so in their header). Not seen on pictures.
+- **Skills screen** (`fn_80227DFC`, `fn_802286A4`): a window flag not cleared, and one window not moved when removing a skill. Same pictures before and after.
+- **Item lists with tabs** (`fn_801F2954`, `fn_801F4850`, `fn_80202344`): drawing depth 0.5 instead of 2.0. Pictures differ by some 30 pixels on the hand.
+- **`#F01` lines** (`fn_8014EABC`, `fn_8014FF44`, not drafts): a text starting with `#F01` is drawn 4 pixels higher; the test compared the characters as a host number and never matched.
+  A search of every compiled source for other four-character constants found only file and heap magics.
+
+Float constants of the 163 drafts and the 268 "equivalent" functions were also compared by script with those of the original (420 functions; the few from `.c` files were only read): after
+the fixes, what is left is arithmetic the compiler folded.
+
+Left as is, without effect in the game: `fn_80246ADC` (banner check reads the save header in memory as big-endian; its result is always overwritten, and nothing calls
+the boot-time version) and `fn_80238FB8` (file thread, idle on PC: writes through the Wii's uncached mirror).
+
+After the changes seven oracle scenarios (shops, trade, forge, staves, Revert, recruitment) were replayed: 0 differences with Dolphin.

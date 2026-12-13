@@ -46,7 +46,7 @@ uint8_t fn_80118098(void* map, signed char x, signed char y); /* tile terrain id
 extern uint8_t lbl_803EC898[];                            /* Map: w, h, x0 y0 x1 y1 */
 extern uint8_t lbl_803CAB38[];                            /* GameData: cursor target +0x934/+0x938 */
 extern uint8_t lbl_803CA870[];                            /* UnitCmdState (rC): action id +0x0C */
-extern uint32_t lbl_804CB700;                             /* map state flags (0x80 cursor locked, 0x400 restricted) */
+extern uint32_t lbl_804CB700;                             /* map state flags (0x80 cursor locked, 0x400 restricted, 0x20 / 0x800 see demo()) */
 extern uint8_t lbl_803E7320[];                            /* tile list of the current map selection (rK) */
 void* fn_800CFCB4(void* list, signed char x, signed char y); /* its entry for a tile, or null */
 }
@@ -356,6 +356,19 @@ struct Cycle {
     int tx, ty, presses, dir, pressFrame;
     float cx, cy;           /* cursor when the press went out */
 } gCyc;
+/* A tutorial demonstration runs (rD fn_800A24F8 sets 0x890): its script plays the pad itself
+   (TutPadActor, rD fn_800A26B0: 0x20 set, the lock 0x80 cleared, the real pad wiped every frame).
+   The mouse does not go through the pad when it places a cursor, so it would move the script's
+   cursor and menus: the next scripted press then lands somewhere else and the game can hang.
+   Until the demonstration is over nothing is pointed at; a click is the plain button (texts). */
+bool demo() {
+    if (!(lbl_804CB700 & 0x820)) return false;
+    gUsedSerial = gMoveSerial;
+    if (gClick == kPending) gClick = kReady, gClickFrame = gFrame;
+    gChase.on = gCyc.on = gIdx.on = gOwn = false;   /* gOwn: the camera is the script's */
+    return true;
+}
+
 uint32_t cycBtn(int dir) {   /* 0 up 1 down 2 left 3 right (screen) -> sideways remote */
     static const uint32_t b[4] = {FE10_BTN_RIGHT, FE10_BTN_LEFT, FE10_BTN_UP, FE10_BTN_DOWN};
     return b[dir & 3];
@@ -453,7 +466,7 @@ static int gridAt(int x0, int y0, int cw, int rh, int cols, int top, int n, int 
     std::lock_guard lk{gM};
     if (lx) *lx = -1;
     gMenuFrame = gFrame;   /* no gauntlet chase over this widget */
-    if (!gEnabled || cw <= 0 || rh <= 0 || cols <= 0 || n <= 0) return -1;
+    if (!gEnabled || cw <= 0 || rh <= 0 || cols <= 0 || n <= 0 || demo()) return -1;
     bool click = gClick == kPending;
     if (!click && !(gHover && gMoveSerial != gUsedSerial)) return -1;
     gUsedSerial = gMoveSerial;
@@ -540,7 +553,7 @@ void fe10_mouse_option_row(void) {
 int fe10_mouse_point(float* x, float* y, const float* m) {
     std::lock_guard lk{gM};
     gMenuFrame = gFrame;
-    if (!gEnabled) return 0;
+    if (!gEnabled || demo()) return 0;
     bool click = gClick == kPending;
     if (!click && !(gHover && gMoveSerial != gUsedSerial)) return 0;
     gUsedSerial = gMoveSerial;
@@ -616,7 +629,7 @@ uint32_t idxPad() {
 /* game thread, every KPAD read: d-pad presses of the gauntlet chase (Wii sideways mask) */
 uint32_t fe10_mouse_pad(void) {
     std::lock_guard lk{gM};
-    if (!gEnabled) return 0;
+    if (!gEnabled || demo()) return 0;
     if (gFrame - gEdgeFrame < 3) return cycBtn(gEdgeDir);
     if (gFrame - gWheelFrame < 3) return cycBtn(gWheelDir);
     if (gFrame - gStepFrame < 3)
@@ -780,7 +793,7 @@ int fe10_mouse_cursor(float cx, float cy, float* x, float* y) {
     std::lock_guard lk{gM};
     gHookFrame = gFrame;
     if (gOwn && (cx != gLastX || cy != gLastY)) gOwn = false;   /* d-pad / stick moved it: the game's camera again */
-    if (!gEnabled || gFrame - gCamFrame > 3) return 0;
+    if (!gEnabled || gFrame - gCamFrame > 3 || demo()) return 0;
     int tx, ty;
     if (gClick == kPending) {
         gClick = kReady, gClickFrame = gFrame;
@@ -855,7 +868,7 @@ void fe10_mouse_cursor_after(void) {
 int fe10_mouse_menu_local(int x, int y, float* lx, float* ly) {
     std::lock_guard lk{gM};
     gMenuFrame = gFrame;
-    if (!gEnabled) return 0;
+    if (!gEnabled || demo()) return 0;
     bool click = gClick == kPending;
     if (!click && !(gHover && gMoveSerial != gUsedSerial)) return 0;
     gUsedSerial = gMoveSerial;

@@ -307,7 +307,12 @@ extern "C" {
 
 static inline void camSet(Cam* c, f32 x, f32 y, f32 z) {} //C
 static inline void camLook(Cam* c, const Vec& v) {
+#if TARGET_PC   /* the look-at target, +0x44 then +0x38 as in the original; the draft leaves it out */
+    c->v44 = v;
+    c->v38 = v;
+#else
     camSet(c, v.x, v.y, v.z);
+#endif
 }
 
 #define RESTORE_A(c, s)                     \
