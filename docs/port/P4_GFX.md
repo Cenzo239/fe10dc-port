@@ -420,3 +420,12 @@ new_game.scn up to the slot, then `press 5300 2` and `press F 2 5` every 400 fra
 Next stop: the demonstration's battle preview (frame ~31000, after "In this case, there's only
 one enemy") crashes in rE fn_800ED918: BtlProc and Handle (fn_800ECCCC.c) are host-layout
 views of Wii-layout objects (`HandleActor(h)` reads a 64-bit pointer from a 32-bit slot).
+
+## Dark lines across portraits (2026-12-12)
+
+A portrait (`Face/*.cms` image 0) has transparent holes where the eyes and the mouth go; `fn_800C5A34` and
+`fn_800C57B0` draw these as sprites exactly the size of the hole. Above 1:1 scale a pixel centre can lie exactly on the
+common edge (at 1440 lines the scale is 45/14: every 14th line of the 608x448 picture): the sprite does not cover its
+bottom edge, the portrait samples the hole, and the background shows as a one-pixel line. Seen with `MICAIAH_B` at
+3440x1440, under one eye and under the mouth. The sprites are now 1/32 unit larger on each side (`TARGET_PC`).
+Before / after with the same dialogue at 3440x1440: 84 of 87 pictures with a line / 0.
