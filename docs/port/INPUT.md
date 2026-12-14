@@ -108,6 +108,23 @@ game reads rotated) and the bindings belong in settings.ini next to the other sw
 Still open: pinch zoom, haptics (item 15), virtual gamepad layout editor (item 12), tap on a
 map tile for touch (the mouse code below has the transform).
 
+## Game pad bits (2026-12-14)
+
+The game's pad object (`lbl_804CB5B8`) does not keep the KPAD core bits. With the sideways flag
+(`lbl_804CB5BC & 1`, set at pad init, `fn_8007A868`) the reader `fn_8007D5B8` / `fn_8007CC1C`
+(`rJ/fn_8007C4B8.cpp`) remaps them, so a mask such as `0x800` in game code is not Wii A:
+
+| Wii button | game bit | | Wii button | game bit |
+|---|---|---|---|---|
+| 2 | 0x400 | | A | 0x10 (B held: 0x40) |
+| 1 | 0x800 | | + | 0x4000 |
+| − | 0x100 | | HOME | 0x10000 |
+
+Skips, read from the code, not tested in game:
+
+- Event scene: `+` (`fn_8009E2C8` tests `0x4000`, unless `lbl_804CB700 & 0x84`), then `fn_8009DF90`.
+- Conversation: `fn_8014D220` tests `0x800` (Wii 1).
+
 ## Mouse (2026-11-22, `port/rvl-extra/mouse.cpp`)
 
 - **Map:** moving the mouse puts the map cursor on the tile under it; a left click puts it there

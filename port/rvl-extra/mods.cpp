@@ -322,7 +322,7 @@ void tempoMenu(bool& changed) {
     static const char* kE4V[] = {"1", "2", "3", "5"};
     static const char* kE4N[] = {"1x", "2x", "3x", "5x"};
     changed |= radioRow("Enemy phase", "speed.enemy", kE4V, kE4N, 4);
-    bool eb = fe10_setting_bool("speed.enemy_button", 1) != 0;
+    bool eb = fe10_setting_bool("speed.enemy_button", 0) != 0;
     if (ImGui::Checkbox("A button changes the enemy phase speed", &eb)) {
         fe10_setting_set("speed.enemy_button", eb ? "on" : "off");
         changed = true;
@@ -365,7 +365,7 @@ void textMenu(bool& changed) {
     changed |= onOff("Skip read dialogue", "text.skip_read",
                      "Conversations whose text was already shown in full skip themselves "
                      "(like pressing the skip button). New conversations play normally.");
-    ImGui::TextDisabled("Cutscenes and movies: skip button as in the original (Wii A, key Q).");
+    ImGui::TextDisabled("Cutscenes: skip with Wii + as in the original (default key P, pad Start).");
 }
 
 /* ---- graphics (settings.ini [graphics]) ----
@@ -978,7 +978,7 @@ void fe10_rows_tempo(GRows& r) {
     r.push_back(grow_choice("Enemy phase", "speed.enemy", {"1", "2", "3", "5"}, {"1x", "2x", "3x", "5x"},
                             "Speed of the enemy and allied phases, their battles included."));
     r.push_back(grow_toggle("A changes enemy speed", "speed.enemy_button",
-                            "During the enemy phase, each press of A (Confirm) switches 1x, 2x, 3x, 5x, 1x.", 1));
+                            "During the enemy phase, each press of A (Confirm) switches 1x, 2x, 3x, 5x, 1x.", 0));
     r.push_back(grow_choice("EXP and level-up", "speed.windows", {"1", "2", "3"}, {"1x", "2x", "3x"},
                             "Speed of the EXP bar and the level-up window."));
     r.push_back(grow_info("Dialogue always runs at normal speed; the turbo button overrides all of these."));
@@ -993,7 +993,7 @@ void fe10_rows_text(GRows& r) {
                             "Pages turn by themselves after a reading pause; long pages wait longer."));
     r.push_back(grow_toggle("Skip read dialogue", "text.skip_read",
                             "Conversations already shown in full skip themselves. New conversations play normally."));
-    r.push_back(grow_info("Cutscenes and movies: skip button as in the original (Wii A)."));
+    r.push_back(grow_info("Cutscenes: skip with Wii + as in the original."));
 }
 
 void fe10_rows_map(GRows& r) {
