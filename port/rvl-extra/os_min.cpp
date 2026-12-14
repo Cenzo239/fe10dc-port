@@ -1932,6 +1932,6 @@ extern "C" void* fe10_pool(const void* base, unsigned off) {
 }
 
 #if defined(_WIN32) && !defined(FE10_AURORA)
-/* Headless builds do not compile gx_aurora.cpp; provide a no-op default for this weak hook. */
-extern "C" void fe10_trace_alloc(void*, unsigned) {}
+/* Headless builds and fe10data_dump do not compile gx_aurora.cpp; provide a no-op default for this weak hook. */
+extern "C" void fe10_trace_alloc(void*, int) {}
 #endif

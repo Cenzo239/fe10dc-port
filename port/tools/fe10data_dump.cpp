@@ -41,7 +41,8 @@ static uint8_t u8at(const uint8_t* p, int o) { return p[o]; }
 static int s8at(const uint8_t* p, int o) { return (int8_t)p[o]; }
 static uint16_t u16at(const uint8_t* p, int o) { uint16_t v; memcpy(&v, p + o, 2); return v; }
 static uint32_t u32at(const uint8_t* p, int o) { uint32_t v; memcpy(&v, p + o, 4); return v; }
-static uint64_t u64at(const uint8_t* p, int o) { uint64_t v; memcpy(&v, p + o, 8); return v; }
+/* 64-bit fields keep the Wii word order, high word first (fe10/endian.h fe10_wii_u64) */
+static uint64_t u64at(const uint8_t* p, int o) { return (uint64_t)u32at(p, o) << 32 | u32at(p, o + 4); }
 static const uint8_t* ptrat(const uint8_t* p, int o) {
     uint32_t v = u32at(p, o);
     return v ? (const uint8_t*)(fe10_win + v) : nullptr;

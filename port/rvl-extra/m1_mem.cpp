@@ -75,8 +75,9 @@ void fe10_verify_note_file(const void* p, unsigned n, const char* name) { (void)
 void* fe10_heap_overflow_alloc(void* h, unsigned size, int align, int tail) { (void)h; (void)size; (void)align; (void)tail; return NULL; }
 int fe10_heap_overflow_free(void* p) { (void)p; return 0; }
 void fe10_heap_overflow_drop(void* h) { (void)h; }
-void fe10_trace_alloc(void* p, unsigned size, int isFree) { (void)p; (void)size; (void)isFree; }
 void fe10_mem2_extend(void* h, unsigned extra) { (void)h; (void)extra; }
+void fe10_heapover_reserve(void) {}           /* heapover.cpp: no overflow regions here */
+void fe10_win64_preempt_trampoline(void) {}   /* os_rvl.cpp: no timer thread here, only the address is compared */
 void fe10_bm_heap_reset(void* h) { (void)h; }
 #endif
 
