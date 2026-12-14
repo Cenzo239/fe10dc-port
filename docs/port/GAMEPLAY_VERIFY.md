@@ -143,3 +143,19 @@ Left as is, without effect in the game: `fn_80246ADC` (banner check reads the sa
 the boot-time version) and `fn_80238FB8` (file thread, idle on PC: writes through the Wii's uncached mirror).
 
 After the changes seven oracle scenarios (shops, trade, forge, staves, Revert, recruitment) were replayed: 0 differences with Dolphin.
+
+## Round 9 (2026-12-14): float widths
+Found by the user playing: no camera shake when a blow lands in the map animations. `fn_8013BEE4` declared `sin` as `f64 (f32)`; on a host register the
+float read as a double is about 0, so the shake had amplitude 0 (macOS too). `tools/port/fltwidth.py` lists every function declared with two float widths.
+
+| what | function | effect before the fix |
+|---|---|---|
+| map camera shake | `fn_8013BEE4` (`sin`) | none. Now offset 0.037 for amplitude 15; the picture moves 2 to 6 pixels per drawn frame (1280 wide) for 12 frames per blow |
+| HP window shake | `fn_800EF25C` (`sin`, `cos`) | horizontal part 0, vertical part stuck at its maximum |
+| door falling apart | `fn_8013C4A4` (`sin`, `cos`) | no wobble |
+| battle effect ribbon | `fn_800A8CC0` (`acos`) | angle always 90 degrees |
+| random sound pitch | `fn_80251838`, `fn_80259718` (`pow`) | always 1 |
+| list jump from one end to the other | `fn_801B0E88`, `fn_801B10B0` (`fn_801B4600`, square root) | duration 0, or a meaningless number when the length is not a perfect square |
+| time-based pulses | `fn_801D7D38`, `fn_801D772C` (`__cvt_sll_flt`) | phase 0, no pulse |
+
+Only the map camera shake was checked in a run (values and pictures). The other effects are deduced from the declarations (upper half of the register at 0) and were not looked at on screen.

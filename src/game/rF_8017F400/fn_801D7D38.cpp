@@ -148,7 +148,11 @@ typedef unsigned long long u64;
 u64 OSGetTime();
 u64 fn_8028C418(u64, u64);
 u64 fn_8028C634(u64, u64);
+#if TARGET_PC   /* float width of the definition: PowerPC registers hold both, host registers do not */
+f32 fn_8028C764(u64);
+#else
 f64 fn_8028C764(u64);
+#endif
 f64 fn_80295940(f64);
 void fn_80006B84(void*, void*, void*, int, int);
 #define ALPHAQ(v) do { fn_8007E154(); fn_8007E720(v); fn_8007E164(); } while (0)

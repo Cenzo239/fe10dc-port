@@ -186,7 +186,11 @@ void* fn_8030E344(void*, u32, s32);
 #endif
 s32 fn_80290EAC(void);
 f32 fn_8017F68C(s32, f32, f32, f32, f32);
+#if TARGET_PC   /* float width of the definition: PowerPC registers hold both, host registers do not */
+double fn_80295AA4(double, double);
+#else
 double fn_80295AA4(double, f32);
+#endif
 s64 OSGetTime(void);
 void fn_802AB9E4(void*, void*, void*);
 u32 fn_802AD3B0(void*, u32);

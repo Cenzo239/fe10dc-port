@@ -28,7 +28,11 @@ f32 fn_80313508(Vec*);
 f32 fn_8001EF30(f32, f32, f32, f32);
 void fn_803134C4(Vec*, Vec*);
 f32 fn_8031354C(Vec*, Vec*);
+#if TARGET_PC   /* float width of the definition: PowerPC registers hold both, host registers do not */
+double fn_80295A90(double);
+#else
 double fn_80295A90(f32);
+#endif
 void fn_80303E8C(u16, u16, u32*);
 void fn_8007E154();
 void fn_8007E164();

@@ -13,8 +13,13 @@ extern int fn_801CE620(Handle*);
 extern void* fn_800D0864(const char*);
 extern f32 fn_8001EF30(f32, f32, f32, f32);
 extern f32 fn_8001EF44(int, int, f32, f32);
+#if TARGET_PC   /* float width of the definition: PowerPC registers hold both, host registers do not */
+extern double fn_80295940(double);
+extern double fn_80295534(double);
+#else
 extern double fn_80295940(f32);
 extern double fn_80295534(f32);
+#endif
 extern void fn_800EF0D8(f32, f32, G*, int, int);
 extern void fn_800EE798(G*, int, int, void*, f32, f32);
 extern void fn_800EEB3C(G*, int, int, int, int, f32, f32);
