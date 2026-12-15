@@ -373,6 +373,12 @@ by default.
 * Visual only: a texture the game copies from the EFB in a skipped frame (transitions, blur)
   keeps its older content in drawn frames. Drawn frames still differ from N=1 by only
   0.03-0.3 % of the pixels.
+* In fast forward (`FE10_FAST`) draws wait for their pipeline (`AuroraSetDrawsBlocking(true)`
+  every frame, `gx_aurora.cpp` `drawsBlockingForFast`). Aurora otherwise drops a draw whose
+  pipeline is still compiling; at real time that is a frame or two, but fast forward can run a
+  whole battle before the pipeline warm-up has caught up (cold or locked Dawn shader cache, e.g.
+  three parallel test runs on one cache), and the drawn frames showed only the clear colour
+  (flat blue 1-6 battle, 2026-12-15; any render-every, main too). Normal play is unchanged.
 * `FE10_TRACE_FAST=1` reports `render skip: every N, ... drawn, ... skipped, GXCopyTex ...`
   every 300 frames; `FE10_TRACE_RETRACE=1` prints the VI retrace count per frame.
 

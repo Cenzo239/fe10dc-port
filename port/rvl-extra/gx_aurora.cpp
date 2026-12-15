@@ -235,6 +235,17 @@ extern "C" {
 
 /* ---- lifecycle (host_main.cpp / os_rvl.cpp) ---- */
 extern void (*fe10_on_dcflush)(const void*, uint32_t);  /* os_rvl.cpp */
+/* Fast forward (FE10_FAST, test runs): draws wait for their pipeline. Aurora compiles new
+   pipelines on a worker thread and drops a draw whose pipeline is not ready yet; in normal play
+   that is a frame or two at real time, but in fast forward the game runs many frames per
+   wall-clock frame and a whole battle scene can pass before the warm-up (slow when the Dawn
+   shader cache is cold or locked by a parallel run) has built its pipelines: the drawn frames
+   then showed only the clear colour (flat blue / red battle in 1-6, docs/port/P4_GFX.md
+   "Render skipping"). Normal play keeps the asynchronous compile (no stutter). */
+static void drawsBlockingForFast() {
+    static const bool fast = [] { const char* f = getenv("FE10_FAST"); return f && atoi(f) > 0; }();
+    if (fast) AuroraSetDrawsBlocking(true);
+}
 int fe10_gfx_init(int argc, char** argv) {
     if (getenv("FE10_HEADLESS")) return 0;
     fe10_on_dcflush = onFlush;
@@ -294,6 +305,7 @@ int fe10_gfx_init(int argc, char** argv) {
     std::lock_guard lk{gGfx};
     aurora_update();
     gInFrame = aurora_begin_frame();
+    if (gInFrame) drawsBlockingForFast();
     return 1;
 }
 int fe10_gfx_active(void) { return gActive; }
@@ -471,6 +483,7 @@ void fe10_gfx_frame(void) {
         gRendered++;
         if (gInFrame) aurora_end_frame();
         gInFrame = aurora_begin_frame();
+        if (gInFrame) drawsBlockingForFast();
     } else {
         gSkipped++;   /* the Aurora frame stays open; its command processor keeps up on its own thread */
     }
