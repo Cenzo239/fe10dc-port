@@ -66,7 +66,7 @@ if (-not $Python) {
         # which prints nothing and fails: ask each candidate for sys.executable, then try the py launcher.
         $base = $null
         foreach ($cand in @("python", "py")) {
-            $pre = if ($cand -eq "py") { @("-3") } else { @() }
+            $pre = @(if ($cand -eq "py") { "-3" })
             if (-not (Get-Command $cand -ErrorAction SilentlyContinue)) { continue }
             $exe = & $cand @pre -c "import sys; print(sys.executable)" 2>$null
             if ($LASTEXITCODE -eq 0 -and $exe -and (Test-Path ([string]$exe).Trim())) { $base = ([string]$exe).Trim(); break }

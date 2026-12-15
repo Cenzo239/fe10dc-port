@@ -42,10 +42,10 @@ function Invoke-Native([scriptblock]$Block) {
 
 # The real Python interpreter for a name or path. On a fresh Windows, `python` on PATH is often the
 # Microsoft Store placeholder (WindowsApps\python.exe), which only opens the Store; it prints nothing and
-# fails, so ask each candidate for sys.executable and fall back to the `py` launcher.
+# fails, so ask each candidate for sys.executable; only the default name falls back to the `py` launcher.
 function Resolve-Python([string]$Name) {
-    foreach ($cand in @($Name, "py")) {
-        $pre = if ($cand -eq "py") { @("-3") } else { @() }
+    foreach ($cand in @(@($Name) + @(if ($Name -eq "python") { "py" }))) {
+        $pre = @(if ($cand -eq "py") { "-3" })
         if (-not (Get-Command $cand -ErrorAction SilentlyContinue)) { continue }
         $exe = Invoke-Native { & $cand @pre -c "import sys; print(sys.executable)" 2>$null }
         if ($LASTEXITCODE -eq 0 -and $exe -and (Test-Path ([string]$exe).Trim())) { return ([string]$exe).Trim() }

@@ -104,8 +104,9 @@ troubleshooting) are in [docs/port/WINDOWS.md](docs/port/WINDOWS.md).
 - [CMake](https://cmake.org), [Ninja](https://ninja-build.org), [Git](https://git-scm.com) and
   [Python 3](https://www.python.org) (from python.org: the `python` that a fresh Windows has on
   `PATH` is only a Microsoft Store placeholder; the scripts notice it and try the `py` launcher).
-- `dtk.exe` from the [decomp-toolkit releases](https://github.com/encounter/decomp-toolkit/releases)
-  (splits `main.dol`, extracts disc images).
+- `dtk.exe` (v1.8.3, the version `configure.py` uses) from the [decomp-toolkit releases](https://github.com/encounter/decomp-toolkit/releases)
+  (splits `main.dol`, extracts disc images). Unlike the macOS script, `build.ps1` does not
+  download it: pass its path with `-Dtk`, or put it at `build\tools\dtk.exe`.
 - About 6 GB of free disk space and an internet connection for the first build (Aurora, Dawn,
   SDL3, Zydis).
 
@@ -239,8 +240,8 @@ takes many hours. Packs made from the game are game data: keep them to yourself.
 
 ## Known issues
 
-- Closing the window while a map is running can crash on exit (the game state is fine; the
-  crash happens during shutdown).
+- macOS: closing the window while a map is running can crash on exit (the game state is fine;
+  the crash happens during shutdown). Not seen on Windows.
 - Movies (THP) play at their original resolution.
 - Some rarely used code paths still run from functions that are not fully decompiled yet; if
   one is hit, the crash dialog explains what happened and where the report is.
