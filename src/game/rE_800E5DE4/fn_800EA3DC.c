@@ -15,6 +15,9 @@ void fn_800EA3F8(EvProc* p) {
 
 void* fn_800EA810(void* parent) {
     fn_800E5DE4(fn_80081194(lbl_80384A04, parent), NULL, NULL);
+#if TARGET_PC
+    return NULL;   /* C++ on the host: clang puts a trap at the end of a function without it */
+#endif
 }
 
 void fn_800EA848(EvCmd* c) {

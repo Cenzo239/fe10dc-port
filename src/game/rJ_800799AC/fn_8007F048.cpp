@@ -48,7 +48,7 @@ struct PrimCmd {
             FE10_P32(void) arg;  /* 0x14 */
         } cb;
         struct {
-            FE10_P32(void(void*, RGBA*, u32, u8, f32)) fn; /* 0x10 */
+            FE10_P32(void(void*, RGBA*, u32, u32, f32)) fn; /* 0x10 */
             FE10_P32(void) arg;  /* 0x14 */
         } cb2;
     };

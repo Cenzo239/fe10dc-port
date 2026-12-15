@@ -47,6 +47,9 @@ void fn_80227DFC(S5* s) {
     Wy* d;
 /*E*/
     a = (Wy*)fn_801E5640(s, 0x82, 0);
+#if TARGET_PC   /* the original does this; the draft does not */
+    clr(a);
+#endif
     /*C*/
     {
         int v = fn_802225E8(a, a->a50);

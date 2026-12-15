@@ -208,6 +208,7 @@ void fn_80238FB8(void) {
         Msg* m = NULL;
         fn_8031D34C(sQ1, &m, 1);
         e = m->e;
+        FE_EV("msg", e, m->type)
         if (e->name[0] != 0) {
             switch (m->type) {
             case 0:
@@ -274,6 +275,7 @@ void fn_80238FB8(void) {
             }
             }
         }
+        FE_EV("done", e, m->type)
         fn_8031D284(sQ2, m, 1);
     }
 }

@@ -83,9 +83,9 @@ struct ConvSt {
     FE10_P32(void) m8;       /* 0x08 */
     int n;          FE10_P32(u8) tbl;        /* 0x10 */
     int m14;
-    FE10_P32(char*) names;   /* 0x18 */
+    FE10_P32(FE10_P32(char)) names;   /* 0x18: 4-byte slots */
     int m1C;
-    FE10_P32(char*) names2;  FE10_P32(void) items[0x28]; /* 0x24 */
+    FE10_P32(FE10_P32(char)) names2;  FE10_P32(void) items[0x28]; /* 0x24 */
     int count;      /* 0xC4 */
     char text[0x40]; /* 0xC8 */
 };

@@ -18,8 +18,17 @@ extern "C" int fn_8004BE20(MenuCmd* a, void* b, MenuEntry* c) {
     return 4;
 }
 
-extern "C" int fn_8004BEA4(MenuCmd* a) {
-    ItemRef* r = a->v58(lbl_804CB3E0);
+/* The Wii leaves the row index in r5 for v58 (fn_8006A70C reads it). */
+extern "C" int fn_8004BEA4(MenuCmd* a
+#if TARGET_PC
+                           , void* b, u32 idx
+#endif
+                           ) {
+    ItemRef* r = a->v58(lbl_804CB3E0
+#if TARGET_PC
+                        , idx
+#endif
+                        );
     ItemData* d;
     if (r == 0 || (d = r->data) == 0) {
         return 3;

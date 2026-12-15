@@ -159,7 +159,11 @@ typedef struct EvZ {
     u8 pad[0x6C];
     s8 x6C, y6C;
     u8 pad6E[0xA];
+#if TARGET_PC
+    FE10_P32(u8) o; /* 0x78 */
+#else
     u8* o;     /* 0x78 */
+#endif
     s8 x0, y0, x1, y1; /* 0x7C */
     f32 z0;    /* 0x80 */
     f32 z1;    /* 0x84 */

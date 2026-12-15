@@ -420,3 +420,27 @@ new_game.scn up to the slot, then `press 5300 2` and `press F 2 5` every 400 fra
 Next stop: the demonstration's battle preview (frame ~31000, after "In this case, there's only
 one enemy") crashes in rE fn_800ED918: BtlProc and Handle (fn_800ECCCC.c) are host-layout
 views of Wii-layout objects (`HandleActor(h)` reads a 64-bit pointer from a 32-bit slot).
+
+## Dark lines across portraits (2026-12-12)
+
+A portrait (`Face/*.cms` image 0) has transparent holes where the eyes and the mouth go; `fn_800C5A34` and
+`fn_800C57B0` draw these as sprites exactly the size of the hole. Above 1:1 scale a pixel centre can lie exactly on the
+common edge (at 1440 lines the scale is 45/14: every 14th line of the 608x448 picture): the sprite does not cover its
+bottom edge, the portrait samples the hole, and the background shows as a one-pixel line. Seen with `MICAIAH_B` at
+3440x1440, under one eye and under the mouth.
+
+The first fix (sprites 1/32 unit larger on each side; 84 of 87 pictures with a line before, 0 after) drew the
+overlapped pixels twice: a translucent portrait (dimmed behind the Items menu, `IKE`) showed a one-pixel bright
+line there instead. Sprites are exactly the size of the hole again, and the portrait and its sprites are both moved
+by 1/64 unit (`FACE_POS`, `TARGET_PC`), so that no pixel centre lies on the common edge (2026-12-14).
+
+## Textures rewritten in place (2026-12-13)
+
+Aurora decodes a texture object once and keeps the result until the object is initialised again or its data version changes; it does not watch the
+pixels, and its `GXInvalidateTexAll` does nothing. The game rewrites the pixels of several textures and draws with the same `GXTexObj`: the light
+mask of the fog-of-war maps, the ripple and heat-wave offsets, the dissolve and the tinted sprite palettes. They kept their first picture.
+
+Every one of them calls `DCFlushRange` after writing. `os_rvl.cpp` passes that call to a hook of `gx_aurora.cpp` (null without graphics), which counts
+flushes per address range. At `GXLoadTexObj` / `GXLoadTlut`, an object whose data was flushed since its last load gets a new data version, so Aurora hashes the
+pixels again and uploads them if they changed. Cost on chapter id 35: 224 ranges known, 0.36 s of lookups in 14,200 frames.
+Seen working: the light mask (ORACLE.md, "Pictures of 26 maps"). The other effects were not compared with Dolphin.

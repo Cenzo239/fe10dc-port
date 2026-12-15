@@ -26,7 +26,8 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+if hasattr(signal, "SIGPIPE"):   # not on Windows
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 from nwsnd import (NwFile, Rwsd, dataref, u16, u32, s32, cstr,  # noqa: E402
                    decode_wave, write_wav)
 

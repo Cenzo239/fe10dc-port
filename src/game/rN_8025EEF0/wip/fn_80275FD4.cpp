@@ -171,7 +171,11 @@ void fn_80275FD4(void) {
                 n = (int)sc + i;
                 if (n >= 0 && n <= ((ConvSt*)lbl_804CC06C)->m1C - 1) {
                     fn_801BCA5C(-1.0f);
+#if TARGET_PC
+                    ptr32<char>* t = ((ConvSt*)lbl_804CC06C)->names2;
+#else
                     char** t = ((ConvSt*)lbl_804CC06C)->names2;
+#endif
                     char* name = t[n];
                     const char* s;
                     if (fn_80291188(name, lbl_8037359C + 0x2F) != 0) {

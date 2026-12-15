@@ -6,4 +6,4 @@ FE10_PROTO void fn_800E85B8(void *, void*);
 void fn_800E85B8(int, void*);
 #endif
 extern u8 fn_80048548[0x70];
-void fn_800485B8(int a) { fn_800E85B8(a, fn_80048548); }
+void fn_800485B8(int a) { fn_800E85B8(FE10_I2P(a), fn_80048548); }

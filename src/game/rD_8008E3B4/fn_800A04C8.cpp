@@ -338,6 +338,11 @@ int fn_800A1274(u8* p)
     if (r) {
         return 0;
     }
+#if TARGET_PC   /* not set when neither fighter has a third unit (+0xf8): no match, as the Wii's leftover registers */
+    x = NULL;
+    y = NULL;
+    z = NULL;
+#endif
     a = NULL;
     b = NULL;
     c = NULL;

@@ -9,6 +9,7 @@
    Asynchronous calls complete before they return (the callback runs synchronously; the game's
    save thread waits for its flag afterwards). */
 #include <cerrno>
+#include <chrono>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -20,8 +21,15 @@
 #include <cstring>
 #include <string>
 #include <sys/stat.h>
+#include <thread>
 #include <unordered_map>
 #include <vector>
+#ifdef _WIN32
+#include <direct.h>
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 extern "C" void fe10_cloud_init(const char* localDir);
 extern "C" void fe10_cloud_saved(const char* localPath);
@@ -38,6 +46,13 @@ const char* kHome = "/title/00010000/52464545/data";
 std::string gCwd = kHome;
 std::vector<FILE*> gFiles;
 std::vector<std::string> gPaths;   /* host path per fd (cloud saves: push after a write) */
+/* NANDSafeOpen for writing: per fd, the working copy that NANDSafeClose moves over the file ("" for
+   a plain open), and whether every write to it went through. */
+struct SafeCopy {
+    std::string tmp;
+    bool ok = true;
+};
+std::vector<SafeCopy> gSafe;
 std::unordered_map<const void*, void*> gUser;
 
 void mkdirs(const std::string& path);
@@ -117,10 +132,10 @@ std::string backupSaves(const std::string& nandRoot, const char* why, bool force
         fs::copy_file(f, dst / f.filename(), fs::copy_options::skip_existing, ce);
         if (ce || !sameFile(f, dst / f.filename())) {
             if (ok) *ok = false;
-            fprintf(stderr, "fe10: save backup of %s FAILED (%s)\n", f.c_str(), ce.message().c_str());
+            fprintf(stderr, "fe10: save backup of %s FAILED (%s)\n", f.string().c_str(), ce.message().c_str());
         }
     }
-    fprintf(stderr, "fe10: save backup %s (%zu files)\n", dst.c_str(), files.size());
+    fprintf(stderr, "fe10: save backup %s (%zu files)\n", dst.string().c_str(), files.size());
     dirs.push_back(dst);
     while (dirs.size() > 60) {   /* oldest first */
         fs::remove_all(dirs.front(), ec);
@@ -134,8 +149,21 @@ const std::string& root() {
         std::string s;
         if (e && *e) s = e;
         else {
+#ifdef _WIN32
+            const char* ud = getenv("FE10_USER_DIR");
+            if (ud && *ud) s = std::string(ud) + "\\nand";
+            else {
+                const char* a = getenv("APPDATA");
+                if (a && *a) s = std::string(a) + "\\fe10_host\\nand";
+                else {
+                    const char* u = getenv("USERPROFILE");
+                    s = std::string(u && *u ? u : ".") + "\\fe10_host\\nand";
+                }
+            }
+#else
             const char* h = getenv("HOME");
             s = std::string(h ? h : ".") + "/Library/Application Support/fe10_host/nand";
+#endif
         }
         applyTemplate(s);
         backupSaves(s, "start");
@@ -150,17 +178,78 @@ std::string nandPath(const char* p) {
 }
 std::string hostPath(const char* p) { return root() + nandPath(p); }
 void mkdirs(const std::string& path) {
-    for (size_t i = 1; i < path.size(); i++)
+    for (size_t i = 1; i < path.size(); i++) {
+#ifdef _WIN32
+        if (i == 2 && path.size() >= 2 && path[1] == ':') continue;
+        if (path[i] == '/' || path[i] == '\\') _mkdir(path.substr(0, i).c_str());
+#else
         if (path[i] == '/') mkdir(path.substr(0, i).c_str(), 0755);
+#endif
+    }
+#ifdef _WIN32
+    _mkdir(path.c_str());
+#else
     mkdir(path.c_str(), 0755);
+#endif
 }
 bool trace() {
     static bool t = getenv("FE10_TRACE_NAND") != nullptr;
     return t;
 }
+/* from -> to, replacing it. Windows refuses while another program has the file open (virus scanner,
+   cloud client): try again for about half a second. */
+bool replaceFile(const std::string& from, const std::string& to) {
+    std::error_code ec;
+    for (int i = 0; i < 10; i++) {
+        fs::rename(from, to, ec);
+        if (!ec) return true;
+#ifdef _WIN32
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+#else
+        break;
+#endif
+    }
+    fprintf(stderr, "fe10: cannot replace %s (%s)\n", to.c_str(), ec.message().c_str());
+    return false;
+}
+int32_t openFile(const char* p, void* info, uint8_t mode, bool safe);
 FILE* fileOf(const void* info) {
     int32_t fd = *(const int32_t*)info;
     return fd >= 0 && (size_t)fd < gFiles.size() ? gFiles[fd] : nullptr;
+}
+int32_t openFile(const char* p, void* info, uint8_t mode, bool safe) {
+    std::string h = hostPath(p);
+    if (mode != 1) {   /* about to write a save: keep the state before it (10 minutes apart) */
+        static time_t last;
+        if (time(nullptr) - last >= 600) {
+            last = time(nullptr);
+            backupSaves(root(), "write");
+        }
+    }
+    SafeCopy c;
+    if (safe) {
+        std::error_code ec;
+        if (!fs::exists(h, ec)) safe = false;   /* the open below reports it */
+        else {
+            c.tmp = h + ".safe.fe10tmp";
+            fs::copy_file(h, c.tmp, fs::copy_options::overwrite_existing, ec);
+            if (ec) {
+                fprintf(stderr, "fe10: cannot copy %s before writing it (%s)\n", h.c_str(), ec.message().c_str());
+                remove(c.tmp.c_str());
+                return NAND_FATAL;
+            }
+        }
+    }
+    FILE* f = fopen((safe ? c.tmp : h).c_str(), mode == 1 ? "rb" : "r+b");
+    if (trace()) fprintf(stderr, "fe10: NAND%sOpen %s mode %d -> %s\n", safe ? "Safe" : "", nandPath(p).c_str(), mode, f ? "ok" : "noexists");
+    if (!f) return NAND_NOEXISTS;
+    gFiles.push_back(f);
+    gPaths.push_back(h);
+    gSafe.push_back(c);
+    memset(info, 0, 0x8C);
+    *(int32_t*)info = (int32_t)gFiles.size() - 1;
+    *((uint8_t*)info + 0x88) = mode;
+    return NAND_OK;
 }
 } // namespace
 
@@ -180,7 +269,8 @@ int32_t NANDCreate(const char* p, uint8_t, uint8_t) {
     std::string h = hostPath(p);
     struct stat st;
     if (stat(h.c_str(), &st) == 0) return NAND_EXISTS;
-    mkdirs(h.substr(0, h.rfind('/')));
+    size_t slash = h.find_last_of("/\\");
+    if (slash != std::string::npos) mkdirs(h.substr(0, slash));
     FILE* f = fopen(h.c_str(), "wb");
     if (trace()) fprintf(stderr, "fe10: NANDCreate %s -> %s\n", nandPath(p).c_str(), f ? "ok" : "fail");
     if (!f) return NAND_FATAL;
@@ -191,36 +281,37 @@ int32_t NANDDelete(const char* p) {
     if (trace()) fprintf(stderr, "fe10: NANDDelete %s\n", nandPath(p).c_str());
     return remove(hostPath(p).c_str()) == 0 ? NAND_OK : NAND_NOEXISTS;
 }
-int32_t NANDOpen(const char* p, void* info, uint8_t mode) {
-    std::string h = hostPath(p);
-    if (mode != 1) {   /* about to write a save: keep the state before it (10 minutes apart) */
-        static time_t last;
-        if (time(nullptr) - last >= 600) {
-            last = time(nullptr);
-            backupSaves(root(), "write");
-        }
-    }
-    const char* m = mode == 1 ? "rb" : mode == 2 ? "r+b" : "r+b";
-    FILE* f = fopen(h.c_str(), m);
-    if (trace()) fprintf(stderr, "fe10: NANDOpen %s mode %d -> %s\n", nandPath(p).c_str(), mode, f ? "ok" : "noexists");
-    if (!f) return NAND_NOEXISTS;
-    gFiles.push_back(f);
-    gPaths.push_back(h);
-    memset(info, 0, 0x8C);
-    *(int32_t*)info = (int32_t)gFiles.size() - 1;
-    *((uint8_t*)info + 0x88) = mode;
-    return NAND_OK;
-}
-int32_t NANDSafeOpen(const char* p, void* info, uint8_t mode, void*, uint32_t) { return NANDOpen(p, info, mode); }
+int32_t NANDOpen(const char* p, void* info, uint8_t mode) { return openFile(p, info, mode, false); }
+/* As on the Wii, a safe open for writing works on a copy and the safe close puts it in place of the
+   file in one step: a game that dies between the two writes of a save leaves the old save whole. */
+int32_t NANDSafeOpen(const char* p, void* info, uint8_t mode, void*, uint32_t) { return openFile(p, info, mode, mode != 1); }
 int32_t NANDClose(void* info) {
     FILE* f = fileOf(info);
     if (trace()) fprintf(stderr, "fe10: NANDClose fd %d mode %d%s\n", *(int32_t*)info, *((uint8_t*)info + 0x88), f ? "" : " (invalid)");
     if (!f) return NAND_INVALID;
-    fclose(f);
-    gFiles[*(int32_t*)info] = nullptr;
-    if (*((uint8_t*)info + 0x88) != 1) fe10_cloud_saved(gPaths[*(int32_t*)info].c_str());
+    int32_t fd = *(int32_t*)info;
+    SafeCopy& c = gSafe[fd];
+    int32_t res = NAND_OK;
+    if (c.tmp.empty()) fclose(f);
+    else {
+        bool ok = c.ok && fflush(f) == 0;
+#ifdef _WIN32
+        ok = ok && _commit(_fileno(f)) == 0;
+#else
+        ok = ok && fsync(fileno(f)) == 0;
+#endif
+        ok &= fclose(f) == 0;
+        if (!ok || !replaceFile(c.tmp, gPaths[fd])) {
+            fprintf(stderr, "fe10: %s not saved, the file keeps its old contents\n", gPaths[fd].c_str());
+            remove(c.tmp.c_str());
+            res = NAND_FATAL;
+        }
+        c.tmp.clear();
+    }
+    gFiles[fd] = nullptr;
+    if (res == NAND_OK && *((uint8_t*)info + 0x88) != 1) fe10_cloud_saved(gPaths[fd].c_str());
     *(int32_t*)info = -1;
-    return NAND_OK;
+    return res;
 }
 int32_t NANDSafeClose(void* info) { return NANDClose(info); }
 int32_t NANDRead(void* info, void* buf, uint32_t len) {
@@ -239,7 +330,7 @@ int32_t NANDWrite(void* info, const void* buf, uint32_t len) {
     FILE* f = fileOf(info);
     if (!f) return NAND_INVALID;
     size_t n = fwrite(buf, 1, len, f);
-    fflush(f);
+    if (fflush(f) != 0 || n != len) gSafe[*(int32_t*)info].ok = false;
     if (trace()) fprintf(stderr, "fe10: NANDWrite %u -> %zu\n", len, n);
     return (int32_t)n;
 }

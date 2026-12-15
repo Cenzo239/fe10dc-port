@@ -426,7 +426,12 @@ void fn_8014FC6C(Msg* m) {
             }
         } else {
             int d = 0;
-            if (*(u32*)s == 0x23463031) {
+#if TARGET_PC   /* the text starts with "#F01" (font 1): characters, not a host number */
+            if (fe10_ld32(s) == 0x23463031)
+#else
+            if (*(u32*)s == 0x23463031)
+#endif
+            {
                 d = -4;
             }
             fn_800800D4(6);

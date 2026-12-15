@@ -1,6 +1,9 @@
 /* NEAR MISS: registers only: temporaries take r31, should be r30 with m in r31. */
 /* Conversation room setup (normal and FE8 data) */
 #include "game/rN_8025EEF0/prim2d.h"
+#if TARGET_PC
+#include "fe10/extras_tables.h"
+#endif
 
 struct C4 { u8 r, g, b, a; };
 #if TARGET_PC
@@ -87,10 +90,12 @@ void fn_8027D14C(void) {
     fn_80075D78(lbl_8037359C + 0x13E);
     {
         int* f = (int*)fn_80076F54(lbl_8037359C + 0x150);
-        *(int*)(lbl_804CC074 + 4) = *f;
 #if TARGET_PC
-        *(u32*)(lbl_804CC074 + 8) = fe10_c32((const void*)(f + 1));
+        static Fe10TableCopy conv;
+        *(int*)(lbl_804CC074 + 4) = (int)fe10_ld32(f);
+        *(u32*)(lbl_804CC074 + 8) = fe10_c32(fe10_table_copy(conv, f + 1, fe10_ld32(f), 0x2C / 4));
 #else
+        *(int*)(lbl_804CC074 + 4) = *f;
         *(int**)(lbl_804CC074 + 8) = f + 1;
 #endif
     }

@@ -145,7 +145,7 @@ blended:
 
 typedef void (*NodeCb)(u16, u32, void*, void*, u8);
 #if TARGET_PC   /* the user word is a 32-bit pointer slot: pass the host pointer (its low half is the Wii value) */
-typedef void (*NodeCbH)(u16, void*, void*, void*, u8);
+typedef void (*NodeCbH)(u32, void*, void*, void*, u32);   /* not u16, u8: Win64 does not extend narrow arguments */
 #endif
 
 /* Draw one node */

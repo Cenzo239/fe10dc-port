@@ -99,6 +99,10 @@ void fn_802286A4(void* s) {
     switch (g[0xc]) {
     case 0x81:
         /*Q*/
+#if TARGET_PC   /* the original does this; the draft does not */
+        c0((B3*)fn_801E5640(s, 0x82, 0));
+        mv3(s, b, 0x191, b->y, 0);
+#endif
         mv3(s, a, 0x1a4, a->y, 0);
         newUnit(s, u);
         fn_80083B78(s);

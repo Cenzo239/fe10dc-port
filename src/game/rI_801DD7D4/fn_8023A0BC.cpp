@@ -138,6 +138,8 @@ int fn_8023A0BC(FE* e, const char* name, FE* src, u32 fl, int (*cb)(u32, u32, u3
     e->a58 = fn_8028C418(OSGetTime(), *(u32*)0x800000F8 >> 2);
 #endif
     e->a98 = src;
+    FE_EV("copy", e, fl)
+    FE_EV(" from", src, 0)
     inc0(src);
     size = src->size;
     if ((e->flags & 0x04000000) && !(e->flags & 0x00100000) || (e->flags & 0x100)) {

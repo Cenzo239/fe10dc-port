@@ -16,6 +16,12 @@ s32 fn_8013B9A8();
 extern u8 lbl_803CB770[0x10];
 extern u8 lbl_803E7320[0x1208];
 
+#if TARGET_PC
+/* host: the functor is clang layout (8-byte vptr at 0); builder fn_8016D5D4 Ar {void* vt; bool k}: k at +8 */
+#define C10_K(a) M2C_FIELD(a, u8 *, 8)
+#else
+#define C10_K(a) M2C_FIELD(a, u8 *, 4)
+#endif
 void fn_80172C10(s8 *arg0, s8 arg1, s8 arg2) {
     M2C_UNK var_r30;
     s8 var_r28;
@@ -26,7 +32,7 @@ void fn_80172C10(s8 *arg0, s8 arg1, s8 arg2) {
     var_r30 = 0x3B;
     var_r29 = arg2;
     var_r28 = arg1;
-    if ((s32) M2C_FIELD(arg0, u8 *, 4) != 0) {
+    if ((s32) C10_K(arg0) != 0) {
         var_r30 = 0x37;
     }
     if (fn_800A05B0(var_r30, arg1, arg2) != 0) {
@@ -42,7 +48,7 @@ void fn_80172C10(s8 *arg0, s8 arg1, s8 arg2) {
                 var_r29 = (s8) M2C_FIELD(temp_r3, u8 *, 2);
             }
         }
-        if ((s32) M2C_FIELD(arg0, u8 *, 4) != 0) {
+        if ((s32) C10_K(arg0) != 0) {
             if ((fn_80066130(lbl_803CB770, var_r28, var_r29, 6) == 0) && (fn_80066130(lbl_803CB770, var_r28, var_r29, 0xF) == 0)) {
 #if TARGET_PC
                 fn_800CFC50(lbl_803E7320, var_r28, var_r29, 0, fe10_i2p(var_r30));

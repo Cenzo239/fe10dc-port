@@ -33,7 +33,7 @@ void fn_800472BC(s32 arg0)
     a = M2C_FIELD(lbl_803CA870, s8 *, 0x13);
     b = M2C_FIELD(lbl_803CA870, s8 *, 0x14);
 #if TARGET_PC
-    fn_801036D0(((s8 *)fe10_p32(M2C_FIELD(lbl_803CA870, u32 *, 0))), temp_r29, a, b, arg0);
+    fn_801036D0(((s8 *)fe10_p32(M2C_FIELD(lbl_803CA870, u32 *, 0))), fe10_i2p(temp_r29), a, b, arg0);
 #else
     fn_801036D0(M2C_FIELD(lbl_803CA870, s8 **, 0), temp_r29, a, b, arg0);
 #endif

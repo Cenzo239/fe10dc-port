@@ -30,10 +30,10 @@ void fn_8004AFB8(s32 arg0)
     s32 temp_r31;
 
     temp_r30 = lbl_804CB3E0;
-    if (fn_8011AB30(temp_r30 + 0x12C) <= 6U) {
-        temp_r31 = fn_80127A90(temp_r30);
-        if ((temp_r31 - fn_8011B8A4(temp_r30 + 0x12C)) >= 0) {
-            fn_8011A36C(temp_r30 + 0x12C);
+    if (fn_8011AB30(FE10_I2P(temp_r30 + 0x12C)) <= 6U) {
+        temp_r31 = fn_80127A90(FE10_I2P(temp_r30));
+        if ((temp_r31 - fn_8011B8A4(FE10_I2P(temp_r30 + 0x12C))) >= 0) {
+            fn_8011A36C(FE10_I2P(temp_r30 + 0x12C));
             return;
         }
     }

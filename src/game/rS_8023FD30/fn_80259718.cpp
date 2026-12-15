@@ -177,7 +177,11 @@ extern f32 lbl_804CAACC;
 extern f32 lbl_804CAAC8;
 extern f32 lbl_804CAAC4;
 extern f32 lbl_804CAAC0;
+#if TARGET_PC   /* float width of the definition: PowerPC registers hold both, host registers do not */
+double fn_80295AA4(double, double);
+#else
 double fn_80295AA4(double, f32);
+#endif
 void fn_802A1E30(void*);
 void fn_802A2F5C(void*, f32, int);
 void fn_802A3000(void*, f32);

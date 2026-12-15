@@ -1,5 +1,8 @@
 /* Random-order list (soundroom.bin): setup */
 #include "game/rN_8025EEF0/calls.h"
+#if TARGET_PC
+#include "fe10/extras_tables.h"
+#endif
 
 #if TARGET_PC
 struct ListItem { FE10_P32(const char) name; s16 x; s16 y; s16 s; };
@@ -122,6 +125,20 @@ void fn_8026F630(void) {
     lbl_804CC044->file = (int*)fn_80075D78(lbl_8037340C + 0x81);
     {
         int* fp = lbl_804CC044->file;
+#if TARGET_PC
+        if (!fe10_table_is_native(fp)) {   /* u32 n, {name, s16 x, y, s, pad}[n], u32 m, {name, u32}[m] */
+            u32* w = (u32*)fp;
+            fe10_native32(w);
+            u32 cnt = *w++;
+            for (; cnt != 0; cnt--, w += 3) {
+                fe10_native32(w);
+                for (int k = 0; k < 3; k++) fe10_native16((u16*)(w + 1) + k);
+            }
+            fe10_native32(w);
+            cnt = *w++ * 2;
+            for (; cnt != 0; cnt--) fe10_native32(w++);
+        }
+#endif
         ListItem* it;
         int j;
         lbl_804CC044->n = *fp++;

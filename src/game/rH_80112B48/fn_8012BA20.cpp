@@ -489,7 +489,15 @@ void fn_8012CAD8(Unit* u) {
 
 void fn_8012CB70(void) {
     if (lbl_804CB810 == 0) {
+#if TARGET_PC
+        /* fn_800791B0 does not clear the block and the constructor leaves some bytes of a unit alone: whatever
+           file was loaded there before stayed in them (docs/port/ORACLE.md) */
+        u8* t = (u8*)fn_800791B0(0x3E830);
+        for (int i = 0; t && i < 0x3E830; i++) t[i] = 0;
+        lbl_804CB810 = (Unit*)fn_8028BE18(t, fn_8012E264, fn_8002E1EC, 0x3f0, 0xfe);
+#else
         lbl_804CB810 = (Unit*)fn_8028BE18(fn_800791B0(0x3E830), fn_8012E264, fn_8002E1EC, 0x3f0, 0xfe);
+#endif
     }
     if (lbl_804CB814 == 0) {
         lbl_804CB814 = (Team*)fn_8028BE18(fn_800791B0(0x94), 0, 0, 0xc, 0xb);

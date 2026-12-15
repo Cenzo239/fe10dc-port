@@ -31,7 +31,11 @@ BOOL fn_80257154(u32 id, u32 arg) {
     SndCmdLock& m = sCmdMutex;
     SndCmdGuard l(m);
     BOOL found;
+#if TARGET_PC   /* not set when no message is sent: the Wii returns r31, a nonzero address */
+    BOOL ok = TRUE;
+#else
     BOOL ok;
+#endif
     m.lock();
     {
         SndCmd* c = sCmds;

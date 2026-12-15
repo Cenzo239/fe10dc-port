@@ -1,5 +1,12 @@
 #include "game/rI_801DD7D4/types.h"
 #include "game/rI_801DD7D4/vobj.h"
+#if TARGET_PC   /* second argument (r4) that the Wii code hands on without naming it */
+#define R4_ARG , void* r4arg
+#define LW_V24(o) fe10_vcall_vt<int>(o, (o)->fe10_vt, 0x24, r4arg)
+#else
+#define R4_ARG
+#define LW_V24(o) o->v24()
+#endif
 #ifndef FE10_SLOT   /* MWCC: the plain slot read (fe10/endian.h has the host one) */
 #define FE10_SLOT(T, lv) *(T**)&lv
 #endif
@@ -905,7 +912,8 @@ void fn_80216F84(LW* o, void* a) {
     }
 }
 
-void fn_802170D8(LW* o) { o->v24(); }
+/* forwarders: the caller's r4 goes on to v24 (fn_80216F84 uses it) */
+void fn_802170D8(LW* o R4_ARG) { LW_V24(o); }
 void fn_801D95A0(int, int, int, int);
 void fn_80217368(LW* o) {
     o->v14();
@@ -914,7 +922,7 @@ void fn_80217368(LW* o) {
 int fn_802172F8(LW* o) { return o->v34(); }
 extern void* lbl_8038F758[];
 void* fn_80217328(LW* o) { return lbl_8038F758[o->v34()]; }
-void fn_80217638(LW* o) { if (o->a70 != 1) o->v24(); }
+void fn_80217638(LW* o R4_ARG) { if (o->a70 != 1) LW_V24(o); }
 void fn_801D9788(int, int, u32);
 void fn_80217658(LW* o) {
     o->v14();
@@ -1295,11 +1303,19 @@ class V3C { public: uint32_t fe10_vt; /* MWCC vptr (fe10/vcall.h, tools/port/vco
 class V3C { public: virtual int v08(); virtual int v0C(void*, int); };
 #endif
 void fn_8021C638(V3C* o, int i) {
+#if TARGET_PC   /* +0x4C: five 32-bit card slots (Wii layout) */
+    u32* s = (u32*)o + 0x13 + i;
+    if (*s != 0) {
+        o->v0C(fe10_p32(*s), 0);
+        *s = 0;
+    }
+#else
     void** s = (void**)o + 0x13 + i;
     if (*s != NULL) {
         o->v0C(*s, 0);
         *s = NULL;
     }
+#endif
 }
 u32 fn_8021C68C(const u8* o) {
     u32 r; XY p;

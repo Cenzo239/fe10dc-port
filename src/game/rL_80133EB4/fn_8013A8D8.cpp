@@ -115,7 +115,11 @@ class QO : public QB { public: uint32_t fe10_vt; /* MWCC vptr (fe10/vcall.h, too
 class QO : public QB { public: virtual void v08(Vec*); };
 #endif
 extern Vec lbl_803696C0;
+#if TARGET_PC   /* float width of the definition: PowerPC registers hold both, host registers do not */
+extern f64 fn_80295940(f64);
+#else
 extern f64 fn_80295940(f32);
+#endif
 extern void fn_803134A8(f32, Vec*, Vec*);
 extern void fn_80312654(void*, int, f32);
 extern void fn_80312DB4(void*, Vec*, Vec*);
@@ -169,7 +173,7 @@ extern Mesh* fn_80135934(MapModel*, int, u32, u32);
 #ifndef FE10_SRET_fn_801CA5D4
 #define FE10_SRET_fn_801CA5D4
 struct fe10_ret_fn_801CA5D4 { f32 x, y, z; };
-extern "C" fe10_ret_fn_801CA5D4 fe10_sret_fn_801CA5D4(Mesh*) __asm__("_fn_801CA5D4");
+extern "C" fe10_ret_fn_801CA5D4 fe10_sret_fn_801CA5D4(Mesh*) FE10_ASM_SYM("fn_801CA5D4");
 #define fn_801CA5D4(o, ...) ((void)(*(fe10_ret_fn_801CA5D4*)(o) = fe10_sret_fn_801CA5D4(__VA_ARGS__)))
 #endif
 #else

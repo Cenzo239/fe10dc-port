@@ -35,6 +35,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <mutex>
 #include <string>
@@ -192,7 +193,8 @@ void saveUses() {
     for (auto& [k, n] : gUses)
         if (n > 0) fprintf(f, "%016llx %d %d\n", (unsigned long long)k.first, k.second, n);
     fclose(f);
-    rename(tmp.c_str(), p.c_str());
+    std::error_code ec;
+    std::filesystem::rename(tmp, p, ec);   /* rename() does not replace a file on Windows */
 }
 std::pair<uint64_t, int> chapterKey() {
     uint64_t pt;

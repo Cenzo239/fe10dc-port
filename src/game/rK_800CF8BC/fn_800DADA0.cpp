@@ -928,7 +928,11 @@ int fn_800DADA0(int id, int s, int scale, int dur, int x) {
         if ((u32)s < 0x64) {
             return 0;
         }
+#if TARGET_PC
+        k = fn_800F0994((const char*)fe10_i2p(s));   /* s: a script string, as s32 */
+#else
         k = fn_800F0994((const char*)s);
+#endif
     } else {
         k = fn_800F760C(u);
     }

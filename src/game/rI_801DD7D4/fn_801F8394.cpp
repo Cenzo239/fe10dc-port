@@ -219,7 +219,11 @@ extern "C" void fn_801DE160(AV* a, BV* b) {
     AV* aa;
     BOOL id;
     /*E*/
+#if TARGET_PC   /* the Wii code leaves the caller's r4 in place: the method draws with it */
+    fe10_vcall_vt<int>(a, a->fe10_vt, 0x94, b);
+#else
     a->v94();
+#endif
     x = pdOf(b)->x30;
     y = pdOf(b)->x32;
     w = a->v58();

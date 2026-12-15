@@ -650,3 +650,241 @@ header at path-0x20, and the heap that is popped/pushed). Trace in private/oracl
 Original: every Mv end of the old map, including the one via PE end/clear (#9), comes before
 the BMAP_FILE teardown (#10, 0.1 s later); the freed path blocks still have valid headers
 (prev/next, size fffffee0, heap 80ceb860 = BMAP_FILE). Unit 13's Mv ends only once (#1).
+
+## Windows x64 build against Dolphin: all Parts (2026-12-12)
+
+First comparison of the Windows build (`fe10_host.exe`, llvm-mingw) with the original. Both sides load the
+same save (Hard, one per chapter), get the same random state, start the map and leave the whole enemy phase to the AI.
+Two dumps each: `t1` (turn 1, player phase, after Fight) and `t2` (turn 2, player phase).
+
+### How to run it on Windows
+
+`tools/port/oracle/dolphin_win.py` drives Dolphin without the debugger stub: a DSU pad served by the script
+presses the buttons, game memory is read and written in the Dolphin process, the window stays off the desktop and the
+Dolphin user directory is the script's own. Its header lists the script commands. Settings that must match, or
+the comparison reports noise:
+
+- **Portrait blink.** Conversations draw `rnd(8)` per blink (`fn_800C6468`), so the random state drifts with the
+  time spent in them. Port: bot command `blinkpin 1` (first line). Dolphin: `write 800C6518 38600003`, before the
+  first conversation (code the JIT has compiled is not replaced). Needed when a map's opening event creates units with
+  random stat rolls, i.e. before `rngset` can be used.
+- **Battle models on the map** (port option, `[map] battle_models_on_map = off`): it changes the animation fields of units.
+- **Cursor**: the last position differs with the way a script reaches the map; ignored (`mind*`, `gamestate.cursor`).
+
+### Port bugs found
+
+1. **Ballista and onager shots took their position from the wrong fields** (id 30, 3-13: the archers on the ballistae
+   ended turned toward tile (0,0), 216 and 231 degrees instead of 0). `fn_800EAD10` fills a local view of the event process, `EvZ`,
+   with a host pointer at +0x78, so the tiles and heights after it were written 4 bytes late (+0x80..) while
+   `fn_800EAEA4` reads them through `EvProc` at +0x7C: start tile (0,0), wrong target and heights. Pattern 1 of PATTERNS.md.
+   `EvZ.o` is `FE10_P32` now, in the three files that declare it. Not Windows-specific.
+2. **Map icons over units read the skill set 3 bytes early** (`fn_800F8880`, found by `layoutdiff.py`, not by a dump). `MU2` derives
+   from `MapUnit`, and clang puts its first member into the base's tail padding (+0x115), MWCC after it (+0x118), so
+   the skills were read at +0x129 instead of +0x12C. Concerns the icons for SID_BOSS / SID_FINALBOSS / SID_HERO and the laguz
+   gauge icons (SID_ANIMALIZE / SID_HALFBEAST). `alignas(4)` on the first member. Not Windows-specific.
+3. **Unit table not cleared** (`fn_8012CB70`): hardening, no visible effect known. The allocator does not clear the block and the constructor
+   skips some bytes of a unit, which kept whatever was loaded there before (zeros in Dolphin, file data in the port; ids 6 and 11).
+   The port clears the table once, when it is allocated.
+
+4. **Enemy arsonists never set anything on fire** (id 26, 3-9: three `PID_BEGNIONSOLDIER_FIRE`, AI move sequence
+   `SEQ_NEARESTTORCHMOVE_ARSON`). AI command 0xE2 (`fn_8015DC64`) looks for a tile to burn through a visitor object built by `fn_8016D5D4`,
+   `Ar {void* vt; bool k}`: k is at +8 on a 64-bit host, but the visitor `fn_80172C10` (m2c source, raw offsets) read it at +4, the high half
+   of the pointer, always 0. The soldiers therefore looked for torches to light instead of houses to burn, found none and stayed on
+   their tiles. No fires, no event flags, and Geoffrey's turn 2 conversation about the burning village never played. Fixed in the reader, as
+   `fn_80172B18` already does; the object must keep an 8-byte vptr because `fn_80039708` calls it through a native vtable. Not Windows-specific.
+5. Found by reading, effect not seen in a run: `fn_800FCD10` (sway of a map unit) used 8-byte `PSlot` slots on a Wii-layout process, so it read
+   the wrong fields; `fn_8002468C` / `fn_80024AD8` read the menu process through a host-layout `WinA` (`BMapAuxiliaryProc`; no caller of that menu
+   was found, it may be unused). Both follow the Wii layout now.
+
+6. **Crash when changing tab in the base's item list** (base, Items, a unit, List, left or right; every time). Found because the bot fell back into the
+   base after a game over. The list's header child gets its tab callback, a 12-byte member pointer passed by value, through vtable slot 0x2C
+   (`fn_801FE504`); the drafts of `fn_801F4850` and `fn_801F2954` called the slot without it, having taken the argument for a dead copy. Not Windows-specific.
+7. The same kind of mistake in twelve other virtual calls (menu and list drawing: slots 0x94, 0xD0, 0x50 and 0x24 in `rI_801DD7D4`), found by comparing
+   the machine code's untouched r4 with the sources. No visible effect was known: the value usually survived in its register. Passed explicitly now.
+
+`layoutdiff.py` silently compared 0 files on Windows (`.obj` names, generated source copies). It now maps the Windows objects
+back to the sources: 3,061 files.
+
+### Results
+
+| chapter ids | save | t1 and t2 |
+|---|---|---|
+| 5 7 8 10 11 14 15 16 20 21 22 23 26 27 29 30 32 35 38 44 47 50 | preparations or base | 0 differences |
+| 19 25 41 | preparations / base | only unit +0x58 of 1-3 units, a 3.6e-10 that is 1 ulp off |
+| 6 | preparations | only flag 120, set when a unit menu first opens, which the bot did before the dump |
+| 17 | base | only bit 0 of the u16 at unit +0x00 of 11 player units: script, see "Differences made by the scripts" |
+| 28 | base | only the facing of one unit (PID_ERINCIA) after the opening scene, which the Dolphin script skips: same section |
+| 9 | preparations | t1 0 differences; the enemy phase ends in a game over on both sides with one random state, not compared with another |
+| 51 52 | preparations | not compared (the script removed units in Choose Units; the save runs on into the next chapter) |
+
+28 chapters are the same over the first full round (56 dumps, 739,786 values; id 26 after fix 4, also with a second random state; the 50 differences are the cosmetic ones above),
+with the same random state at the start of turn 2, in all four Parts. Player attacks are not covered.
+
+### Turns 3 and 4 (2026-12-13)
+
+Same method over four turns, the player never acting. Both sides wait for map control before each dump (`ready`: a conversation at the
+start of a turn is played first) and Dolphin ends the turn with `endturn`. The random state was never set again after turn 1 and is the same in every
+dump that both sides reached, so every attack, critical hit, skill and level-up roll was the same.
+
+| chapter ids | reached on both sides | result |
+|---|---|---|
+| 16 20 21 22 26 27 29 30 35 44 | turn 4 | 0 differences |
+| 15 | turn 4 | only a heap address kept at unit +0x3C4 |
+| 19 25 | turn 4 | the 1 ulp of +0x58 |
+| 17 38 | turn 4 | bit 0 of unit +0x00, and +0x37E on id 38 from turn 4: made by the script, see below |
+| 7 11 47 | turn 3 | 0 differences |
+| 6 | turn 3 | flag 120 at turn 1, support points of four units at turn 2 (made by the script, see below), 0 differences at turn 3 |
+| 28 | turn 3 | the facing of PID_ERINCIA |
+| 5 8 10 14 23 32 50 | turn 2 | 0 differences |
+| 41 | turn 2 | the 1 ulp of +0x58 |
+| 9 | turn 1 | 0 differences |
+
+The runs that stop early are back at turn 1 in Dolphin, the sign of a reloaded save after a defeat (a passive player loses its leader).
+
+### Pictures of 26 maps (2026-12-13)
+
+The state dumps do not see drawing, so one picture of turn 1 was taken on both sides for 26 chapter ids (same save, same camera) and compared
+by eye and by block averages. The bugs below are in the shared code or in the Aurora layer, not Windows-specific.
+
+8. **Fog colour** (seen on id 19: brown bog and red reflections instead of green and white). `fn_801368DC` read the colour as four
+   separate globals; pattern 21. The port picture is the same as Dolphin's now.
+9. **Light mask of the fog-of-war maps** (ids 5, 23, 35: lit and dark areas of another shape). Two causes: the mask was packed into words in host byte
+   order (`fn_801478F4`, pattern 23), and Aurora kept the first version of a texture whose pixels the game rewrites in place (pattern 22). Both were
+   needed: without the second fix id 35 is all dark on turn 1. Checked on ids 5, 23 and 35 at turn 1 and on id 35 at turn 2.
+   The visibility grid itself, which the rules use, was right all along.
+
+The other maps look the same: 6 8 9 10 14 15 16 17 19 20 21 22 25 27 28 29 32 38 41 47 50 (25 has moving smoke, which first looked like a difference).
+Not compared: 11 (another camera zoom, not traced) and 44 (a conversation was on screen in Dolphin). The boss shield (id 19) and the
+laguz "MAX" gauge (id 21) over units, fix 2 above, were seen and are the same on both sides. SID_HERO and the other gauge were not seen.
+
+### Effects, battle scenes and menus (2026-12-13)
+
+Same save and script on both sides, compared by eye. Same: full battle scenes (sword, light magic, enemy tiger), level-up, yes/no
+prompts, a conversation, map and preparations menus, weapon panel, forecast and its effective-weapon blink (id 35), heat wave (ids 25,
+41), ripple (id 9), dissolve (world-map narration of chapter 2), ids 11 and 44 (the zoom mismatch of id 11 did not come back).
+
+Three bugs, all fixed, all in shared code:
+
+10. **Gradient rectangles** had R/A and G/B swapped (`fn_800D306C`, pattern 23): the preparations menu did not darken the map.
+11. **Unit list, names of Micaiah and Sothe in teal** (`fn_801B7004`): the draft put the flag tests under `default:`; the Wii runs them
+    for list mode 4 only (801B70E4), so modes 0, 3 and 5 keep the plain colour. Mode 1 ("Choose Units") was right.
+12. **No help bar under the unit list** (`fn_8017A188`): the long-string flag of the MSL string header was read from a native word, so a
+    help text over 10 characters was taken for an empty short string (pattern 24). Same mistake in the destructor in `fn_8024BCAC`
+    (found by reading).
+
+Not compared: ripple of ids 1, 23, 24 and of battle backgrounds, cinematic bars,
+the `P` text command, other users of tinted palettes.
+
+### Player actions replayed (2026-12-13)
+
+The bot command `army` plays every player unit on the port for a turn (attack what is in reach, else walk toward the enemy) and logs
+each action as `did UNIT X Y MENU TARGET rng STATE`. A small script (not in the tree) turns that log into `act` commands for `dolphin_win.py`, which plays the same
+actions with the pad. Dumps: turn 1, after the player's actions, turn 2, after its actions, turn 3. Nothing is set after turn 1, so a single different
+hit, critical, skill or level-up would move the random state apart.
+
+26 chapter ids, 321 actions replayed, 174 of them attacks; 106 pairs of dumps, 1.37 million values. **The random state is the same in all 106**, and no hp, position,
+experience, item, weapon level or support value differs.
+
+| last dump reached on both sides | chapter ids |
+|---|---|
+| turn 3 | 5 9 11 15 16 17 19 20 21 22 25 35 38 44 |
+| turn 2, after the actions (then a defeat on both sides) | 10 14 23 47 |
+| turn 2 | 8 27 28 29 |
+| turn 1, after the actions (then a defeat on both sides) | 6 32 41 50 |
+
+On 10, 15 and 17 the bot found nothing to do, so they only repeat the passive result. 8, 27 and 28 stop where the Dolphin script lost an action of turn 2, 29 on a
+defeat. What differs is cosmetic: the pose (+0x38..+0x60, +0xC4) of units that moved, probably because the path, and so the last
+step, follows the cursor and the two sides do not move it alike (not traced); on id 44 also the drawing position of PID_NIKE at turn 3, one tile off in another direction on each side, with
+the same tile; and the known ones: flag 120 (6), bit 0 of +0x00 (17), 1 ulp of +0x58 (19 25 41), facing of PID_ERINCIA (28), a heap address (15).
+
+Not covered in that pass: staves, items, trade, shops, chests, laguz transformation, skills chosen by the player, recruiting by conversation.
+
+### Staves, items, trade, shops, chests, shifting, recruiting (2026-12-13)
+
+One scenario each, Hard, same script on both sides: **same random state at every dump, no unit or item difference**, no crash.
+
+| action | chapter id | what was done |
+|---|---|---|
+| staff | 5 | healing staff only |
+| items | 5, 16 | Vulnerary, Laguz Stone |
+| trade | 5 | one swap on the map |
+| shops | 5 (base) | armory and item shop purchases, one sale |
+| chest | 5 | opened by Sothe over 3 turns |
+| shifting | 16 | Shift command and stone, then an enemy phase |
+| recruiting | 12 | Marcia talks to Haar at turn 5, Haar joins |
+| talk without army change | 6 | flag 120, set when a unit menu first opens: the bot had opened one before the first dump |
+
+Test setups, identical on both sides: refilled hp, set laguz gauge, held enemies, extra movement for one unit. Not covered: skills chosen by the player. Forge,
+Revert and the other staves: next section.
+
+### Other staves, Revert, forge (2026-12-13)
+
+Same method, Windows build against Dolphin: same save, same presses, same random state. After the fixes below, **every dump of these
+scenarios has 0 differences and the same random state** (no unit, item, convoy or gold difference). The saves are the kit's, with other
+items and staff ranks written into the bags by a script; no item was used that the game does not have.
+
+| action | chapter id | what was done | dumps |
+|---|---|---|---|
+| Sleep, Silence | 21 | on an enemy; one random state where the staff misses, another where it hits (status on the target) | after the staff, turns 2 and 3 (Sleep hit: turn 2, then a defeat on both sides) |
+| Elsleep, Elsilence | 21 | same, one target at range | same |
+| Physic, Mend, Recover, Fortify | 21 | hurt allies, Fortify heals two | after the staff |
+| Restore | 21 | on an ally given the silence status in memory, status gone | after the staff, turn 2 |
+| Ward | 21 | neighbour; the bonus goes down each turn | after the staff, turns 2 and 3 |
+| Rescue, Rewarp | 21 | the ally lands next to the user; the user moves to a chosen tile | after the staff |
+| Hammerne | 21 | 7 uses back to 15 | after the staff |
+| Torch | 23 (fog) | used once (then a defeat on both sides) | after the staff |
+| Matrona, Ashera Staff | 50 | used by Micaiah (rank `*`); greyed for Rhys on both sides. Matrona on a hurt ally (5 to 39 hp), Ashera Staff with three hurt allies and one status | after the staff |
+| Revert | 16 | Shift by command, then Revert by two units; another run lets the gauge run out | after each action, turns 2 and 3 |
+| forge | 20 (base) | a weapon with +1 Mt, a colour and a typed name, given to Ike; a lance near the limit of the gold, sent to storage; a price over the gold ("You can't afford that."); leaving at the last question; two coins, one card that gives coins and one that gives +1 Mt | before the payment, after the delivery |
+| forged weapon | 20 | forged and saved by the port, the save loaded by the port and by Dolphin, then one attack with it | after loading, after the attack, turn 2 |
+
+**Unlock is not compared.** It needs a door next to the user, and no save of the kit is on a map with one in reach. A save of id 5 with its
+chapter id changed to 4 (1-3, where a door was opened on macOS) does not load the map. It needs a real save of 1-3.
+
+Bugs found and fixed, none of them visible in the dumps except the facing after Ward:
+
+1. **No staff animation and units not turned to face each other** after Ward and the Ashera Staff, in shared code. `fn_801C92D0` and
+   `fn_801C9980` read the item word with `*fn_80044FD0(...)`, declared `unsigned char*` in C files, so one byte instead of
+   the 32-bit address. The effect process did not know the item and stopped. `fn_801C7A04` had the same line.
+2. **Forge, coin card drawn too low**, over the text of the bonus, in shared code: `fn_8021C638` cleared the card slots of the list as
+   8-byte pointers, the object has 32-bit slots.
+3. **Forge, the values of Mt, Hit, Crit and Wt missing** on the price screen, Windows only: a virtual call passed a `u8` on the stack to a
+   method that takes an `int` (`docs/port/WINDOWS.md` 3.4).
+
+The three were checked on pictures after the fix. Six older scenarios (staff, items, trade, shops, shifting, recruiting) were replayed with the new
+build: still 0 differences. Limits: each staff was used on one map only. Several Dolphin runs had to be
+repeated because a press was counted twice or lost (seen on the pictures): look at the picture before reading a difference.
+
+### Differences made by the scripts (2026-12-13)
+
+The small differences left open above were traced by running Dolphin again with another script. None comes from the port:
+
+| id | difference | cause | after the change |
+|---|---|---|---|
+| 12 | rolled stats of the enemies | Dolphin skipped the opening event with `+` and set the random state after the load; the port played the event | 0 differences with `+` on both sides, and with OK on both sides |
+| 17 | bit 0 of unit +0x00, 11 units | Dolphin skipped the opening event with `+` (command `fight`) | 0 differences with OK only |
+| 28 | facing of PID_ERINCIA | same | 0 differences with OK only |
+| 38 | unit +0x37E and bit 0 of +0x00 at turn 4 | the command `ready` pressed keys on the map and opened something that drops the map model (which screen was not identified) | 0 differences at turn 4 without `ready` |
+| 6 | support points at turn 2 | `ready` pressed OK on a unit, whose first menu entry is Converse (deduced, not seen); two Dolphin runs differ from each other in the same way | 0 differences against the run without `ready` (flag 120 aside) |
+
+So an event skipped with `+` leaves another state than one that is played, on the Wii too: both sides must do the same. And take the Dolphin dump before
+`ready`, or check the picture: it presses OK when the cursor does not answer.
+
+### Second static pass, laguz pictures (2026-12-13)
+
+- **Virtual call with a missing argument**, in shared code: `fn_8004BEA4` (state of a row in the list of a unit's skills, shown when a unit gets a skill it has no
+  room for) calls slot 0x58, `fn_8006A70C(list, unit, index)`, and the Wii leaves the index in r5. The port passed no index, so the row
+  state could be that of another skill or "empty". Fixed from the disassembly; that list was not opened in the game.
+- The rest of the pass found nothing: of 7,509 vtable slots, 15 have no game source, all in the sound library and never called by the port; 47 calls whose
+  object has an unknown class were read in the disassembly, none wrong.
+- Pictures the same on both sides: a player laguz (id 16: Shift, MAX gauge, transformation, full battle scene), ripple of ids 7 (a small corner of
+  the river only) and 10 (night map, judged by eye). Id 23 showed no water.
+
+### Still open
+
+- `rN_8025EEF0/fn_8026C1C8.cpp` (reading a *Path of Radiance* save): its `Reader` is smaller than the `MemStream` that `fn_8008A4B0` writes
+  into it, and it is passed as a native polymorphic `Buf`. Found by reading; the port has no way to reach that screen with data today.
+- A functor is written in one file and read in another, so `layoutdiff.py` cannot see mistakes like fix 4. The vtables of 95 such objects were
+  listed and about 70 checked by hand (2026-12-13): fix 4 was the only wrong one that the game uses. A second static pass screened 40 more
+  (167 methods, raw offsets and layouts, not every body read): no other wrong offset. Not checked: vtables built without a direct
+  `lbl_` reference.

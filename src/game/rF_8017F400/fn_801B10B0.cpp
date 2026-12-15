@@ -106,7 +106,11 @@ extern void** fn_801B45C0(void**, void**);
 extern int fn_801B09D0(void**, int);
 extern s8 fn_801B0B58(void**, int);
 extern int fn_8028DB44(int);
+#if TARGET_PC   /* float width of the definition: PowerPC registers hold both, host registers do not */
+extern double fn_801B4600(int);
+#else
 extern f32 fn_801B4600(int);
+#endif
 
 void fn_801B10B0(void) {
     int last = fn_801B45AC(lbl_804CB9BC->x18) - 1;

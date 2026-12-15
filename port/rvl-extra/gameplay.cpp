@@ -62,7 +62,7 @@ extern "C" int fe10_levelup_gain(int growth, int blossom, int level, int stat) {
            battle = 1 | 1.5 | 2 | 3     1          clock factor while a full battle animation
                                                    runs (proc E_BMainSeq2)
            windows = 1 | 2 | 3          1          clock factor for EXP bar / level-up windows
-           enemy_button = on | off      on         the confirm button (A) during another army's
+           enemy_button = off | on      off        the confirm button (A) during another army's
                                                    phase steps [speed] enemy 1 -> 2 -> 3 -> 5 -> 1
                                                    (saved; a badge shows the speed). At 3x and
                                                    more only every 3rd/5th frame is drawn.
@@ -73,7 +73,7 @@ extern "C" int fe10_levelup_gain(int growth, int blossom, int level, int stat) {
           auto = off | slow | normal | fast  off   a page waiting for a button turns itself
                                                    after a delay that grows with its length
           skip_read = on | off          off        a conversation whose text was already read
-                                                   once is skipped as if Start was pressed
+                                                   once is skipped as if Wii 1 was pressed
    The clock factors only apply while no conversation is on screen; the turbo key wins over
    them. The read set lives in $FE10_USER_DIR/read_text.bin (64-bit FNV-1a of each text). */
 
@@ -94,7 +94,7 @@ extern "C" uintptr_t fe10_win;
 
 namespace {
 struct Cfg {
-    int hidden = 0, sure = 0, mapFast = 0, anims = 0, instant = 0, autoMode = 0, skipRead = 0, danger = 0, enemyButton = 1;
+    int hidden = 0, sure = 0, mapFast = 0, anims = 0, instant = 0, autoMode = 0, skipRead = 0, danger = 0, enemyButton = 0;
     unsigned dangerRgb = 0;   /* 0 = the game's orange; else 0xRRGGBB for the global danger zone */
     float enemy = 1.f, battle = 1.f, windows = 1.f;
 };
@@ -117,16 +117,16 @@ void refresh() {
     c.autoMode = strcmp(m, "slow") == 0 ? 1 : strcmp(m, "normal") == 0 ? 2 : strcmp(m, "fast") == 0 ? 3 : 0;
     c.skipRead = fe10_setting_bool("text.skip_read", 0);
     c.danger = fe10_setting_bool("map.danger_zone", 0);
-    {   /* own colour for the global danger zone: the game draws marked areas and the attack
+    {   /* optional own colour for the global danger zone (default: the game's): it draws marked areas and the attack
            tiles of a selected enemy in nearly the same orange */
-        const char* dc = fe10_setting("map.danger_color", "yellow");
+        const char* dc = fe10_setting("map.danger_color", "original");
         c.dangerRgb = strcmp(dc, "yellow") == 0 ? 0xFFE000u : strcmp(dc, "green") == 0 ? 0x30FF50u
                     : strcmp(dc, "pink") == 0 ? 0xFF40D0u : strcmp(dc, "white") == 0 ? 0xFFFFFFu : 0u;
     }
     c.hidden = fe10_setting_bool("map.hidden_items", 0);
     c.sure = fe10_setting_bool("map.treasure_sure", 0);
     c.enemy = factor("speed.enemy", 5.f);
-    c.enemyButton = fe10_setting_bool("speed.enemy_button", 1);
+    c.enemyButton = fe10_setting_bool("speed.enemy_button", 0);
     c.battle = factor("speed.battle");
     c.windows = factor("speed.windows");
     gCfg = c;

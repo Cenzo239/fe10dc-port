@@ -71,7 +71,11 @@ extern "C" int fn_8012C998(Unit* u, ItemData* d);
 extern "C" int fn_8012C8BC(Unit* u, ItemData* d);
 extern "C" int fn_8012BC2C(Unit* u, ItemData* d);
 extern "C" int fn_8012C7BC(Unit* u, ItemData* d);
+#if TARGET_PC
+extern "C" void fn_8006A144(void* a, void* b, void* c);
+#else
 extern "C" void fn_8006A144(void);
+#endif
 extern "C" MapThing* fn_80066130(void* p, s8 x, s8 y, int n);
 extern "C" ItemSlot* fn_80066D18(MapThing* m);
 extern "C" ItemData* fn_8010B204(u8 id);
@@ -303,7 +307,7 @@ public:
 #endif
 #if TARGET_PC   /* the definition (rH fn_8012BA20.cpp) takes the result as `u8* d`, MWCC's struct-return
    pointer; a `Mask` result would come back through x8 on arm64 and `u` would land in `d` */
-extern "C" void fe10_raw_8012C5D8(u8* d, Unit* u) __asm__("_fn_8012C5D8");
+extern "C" void fe10_raw_8012C5D8(u8* d, Unit* u) FE10_ASM_SYM("fn_8012C5D8");
 static inline Mask fe10_mask_8012C5D8(Unit* u) { Mask m; fe10_raw_8012C5D8(&m.v, u); return m; }
 #define fn_8012C5D8(u) fe10_mask_8012C5D8(u)
 #else

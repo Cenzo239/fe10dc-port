@@ -29,8 +29,13 @@ extern void fn_801CA434(Mesh*, void*);
 extern void fn_801CA3DC(Mesh*, u8);
 extern void fn_80083B78(void*);
 extern f32 fn_8001EF30(f32, f32, f32, f32);
+#if TARGET_PC   /* float width of the definition: PowerPC registers hold both, host registers do not */
+extern f64 fn_80295940(f64);
+extern f64 fn_80295534(f64);
+#else
 extern f64 fn_80295940(f32);
 extern f64 fn_80295534(f32);
+#endif
 extern void fn_80312654(void*, int, f32);
 void fn_8013C4A4(DoorProc* p) {
     u8 m0[0x30];

@@ -24,7 +24,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from isbin import open_file  # noqa: E402
 
-signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+if hasattr(signal, "SIGPIPE"):   # not on Windows
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 
 TABLES = {
     "bgm": "SND_BGM_DATA", "sfx": "SND_SFX_DATA", "voice": "SND_VOICE_DATA",

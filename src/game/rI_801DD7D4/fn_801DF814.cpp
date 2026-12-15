@@ -1,5 +1,10 @@
 #include "game/rI_801DD7D4/types.h"
 #include "game/rI_801DD7D4/vobj.h"
+#if TARGET_PC   /* second argument (r4) that the Wii code hands on without naming it */
+#define R4_ARG , void* r4arg
+#else
+#define R4_ARG
+#endif
 #pragma auto_inline off
 
 extern "C" {
@@ -191,8 +196,12 @@ void fn_801DFCBC(VO0* o, L3* a, Ent2* b) {
     fn_80080308();
 }
 
-void fn_801E06A8(VO4* o) {
+void fn_801E06A8(VO4* o R4_ARG) {
+#if TARGET_PC   /* the Wii code leaves the caller's r4 in place: the method draws with it */
+    fe10_vcall_vt<int>(o, o->fe10_vt, 0x94, r4arg);
+#else
     o->v94();
+#endif
     fn_8007E154();
     fn_8007E720(-1.0f);
     fn_8007E7E8(0x80);
@@ -272,8 +281,12 @@ int fn_801E0A4C(void* o, St2* a, St2* s) {
     return 5;
 }
 
-void fn_801E0AD4(VO4* o) {
+void fn_801E0AD4(VO4* o R4_ARG) {
+#if TARGET_PC   /* the Wii code leaves the caller's r4 in place: the method draws with it */
+    fe10_vcall_vt<int>(o, o->fe10_vt, 0x94, r4arg);
+#else
     o->v94();
+#endif
     fn_801D7CA8(0, 0, 0x10);
 }
 

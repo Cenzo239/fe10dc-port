@@ -47,7 +47,9 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_video.h>
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -320,7 +322,7 @@ void tempoMenu(bool& changed) {
     static const char* kE4V[] = {"1", "2", "3", "5"};
     static const char* kE4N[] = {"1x", "2x", "3x", "5x"};
     changed |= radioRow("Enemy phase", "speed.enemy", kE4V, kE4N, 4);
-    bool eb = fe10_setting_bool("speed.enemy_button", 1) != 0;
+    bool eb = fe10_setting_bool("speed.enemy_button", 0) != 0;
     if (ImGui::Checkbox("A button changes the enemy phase speed", &eb)) {
         fe10_setting_set("speed.enemy_button", eb ? "on" : "off");
         changed = true;
@@ -333,8 +335,8 @@ void mapMenu(bool& changed) {
                      "Shows every tile any enemy can attack on its next turn "
                      "(like marking single enemies in the game, but for all of them).");
     ImGui::TextDisabled("Drawn the next time the map cursor is free; updated after every move.");
-    static const char* kDcV[] = {"yellow", "green", "pink", "white", "original"};
-    static const char* kDcN[] = {"Yellow", "Green", "Pink", "White", "Orange (game)"};
+    static const char* kDcV[] = {"original", "yellow", "green", "pink", "white"};
+    static const char* kDcN[] = {"Orange (game)", "Yellow", "Green", "Pink", "White"};
     changed |= radioRow("Danger zone colour", "map.danger_color", kDcV, kDcN, 5);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Colour of the danger zone border and tiles. Orange is the game's own colour, the same "
@@ -363,7 +365,7 @@ void textMenu(bool& changed) {
     changed |= onOff("Skip read dialogue", "text.skip_read",
                      "Conversations whose text was already shown in full skip themselves "
                      "(like pressing the skip button). New conversations play normally.");
-    ImGui::TextDisabled("Cutscenes and movies: skip button as in the original (Wii A, key Q).");
+    ImGui::TextDisabled("Cutscenes: skip with Wii + as in the original (default key P, pad Start).");
 }
 
 /* ---- graphics (settings.ini [graphics]) ----
@@ -376,7 +378,11 @@ void textMenu(bool& changed) {
    aspect = stretch | 4:3 | 16:9          screen shape (docs/port/WIDESCREEN.md): stretch and 4:3
                                           switch live; 16:9 changes what the game draws, restart */
 constexpr const char* kResVals[] = {"window", "1", "2", "3", "4", "6", "8"};
+#ifdef _WIN32
+constexpr const char* kResNames[] = {"Window", "1x (Original)", "2x", "3x", "4x", "6x", "8x"};
+#else
 constexpr const char* kResNames[] = {"Window (Retina)", "1x (Original)", "2x", "3x", "4x", "6x", "8x"};
+#endif
 constexpr int kNumRes = 7;   /* 6x/8x are above a Retina window: supersampling (the frame is
                                 drawn larger and filtered down when shown, smoother edges) */
 int resIndex() {
@@ -746,7 +752,9 @@ void fe10_mods_gfx_config(void* c) {
     cfg->maxTextureAnisotropy = (uint16_t)gStartAniso;
     cfg->vsync = fe10_setting_bool("graphics.vsync", 0) != 0 && !getenv("FE10_FAST");
 }
+extern "C" void fe10_watchdog_tick(void);   /* os_min.cpp */
 void fe10_mods_frame(void) {
+    fe10_watchdog_tick();
     if (!gInit) return;
     /* FE10_TEX_FLIP=N[,M..]: press F2 at these frames (tests without a keyboard) */
     static int frame;
@@ -955,7 +963,7 @@ void fe10_rows_mods(GRows& r) {
     r.push_back(grow_action("Open mods folder", [] {
         fe10_texpack_open_mods_dir();
         fe10_menu_sound("SFX_SYS_SELECT1");
-    }, "Shows the mods folder in the Finder: drop texture packs or other mods here, then Rescan."));
+    }, "Shows the mods folder: drop texture packs or other mods here, then Rescan."));
     r.push_back(grow_action("Rescan mods folder", [] {
         rescanMods();
         fe10_menu_sound("SFX_SYS_SELECT1");
@@ -970,7 +978,7 @@ void fe10_rows_tempo(GRows& r) {
     r.push_back(grow_choice("Enemy phase", "speed.enemy", {"1", "2", "3", "5"}, {"1x", "2x", "3x", "5x"},
                             "Speed of the enemy and allied phases, their battles included."));
     r.push_back(grow_toggle("A changes enemy speed", "speed.enemy_button",
-                            "During the enemy phase, each press of A (Confirm) switches 1x, 2x, 3x, 5x, 1x.", 1));
+                            "During the enemy phase, each press of A (Confirm) switches 1x, 2x, 3x, 5x, 1x.", 0));
     r.push_back(grow_choice("EXP and level-up", "speed.windows", {"1", "2", "3"}, {"1x", "2x", "3x"},
                             "Speed of the EXP bar and the level-up window."));
     r.push_back(grow_info("Dialogue always runs at normal speed; the turbo button overrides all of these."));
@@ -985,14 +993,14 @@ void fe10_rows_text(GRows& r) {
                             "Pages turn by themselves after a reading pause; long pages wait longer."));
     r.push_back(grow_toggle("Skip read dialogue", "text.skip_read",
                             "Conversations already shown in full skip themselves. New conversations play normally."));
-    r.push_back(grow_info("Cutscenes and movies: skip button as in the original (Wii A)."));
+    r.push_back(grow_info("Cutscenes: skip with Wii + as in the original."));
 }
 
 void fe10_rows_map(GRows& r) {
     r.push_back(grow_toggle("Danger zone", "map.danger_zone",
                             "Shows every tile any enemy can attack on its next turn (like marking every enemy)."));
-    r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"yellow", "green", "pink", "white", "original"},
-                            {"Yellow", "Green", "Pink", "White", "Orange"},
+    r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"original", "yellow", "green", "pink", "white"},
+                            {"Orange", "Yellow", "Green", "Pink", "White"},
                             "Orange is the game's own colour, the same as the attack range of a selected enemy; "
                             "the others keep the two apart."));
     r.push_back(grow_toggle("Hidden items", "map.hidden_items",

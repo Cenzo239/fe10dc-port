@@ -89,6 +89,7 @@ void fn_8023C9C8(const char* name, u32 fl) {
     if ((fl & 0x80) && (fl & 0x40)) fl &= ~0x40;
     e = fn_8023DCC0(name);
     if (e != NULL) {
+        FE_EV("afound", e, fl)
         if ((e->data & 0xF0000000) != 0x90000000) {
 #if TARGET_PC
             if (fl & 0x80) { e->a58 = fn_8028C418(OSGetTime(), *(u32*)FE10_ABS(0x800000F8) >> 2); return; }
@@ -134,6 +135,7 @@ void fn_8023C9C8(const char* name, u32 fl) {
         FE* a;
         fn_8023B5B0(n, name);
         a = findArc(n->name);
+        FE_EV("aopen", n, fl)
         if (a == NULL) fn_802396CC(n, name, fl | 0x80000);
         else fn_8023AC14(n, name, a, fl | 0x80000);
     }

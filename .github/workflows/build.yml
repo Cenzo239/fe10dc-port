@@ -1,0 +1,47 @@
+# Windows x64 build checks (host-objects.yml says what they cover and what they cannot), plus
+# ppcheck (tools/port/ppcheck.py) on pull requests: host-only edits must not change what MWCC
+# compiles. macOS arm64 has its own workflow (build-macos.yml).
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    name: Windows x64
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [core, gfx]
+    uses: ./.github/workflows/host-objects.yml
+    with:
+      os: windows-latest
+      variant: ${{ matrix.variant }}
+
+  ppcheck:
+    # Host-only edits must not change the preprocessed MWCC token streams of src/game. HEAD is
+    # moved to the base commit (the work tree stays at the change), which is what ppcheck.py
+    # compares against by default.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: ppcheck against the base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          clang --version | head -1
+          git reset -q --mixed "$BASE_SHA"
+          git diff --stat HEAD -- src/game | tail -1
+          python tools/port/ppcheck.py -v

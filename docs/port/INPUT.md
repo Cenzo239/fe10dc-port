@@ -108,6 +108,23 @@ game reads rotated) and the bindings belong in settings.ini next to the other sw
 Still open: pinch zoom, haptics (item 15), virtual gamepad layout editor (item 12), tap on a
 map tile for touch (the mouse code below has the transform).
 
+## Game pad bits (2026-12-14)
+
+The game's pad object (`lbl_804CB5B8`) does not keep the KPAD core bits. With the sideways flag
+(`lbl_804CB5BC & 1`, set at pad init, `fn_8007A868`) the reader `fn_8007D5B8` / `fn_8007CC1C`
+(`rJ/fn_8007C4B8.cpp`) remaps them, so a mask such as `0x800` in game code is not Wii A:
+
+| Wii button | game bit | | Wii button | game bit |
+|---|---|---|---|---|
+| 2 | 0x400 | | A | 0x10 (B held: 0x40) |
+| 1 | 0x800 | | + | 0x4000 |
+| − | 0x100 | | HOME | 0x10000 |
+
+Skips, read from the code, not tested in game:
+
+- Event scene: `+` (`fn_8009E2C8` tests `0x4000`, unless `lbl_804CB700 & 0x84`), then `fn_8009DF90`.
+- Conversation: `fn_8014D220` tests `0x800` (Wii 1).
+
 ## Mouse (2026-11-22, `port/rvl-extra/mouse.cpp`)
 
 - **Map:** moving the mouse puts the map cursor on the tile under it; a left click puts it there
@@ -140,6 +157,15 @@ map tile for touch (the mouse code below has the transform).
   update in `fe10_mouse_select(1/0)`: then only tiles in the candidate TileList `lbl_803E7320`
   (`fn_800CFCB4`) count, hover elsewhere leaves the cursor, a click there is dropped. Map selections where the cursor hook does not run but the cursor is shown:
   `cycle()` presses the d-pad toward the clicked tile until the cursor is there.
+- **Tutorial demonstrations and scripted scenes** (2026-12-13): while the game plays its own button
+  presses (flags `lbl_804CB700` 0x20, set by TutPadActor `fn_800A286C`, and 0x800, set by
+  `fn_800A307C`), it wipes the pad each frame. The mouse used to set the map cursor and menu rows
+  directly, past that lock: in the prologue's first tutorial, moving the mouse led the scripted
+  presses into the wrong menus and the game stopped. Now the mouse points at nothing during these
+  scenes and a click is a plain Confirm, wiped like the pad's. The port's next-unit and danger-zone
+  shortcuts (`fn_80052B64`) wait too. Checked with simulated mouse moves
+  (`FE10_MOUSE_SIM`): same cursor path as without a mouse, the demonstration ends, and the mouse
+  works again afterwards.
 - **rI grid lists** (`fn_801E82D4`, focused widget: Support unit grid, other unit/item lists):
   `fe10_mouse_grid` maps the mouse to a cell (origin +0x1E/+0x20, cell v44() x +0x5E, columns
   +0x5C, top row +0x5A, count +0x70) and the game's own `fn_801E77E8` sets the cursor.

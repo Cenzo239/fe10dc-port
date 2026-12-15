@@ -55,6 +55,7 @@ static inline void c1(FI* fi, FE* e, u32 const& n) { rd4(fi, e->data + e->pos, n
 extern "C" {
 void fn_8023BB70(int res, FI* fi) {
     FE* e = fi->user;
+    FE_EV("dvd", e, res)
     if (res == -3) {
         e->flags |= 0x10000;
     } else if (res < 0) {

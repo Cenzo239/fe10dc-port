@@ -30,7 +30,11 @@ void fn_801478F4(u8* src) {
     } else {
         int w = lbl_804CB872;
         int h = lbl_804CB874;
+#if TARGET_PC   /* texture pixels: the top nibble is the leftmost one, the GX reads bytes */
+        FE10_BE32* d = (FE10_BE32*)lbl_80413F00[lbl_804CB871];
+#else
         u32* d = (u32*)lbl_80413F00[lbl_804CB871];
+#endif
         u32 v = 0;
         for (int y = 0; y < h; y += 8) {
             for (int x = 0; x < w; x += 8) {

@@ -14,6 +14,6 @@ void fn_8004A278(s8 *arg0) /* host: the running Proc* (process-script callback) 
 void fn_8004A278(s32 arg0)
 #endif
 {
-    fn_801039E8(lbl_803CA870.a, arg0);
+    fn_801039E8(FE10_I2P(lbl_803CA870.a), arg0);
 }
 

@@ -11,7 +11,7 @@ Branch port-verify. Goal: the native port plays exactly like the Wii original.
 ## Results
 | Check | Sample | Result |
 |---|---|---|
-| FE10Data persons/classes/items/skills | 461/171/296/142 records, 31,688 fields | equal |
+| FE10Data persons/classes/items/skills | 461/171/296/142 records, 31,701 fields (2026-12-11, JP names with a space now dumped) | equal |
 | level-up roll fn_8006D2C8 | 16,504 calls | identical |
 | level-up fn_8006D380 / BEXP fn_8006D790 | ch1_5 7 units x200, endgame 94 units x100 | identical (37,600 calls) |
 | auto-level fn_8011F70C | 10,800 calls | identical |
@@ -118,3 +118,44 @@ Open (reported to the struct thread): rN fn_8026C1C8 / rF fn_801959A0 save-data-
 - grep "raw wide-area" over all round-6 logs (1-1, 1-5, endgame 8 turns each, 1-2 chest run, 1-1 battle diff run): **no hits**.
 ### Regression
 - before and after the 4 vcall fixes: 1-1, 1-5, endgame 8 turns each, no crash; chest run OK; battle differential 1-1: setup 50 / sim 500 / full 500 calls, 0 differences.
+
+## Round 8 (2026-12-13): the drafts never compared
+The port compiles 163 functions from drafts (`src/game/*/wip/`, C written from the assembly that does not give the same bytes). 45 are in the gameplay regions
+of the first audit above. The other 118 (about 44,000 instructions) were read against the original code of `main.dol`, branch by branch, by review
+agents; each difference they reported was then checked again on the assembly before any change. No function called by the game lacks C any more.
+
+Fixed under `TARGET_PC` (so for macOS too; the Wii side of the sources is unchanged, the drafts keep these errors there):
+- **Level-up screen** (`fn_801BD420`): the pulsing `+1` beside a raised stat used 127, 4 and 10 where the original has 24, 2 and 13: white instead of green, and
+  a few pixels off. Checked on pictures before and after.
+- **Path of Radiance transfer** (`fn_8026D0F8`): each support pair is written once, in the alphabetical order of the names, compared as one 32-bit number. On a little-endian
+  host that order was wrong for 1,153 of the 2,415 possible pairs; of the five flags the map scripts test, three (`FLG_8_CHAP_ZIHARK_A`,
+  `FLG_8_ELAICE_ZIHARK_A`, `FLG_8_JILL_LETHE_A`) were written the other way round, so their scenes could not start. Not played: no transfer data here.
+- **Camera after a map scene** (`fn_800DC824`, `fn_800DC9D4`): the saved look-at target was not restored (the drafts said so in their header). Not seen on pictures.
+- **Skills screen** (`fn_80227DFC`, `fn_802286A4`): a window flag not cleared, and one window not moved when removing a skill. Same pictures before and after.
+- **Item lists with tabs** (`fn_801F2954`, `fn_801F4850`, `fn_80202344`): drawing depth 0.5 instead of 2.0. Pictures differ by some 30 pixels on the hand.
+- **`#F01` lines** (`fn_8014EABC`, `fn_8014FF44`, not drafts): a text starting with `#F01` is drawn 4 pixels higher; the test compared the characters as a host number and never matched.
+  A search of every compiled source for other four-character constants found only file and heap magics.
+
+Float constants of the 163 drafts and the 268 "equivalent" functions were also compared by script with those of the original (420 functions; the few from `.c` files were only read): after
+the fixes, what is left is arithmetic the compiler folded.
+
+Left as is, without effect in the game: `fn_80246ADC` (banner check reads the save header in memory as big-endian; its result is always overwritten, and nothing calls
+the boot-time version) and `fn_80238FB8` (file thread, idle on PC: writes through the Wii's uncached mirror).
+
+After the changes seven oracle scenarios (shops, trade, forge, staves, Revert, recruitment) were replayed: 0 differences with Dolphin.
+
+## Round 9 (2026-12-14): float widths
+Found by the user playing: no camera shake when a blow lands in the map animations. `fn_8013BEE4` declared `sin` as `f64 (f32)`; on a host register the
+float read as a double is about 0, so the shake had amplitude 0 (macOS too). `tools/port/fltwidth.py` lists every function declared with two float widths.
+
+| what | function | effect before the fix |
+|---|---|---|
+| map camera shake | `fn_8013BEE4` (`sin`) | none. Now offset 0.037 for amplitude 15; the picture moves 2 to 6 pixels per drawn frame (1280 wide) for 12 frames per blow |
+| HP window shake | `fn_800EF25C` (`sin`, `cos`) | horizontal part 0, vertical part stuck at its maximum |
+| door falling apart | `fn_8013C4A4` (`sin`, `cos`) | no wobble |
+| battle effect ribbon | `fn_800A8CC0` (`acos`) | angle always 90 degrees |
+| random sound pitch | `fn_80251838`, `fn_80259718` (`pow`) | always 1 |
+| list jump from one end to the other | `fn_801B0E88`, `fn_801B10B0` (`fn_801B4600`, square root) | duration 0, or a meaningless number when the length is not a perfect square |
+| time-based pulses | `fn_801D7D38`, `fn_801D772C` (`__cvt_sll_flt`) | phase 0, no pulse |
+
+Only the map camera shake was checked in a run (values and pictures). The other effects are deduced from the declarations (upper half of the register at 0) and were not looked at on screen.

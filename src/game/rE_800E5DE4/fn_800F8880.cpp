@@ -26,7 +26,12 @@ typedef struct GF { u32 a; u32 lo : 27; u32 b : 1; u32 pad : 4; } GF;
 #else
 typedef struct GF { u32 a; u32 pad : 4; u32 b : 1; } GF;
 #endif
+#if TARGET_PC
+/* alignas: clang puts members of a derived struct into the base's tail padding (0x115), MWCC after it (0x118) */
+struct MU2 : MapUnit { alignas(4) u8 pad118[0x14]; u8 skill[4]; };   /* skill 0x12C, as Unit (rH unit.h) */
+#else
 struct MU2 : MapUnit { u8 pad118[0x14]; u8 skill[4]; };
+#endif
 struct KBase { u8 pad[0x44]; };
 #if TARGET_PC
 class KVt : public KBase {

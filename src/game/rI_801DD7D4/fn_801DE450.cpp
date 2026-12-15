@@ -56,7 +56,11 @@ extern "C" void fn_801DE450(Dr* o, Menu* a, Ent* b) {
     s16 h;
     s16 tw;
     f32 x, y;
+#if TARGET_PC   /* the Wii code leaves the caller's r4 in place: the method draws with it */
+    fe10_vcall_vt<int>(o, o->fe10_vt, 0x50, a);
+#else
     o->v50();
+#endif
     if (b->x34->v20()) iw = icons()->v4C(); else iw = 0;
     h = a->x3c->v5C();
     dy = (h - fn_800CB0FC(1.0f, -1)) >> 1;

@@ -216,9 +216,11 @@ struct PairHdr { u8 pad[4]; int n; };
 struct PairTbl { PairHdr* h; u8* items; };
 #if TARGET_PC   /* PairHdr: the Path of Radiance clear data in the system save (sys->v70), file data: big-endian */
 #define PAIR_N(h) ((int)fe10_ld32(&(h)->n))
+#define NAME4(s) fe10_ld32(s)   /* first four characters as a number: alphabetical order on the Wii */
 #define PAIR_W0(h) ((int)fe10_ld32((h)))
 #else
 #define PAIR_N(h) h->n
+#define NAME4(s) *(u32*)s
 #define PAIR_W0(h) *(int*)h
 #endif
 
@@ -468,7 +470,7 @@ u8* e;
     for (i = 0, off = 0; i < cnt; off += 0x24, i++) {
         e = p->items + off;
         name = lbl_803922E8[*(s8*)e].a;
-        w = *(u32*)name;
+        w = NAME4(name);
         for (j = 0; j < 8; j++) {
             u8* o;
             q = e + j;
@@ -476,7 +478,7 @@ u8* e;
                 o = findEntry(p, q[0x14]);
                 if (o != 0) {
                     other = lbl_803922E8[*(s8*)o].a;
-                    if (w <= *(u32*)other) {
+                    if (w <= NAME4(other)) {
                         if (q[0x1C] >= 1) {
                             fn_80290D04(buf88, 0x40, lbl_8037336C + 0x41, name, other);
                             fn_802452B4(fn_8024BC94(), buf88);

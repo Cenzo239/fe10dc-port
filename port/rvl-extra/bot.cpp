@@ -19,23 +19,34 @@
      gone I [TIMEOUT]       wait until unit I is dead or removed
      heal ARMY              test shortcut: restore that army's units to the most hp seen on them
      weaken ARMY HP         test shortcut: cap the hp of every unit of that army (game logic and battles still run)
+     guard 1|0              test shortcut, outside the player phase only: max hp of the player and allied
+                            units at their class maximum, hp refilled once (see guardFrame)
+     keep U                 test shortcut, outside the player phase only: unit U gets its hp back after every loss
+                            (a leader whose death ends the chapter; one battle can still kill it)
      need U [PERIOD]        OK every PERIOD frames until unit U is on the map in the player phase
      untilmenu MASK PERIOD [N] WORD  press MASK every PERIOD frames until the Nth menu with entry WORD opens
      until S MASK [PERIOD]  press MASK every PERIOD frames (120) while the phase side is not S;
                             done when side S lasted 120 frames
      nextturn [TIMEOUT]     wait for the next player phase (turn counter +0x12), OK during other phases
      endblock               end of a step group: when unit/near/foe fails, the script continues here
-     act U [RMIN] [RMAX] [AVOID] [MINHP] [HOLD]  select unit U (never targeting unit AVOID; skipped below MINHP hp; HOLD 1: only attack what is reachable now, never approach); attack the nearest alive enemy from a tile at weapon
+     act U [RMIN] [RMAX] [AVOID] [MINHP] [HOLD]  select unit U (never targeting unit AVOID; skipped below MINHP hp; HOLD 1: only attack what is reachable now, never approach; above 1: the same, only enemy HOLD; -E: approach and attack enemy E only); attack the nearest alive enemy from a tile at weapon
                             range RMIN..RMAX (1..1), else move toward it and Wait
+     army [SKIP] [HOLD]     act 1 2 (HOLD: act's) for every player unit on the map that has not acted, except unit SKIP (0: the first one),
+                            so that the phase does not end by itself. Each action is logged as "did U X Y DOWNS TARGET rng" (the random state before it), which
+                            tools/port/oracle/dolphin_win.py replays in Dolphin (command act, docs/port/ORACLE.md)
      sethp U HP             set unit U's current hp (test setups)
      setexp U EXP           set unit U's exp (test setups: level-ups)
      poke U OFF VAL         set byte OFF of unit U's record (test setups, e.g. stats at +0x119)
+     pokemap OFF VAL        set byte OFF of the map object (lbl_804CB860; rendering tests, e.g. 0x57 = strength of
+                            the reflection in water). Dolphin: writep 804CB860 OFF HEX
      toward X Y [SKIP]      with a unit selected: cursor onto the reachable free tile closest to X,Y
                             by walking cost (never terrain id SKIP); OK yourself
      ready [TIMEOUT]        wait for map control: nudge the d-pad until the cursor moves, else OK
      bgm LABEL              play LABEL as the map music (pool A slot 0; tests of the rewind's music restore)
      tutno 1|0              answer every Yes/No prompt with No (tutorial offers in 1-1)
      rnglow 1|0             the game's random rolls all return 0 (every hit/crit/skill chance succeeds)
+     blinkpin 1|0           portraits blink without drawing random numbers, so a conversation does not move the RNG
+                            (Dolphin: write 38600003 to 800C6518; docs/port/ORACLE.md)
      phase S [TIMEOUT]      end the player phase (map menu End) and wait for the start of phase side S
      rngset A B C           set the game's RNG state (3 x u16; seeded from the clock at boot, so two
                             runs only play the same battles after this, docs/port/ORACLE.md)
@@ -72,7 +83,10 @@
 
 extern "C" {
 extern uint8_t lbl_803CAB38[];
+extern uint8_t lbl_803E7320[];   /* target list of the attack selection, see aimTarget */
 extern uint8_t* lbl_804CB810;
+extern uint32_t lbl_803CA870[];  /* [0]: unit whose command menu is open */
+extern uint32_t lbl_804CB860;   /* map object (fn_8013B9A8) */
 extern uint8_t lbl_803EC898[];
 }
 
@@ -91,6 +105,7 @@ static std::vector<std::string> gBaseMenu;   /* the base camp menu (stays open u
 static signed char* gBaseCur;   /* the Wait after an attack was taken (Canto) */
 
 extern "C" int fe10_rng_force;   /* rnglow */
+extern "C" int fe10_blink_pin;   /* blinkpin */
 extern "C" uint8_t lbl_804CB830;   /* map mode, 1 = fog of war (docs/formats/maps_events.md) */
 extern "C" int fn_800DDAB8(int x, int y);   /* script DoorOpen */
 extern "C" int fn_800DD7C4(int x, int y);   /* script InstantDoorOpen */
@@ -105,7 +120,7 @@ extern "C" int fe10_verify_cmd(const char* op, const char* text);   /* verify.cp
 namespace {
 struct Cmd {
     std::string op;
-    long a = 0, b = 0, c = 0, d = 0, e = 0, f = 0;
+    long long a = 0, b = 0, c = 0, d = 0, e = 0, f = 0;   /* long long: person addresses 0x8xxxxxxx do not fit a Windows (LLP64) long */
     std::string text;
 };
 std::vector<Cmd> gCmds;
@@ -113,6 +128,8 @@ std::set<int> gUnreach;   /* unit*1000+enemy: enemies the approach never gets cl
 size_t gPc;
 bool gActive, gLoaded;
 int gFrame = -1;
+bool gGuard;   /* guard command, see guardFrame */
+std::set<int> gKeep;   /* keep command, see keepFrame */
 /* current step state */
 int gWait;          /* frames to idle */
 uint32_t gHold;     /* mask being held */
@@ -152,12 +169,12 @@ void load() {
         while (*rest == ' ') rest++;
         c.text = rest;
         char* e;
-        c.a = strtol(rest, &e, 0);
-        c.b = strtol(e, &e, 0);
-        c.c = strtol(e, &e, 0);
-        c.d = strtol(e, &e, 0);
-        c.e = strtol(e, &e, 0);
-        c.f = strtol(e, &e, 0);
+        c.a = strtoll(rest, &e, 0);
+        c.b = strtoll(e, &e, 0);
+        c.c = strtoll(e, &e, 0);
+        c.d = strtoll(e, &e, 0);
+        c.e = strtoll(e, &e, 0);
+        c.f = strtoll(e, &e, 0);
         gCmds.push_back(c);
     }
     fclose(f);
@@ -175,7 +192,8 @@ bool unitAlive(int i) {
 }
 int unitSide(uint8_t* u) {
     uint32_t t = *(uint32_t*)(u + 0xF4);
-    if (!t) return -1;
+    /* while a save loads, the slot holds file data that is not a pointer yet */
+    if (!((t >= 0x80000000u && t < 0x81800000u) || (t >= 0x84000000u && t < 0x88000000u) || (t >= 0x90000000u && t < 0x94000000u))) return -1;
     return ((uint8_t*)fe10_p32(t))[8];
 }
 void cursorPos(int& x, int& y) {
@@ -200,10 +218,11 @@ void dump() {
         if (!u || !*(uint32_t*)(u + 0xEC)) continue;
         int items = 0;   /* item slots +0x1BC, 0x28 bytes each, first word the item data */
         while (items < 7 && *(uint32_t*)(u + 0x1BC + items * 0x28)) items++;
-        fprintf(stderr, "fe10-bot:   unit %3d side %d at %d,%d hp %d flags %#x person %#x items %d lv %d exp %d slot0 %02x%02x%02x%02x stats %d %d %d %d %d %d %d %d\n", i, unitSide(u),
+        fprintf(stderr, "fe10-bot:   unit %3d side %d at %d,%d hp %d flags %#x person %#x items %d lv %d exp %d slot0 %02x%02x%02x%02x stats %d %d %d %d %d %d %d %d %s\n", i, unitSide(u),
                 (int8_t)u[0x102], (int8_t)u[0x103], (int8_t)u[0x114], *(uint32_t*)(u + 0x10C), *(uint32_t*)(u + 0xEC), items, u[0xFE], u[0xFF],
                 u[0x1BC + 4], u[0x1BC + 5], u[0x1BC + 6], u[0x1BC + 7], (int8_t)u[0x119], (int8_t)u[0x11A], (int8_t)u[0x11B],
-                (int8_t)u[0x11C], (int8_t)u[0x11D], (int8_t)u[0x11E], (int8_t)u[0x11F], (int8_t)u[0x120]);
+                (int8_t)u[0x11C], (int8_t)u[0x11D], (int8_t)u[0x11E], (int8_t)u[0x11F], (int8_t)u[0x120],
+                (const char*)fe10_p32(*(uint32_t*)fe10_p32(*(uint32_t*)(u + 0xEC))));   /* PersonData +0: PID */
         if (getenv("FE10_BOT_RAW")) { fprintf(stderr, "fe10-bot:     raw"); for (int k = 0; k < 0x3F0; k++) fprintf(stderr, "%s%02x", k % 16 ? "" : " ", u[k]); fprintf(stderr, "\n"); }
     }
 }
@@ -359,6 +378,7 @@ static bool prepCheck() {   /* battle preparations (Choose Units ... Save|Fight)
 }
 #undef SH
 static int gChapterSerial = -1;
+static int gActTurn = -1;   /* turn counter at the last act of this player phase (-1: no act since nextturn) */
 static bool baseJump() {
     bool base = false, save = false;
     for (auto& m : gMenu) { if (m == "Library") base = true; if (m == "Save") save = true; }
@@ -373,16 +393,62 @@ static bool baseJump() {
         }
     return false;
 }
+/* act: attacks that took no hp off their target (no damage, or a miss). That unit then prefers any
+   other enemy; the others may still try this one. Keyed by person records, so a unit index reused by
+   the next chapter does not inherit it. */
+struct ActHit { int me, target; uint32_t mePerson, targetPerson; int hp; };
+ActHit gActHit;   /* the last attack, not checked yet (me 0: none) */
+std::set<std::pair<uint32_t, uint64_t>> gNoDamage;   /* attacker person, target person << 8 | target index */
+std::pair<uint32_t, uint64_t> noDamageKey(uint32_t who, uint32_t target, int idx) { return {who, (uint64_t)target << 8 | (unsigned)idx}; }
+void actCheckHit() {
+    if (!gActHit.me) return;
+    uint8_t* t = unitPtr(gActHit.target);
+    if (t && *(uint32_t*)(t + 0xEC) == gActHit.targetPerson && (int8_t)t[0x114] == gActHit.hp) {
+        gNoDamage.insert(noDamageKey(gActHit.mePerson, gActHit.targetPerson, gActHit.target));
+        fprintf(stderr, "fe10-bot: act %d: no damage to unit %d (hp %d), prefers other targets from now on\n", gActHit.me, gActHit.target, gActHit.hp);
+    }
+    gActHit.me = 0;
+}
+
+/* act, before each OK of an attack: in the game's target selection, move the highlight onto the
+   intended target (the game starts on the first of its list, not always that one). The list
+   (lbl_803E7320: count, then 0x24-byte entries at +8: s8 x, s8 y, u8 unit) is a ring, d-pad 0x4 is
+   the next entry, and the map cursor stands on the highlighted one (fn_800CFEC0, fn_800D042C); in
+   the menus before it the cursor is on the attacker. A target out of the weapon's reach is not in
+   the list: the game's choice is attacked then, and remembered as the target. */
+int gAimLeft;
+void aimTarget() {
+    if (!gActHit.me) return;
+    int cx, cy, n = *(int*)lbl_803E7320, on = 0;
+    bool listed = false;
+    cursorPos(cx, cy);
+    for (int i = 0; i < n && i < 128; i++) {
+        const uint8_t* e = lbl_803E7320 + 8 + i * 0x24;
+        if ((int8_t)e[0] == cx && (int8_t)e[1] == cy) on = e[2];
+        if (e[2] == gActHit.target) listed = true;
+    }
+    uint8_t* t = on ? unitPtr(on) : nullptr;
+    if (!t || on == gActHit.target || unitSide(t) != 1) return;
+    if (listed && gAimLeft-- > 0) {
+        gQueue.insert(gQueue.begin(), {{0x4, 4, 20}, {0xFFFFFFFBu, 0, 0}});
+        return;
+    }
+    fprintf(stderr, "fe10-bot: act %d: unit %d is not selectable, attacks unit %d\n", gActHit.me, gActHit.target, on);
+    gActHit.target = on, gActHit.targetPerson = *(uint32_t*)(t + 0xEC), gActHit.hp = (int8_t)t[0x114];
+}
+
 void actStep(const Cmd& c) {
-    static int ph, origX, origY, tIdx, menuSerial0, waitMenu;
+    static int ph, origX, origY, tIdx, menuSerial0, waitMenu, wrongUnit;
     static size_t ci;
     static std::vector<std::pair<int, int>> cand;
-    const bool go = c.op == "goto";   /* goto U X Y: walk unit U toward tile X,Y (Seize when the menu offers it) */
+    const bool go = c.op == "goto";   /* goto U X Y: walk unit U toward tile X,Y (Seize / Arrive when the menu offers it) */
     static bool stay;   /* no enemy left: the unit just waits */
     int me = (int)c.a, rmin = c.b > 0 ? (int)c.b : 1, rmax = c.c > 0 ? (int)c.c : rmin;
     if (go) rmin = rmax = 99;
+    if (go && c.f && lbl_803CAB38[0x10] != c.f) { next(); return; }   /* goto U X Y PERSON MINHP CHAPTER: only in that chapter (GameData +0x10) */
+    const bool hold = !go && c.f > 0;
     uint8_t* u = unitPtr(me);
-    if (gStepFrames == 1) ph = 0;
+    if (gStepFrames == 1) { ph = 0; wrongUnit = 0; actCheckHit(); }
     if (!u || !*(uint32_t*)(u + 0xEC) || unitSide(u) != 0 || (*(uint32_t*)(u + 0x10C) & 0x4010) || (go && c.d && *(uint32_t*)(u + 0xEC) != (uint32_t)c.d)) {   /* goto U X Y PERSON: only while U is that person (chapter changed) */
         if (u && *(uint32_t*)(u + 0xEC) && unitSide(u) != 0 && gStepFrames == 1) fprintf(stderr, "fe10-bot: act: unit %d is not a player unit\n", me);
         else fprintf(stderr, "fe10-bot: act: unit %d not present\n", me);
@@ -390,7 +456,12 @@ void actStep(const Cmd& c) {
         return;
     }
     if (gStepFrames == 1 && c.e > 0 && (int8_t)u[0x114] < c.e) {   /* MINHP: hold back */
-        fprintf(stderr, "fe10-bot: act %d: hp %d below %ld, stays\n", me, (int8_t)u[0x114], c.e);
+        fprintf(stderr, "fe10-bot: act %d: hp %d below %lld, stays\n", me, (int8_t)u[0x114], c.e);
+        next();
+        return;
+    }
+    if (gStepFrames == 1 && phaseSide() == 0 && (*(uint32_t*)(u + 0x10C) & 1)) {
+        fprintf(stderr, "fe10-bot: act %d: already acted\n", me);
         next();
         return;
     }
@@ -444,14 +515,16 @@ void actStep(const Cmd& c) {
             uint8_t* v = unitPtr(i);
             if (!v || !*(uint32_t*)(v + 0xEC) || unitSide(v) != 1 || (int8_t)v[0x114] <= 0) continue;
             if (c.d > 0 && i == c.d) continue;   /* act U RMIN RMAX AVOID: leave that unit to the others */
-            if (gUnreach.count(me * 1000 + i)) continue;   /* this unit cannot get there */
+            if (c.f < 0 && i != -c.f) continue;   /* HOLD -E: go after enemy E and nothing else */
+            if (c.f >= 0 && gUnreach.count(me * 1000 + i)) continue;   /* this unit cannot get there */
             int d = dist(ux, uy, (int8_t)v[0x102], (int8_t)v[0x103]);
-            if (c.f <= 0) {   /* by walking cost; enemies with no path (closed rooms) last */
+            if (!hold) {   /* by walking cost; enemies with no path (closed rooms) last */
                 std::vector<int> P;
                 pathField((int8_t)v[0x102], (int8_t)v[0x103], unitSide(u), P, true);
                 int pc = P[ux + uy * 64];
                 d = pc < (1 << 29) ? pc : 1000 + d;
             }
+            if (gNoDamage.count(noDamageKey(*(uint32_t*)(u + 0xEC), *(uint32_t*)(v + 0xEC), i))) d += 2000;
             if (*(uint32_t*)(v + 0x10C) & 0x2) d -= 900;   /* it carries one of ours off (2-1 Leanne): first */
             if (d < best) best = d, tIdx = i;
         }
@@ -491,12 +564,13 @@ void actStep(const Cmd& c) {
                     else if (!(x == ux && y == uy)) app.push_back({x, y});
                 }
         };
-        if (c.f > 0) {   /* HOLD: attack the nearest enemy reachable this turn, else stay */
+        if (hold) {   /* HOLD: attack the nearest enemy reachable this turn, else stay */
             std::vector<std::pair<int, int>> foes;
             for (int i = 1; i <= 0xFE; i++) {
                 uint8_t* v = unitPtr(i);
                 if (!v || !*(uint32_t*)(v + 0xEC) || unitSide(v) != 1 || (int8_t)v[0x114] <= 0) continue;
                 if (c.d > 0 && i == c.d) continue;
+                if (c.f > 1 && i != c.f) continue;
                 foes.push_back({dist(ux, uy, (int8_t)v[0x102], (int8_t)v[0x103]), i});
             }
             std::sort(foes.begin(), foes.end());
@@ -518,7 +592,7 @@ void actStep(const Cmd& c) {
         }
         uint8_t* t = (go || stay) ? nullptr : unitPtr(tIdx);
         int tx = go ? (int)c.b : stay ? ux : (int8_t)t[0x102], ty = go ? (int)c.c : stay ? uy : (int8_t)t[0x103];
-        if (c.f <= 0) scan(tx, ty);
+        if (!hold) scan(tx, ty);
         std::sort(cand.begin(), cand.end(), [&](auto& a, auto& b) { return dist(a.first, a.second, ux, uy) < dist(b.first, b.second, ux, uy); });
         std::vector<int> D;
         pathField(tx, ty, unitSide(u), D, true);
@@ -535,6 +609,13 @@ void actStep(const Cmd& c) {
         if (havePath) {   /* only tiles that get closer along the path */
             int dm = D[ux + uy * 64];
             app.erase(std::remove_if(app.begin(), app.end(), [&](auto& a) { return D[a.first + a.second * 64] >= dm; }), app.end());
+        }
+        if (c.f < 0 && cand.empty() && (!havePath || app.empty())) {   /* -E: walled in; leave the turn to the next command (act U ... 1) */
+            fprintf(stderr, "fe10-bot: act %d: no way toward unit %d\n", me, tIdx);
+            queue(0x200, 4, 30);
+            queue(0x200, 4, 30);
+            next();
+            return;
         }
         if (app.size() > 40) app.resize(40);
         cand.insert(cand.end(), app.begin(), app.end());
@@ -597,6 +678,12 @@ void actStep(const Cmd& c) {
         return;
     }
     case 4: {
+        if (lbl_803CA870[0] != (uint32_t)(uintptr_t)u && wrongUnit++ < 2) {   /* OK was pressed on another unit */
+            fprintf(stderr, "fe10-bot: act %d: another unit is selected, again\n", me);
+            for (int i = 0; i < 3; i++) queue(0x200, 4, 40);
+            ph = 0;
+            return;
+        }
         uint8_t* t = unitPtr(tIdx);
         ux = cand[ci].first;
         uy = cand[ci].second;
@@ -612,9 +699,9 @@ void actStep(const Cmd& c) {
         for (size_t i = 0; i < gMenu.size(); i++) {
             if (gMenu[i] == "Attack") ai = (int)i;
             if (gMenu[i] == "Wait") wi = (int)i;
-            if (gMenu[i] == "Seize") si = (int)i;
+            if (gMenu[i] == "Seize" || gMenu[i] == "Arrive" || gMenu[i] == "Escape") si = (int)i;   /* C0102 (1-1): Micaiah arrives */
         }
-        if (si >= 0 && !att) { fprintf(stderr, "fe10-bot: act %d: Seize at %d,%d\n", me, ux, uy); wi = si; }
+        if (si >= 0 && !att) { fprintf(stderr, "fe10-bot: act %d: %s at %d,%d\n", me, gMenu[si].c_str(), ux, uy); wi = si; }
         if (att && ai < 0) {   /* not attackable from here after all: back to move mode, next tile */
             fprintf(stderr, "fe10-bot: act %d: no Attack in the menu at %d,%d, next tile\n", me, ux, uy);
             static int noAttShots;
@@ -626,9 +713,12 @@ void actStep(const Cmd& c) {
         }
         if (att) {
             fprintf(stderr, "fe10-bot: act %d: attack unit %d from %d,%d\n", me, tIdx, ux, uy);
+            fprintf(stderr, "fe10-bot: did %d %d %d %d %d rng %04x%04x%04x\n", me, ux, uy, ai, tIdx, lbl_804CB5D0[0], lbl_804CB5D0[1], lbl_804CB5D0[2]);
+            gActHit = {me, tIdx, *(uint32_t*)(u + 0xEC), *(uint32_t*)(t + 0xEC), (int8_t)t[0x114]};
             queue(0xFFFFFFFFu, 0, 3);
             for (int i = 0; i < ai; i++) queue(0x1, 4, 40);
-            for (int i = 0; i < 4; i++) { queue(0x100, 4, 50); queue(0xFFFFFFFFu, 0, 3); }   /* Attack, weapon, target, confirm */
+            gAimLeft = 16;
+            for (int i = 0; i < 4; i++) { queue(0xFFFFFFFBu, 0, 0); queue(0x100, 4, 50); queue(0xFFFFFFFFu, 0, 3); }   /* Attack, weapon, target, confirm */
             queue(0xFFFFFFFEu, 0, 900);
             for (int i = 0; i < 8; i++) queue(0xFFFFFFFDu, 4, 120);  /* battle, exp, level up; no OK on the map afterwards */
         } else {
@@ -646,6 +736,7 @@ void actStep(const Cmd& c) {
             if (getenv("FE10_BOT_SHOTS")) gShotReq = true;
             queue(0xFFFFFFFFu, 0, 5);
             if (wi < 0) wi = (int)gMenu.size() - 1;   /* Wait is the last entry */
+            fprintf(stderr, "fe10-bot: did %d %d %d %d 0 rng %04x%04x%04x\n", me, ux, uy, wi, lbl_804CB5D0[0], lbl_804CB5D0[1], lbl_804CB5D0[2]);
             for (int i = 0; i < wi; i++) queue(0x1, 4, 40);
             queue(0xFFFFFFFFu, 0, 3);
             queue(0xFFFFFFFFu, 0, 5);
@@ -670,6 +761,7 @@ void step() {
         gQueue.erase(gQueue.begin());
         if (q.mask == 0xFFFFFFFFu) { if (getenv("FE10_BOT_SHOTS")) gShotReq = true; }
         else if (q.mask == 0xFFFFFFFCu) gShotReq = true;   /* screenshot */
+        else if (q.mask == 0xFFFFFFFBu) aimTarget();
         else if (q.mask == 0xFFFFFFF9u) {   /* move the menu cursor to entry gPickIdx (pick) */
             std::vector<QP> w2; for (int k = downsTo(gPickIdx); k > 0; k--) w2.push_back({0x1, 4, 40});
             gQueue.insert(gQueue.begin(), w2.begin(), w2.end());
@@ -687,7 +779,7 @@ void step() {
             if (gMenuSerial != gMarkSerial && w >= 0 && !mapMenu && !gCantoDone) {
                 /* Canto (flying units, Part 2): after the attack the unit may move again; OK on its own tile
                    opened its menu (Order|Wait): take Wait so the turn can go on */
-                fprintf(stderr, "fe10-bot: canto: Wait\n");
+                fprintf(stderr, "fe10-bot: canto: Wait (did canto %d)\n", w);
                 std::vector<QP> w2;
                 for (int k = 0; k < w; k++) w2.push_back({0x1, 4, 40});
                 w2.push_back({0x100, 4, 90});
@@ -704,10 +796,34 @@ void step() {
     gStepFrames++;
     if ((c.op == "act" || c.op == "goto" || (c.op == "pick" && c.a)) && gQueue.empty() && (baseJump() || prepCheck())) return;   /* preparations that showed up late */   /* the map ended while the turn script ran (Part 3 opens in the base) */
     if (c.op == "act" || c.op == "goto") {
+        if (gStepFrames == 1 && phaseSide() == 0) gActTurn = *(uint16_t*)(lbl_803CAB38 + 0x12);
         /* watchdog: an event (talk, cut scene) can hold the act; OK through it, give up after a while */
         if (gStepFrames > 8000 && gStepFrames % 150 == 0) press(0x100, 4);
-        if (gStepFrames > 30000) { fprintf(stderr, "fe10-bot: act %ld: stuck, skipped (frame %d)\n", c.a, gFrame); gQueue.clear(); next(); return; }
+        if (gStepFrames > 30000) { fprintf(stderr, "fe10-bot: act %lld: stuck, skipped (frame %d)\n", c.a, gFrame); gQueue.clear(); next(); return; }
         actStep(c);
+        return;
+    }
+    if (c.op == "army") {
+        std::vector<Cmd> acts;
+        int skip = (int)c.a;
+        for (int i = 1; i <= 0xFE; i++) {
+            uint8_t* u = unitPtr(i);
+            if (!u || !*(uint32_t*)(u + 0xEC) || unitSide(u) != 0 || (int8_t)u[0x114] <= 0 || !(u[0x102] | u[0x103]) ||
+                (*(uint32_t*)(u + 0x10C) & 0x84011) || !(*(uint32_t*)(u + 0x10C) & 0x400)) continue;
+            if (!skip) skip = i;
+            if (i == skip) continue;
+            Cmd a;
+            a.op = "act", a.a = i, a.b = 1, a.c = 2, a.f = c.b;
+            acts.push_back(a);
+        }
+        fprintf(stderr, "fe10-bot: army: %zu units act, unit %d does not (turn %d)\n", acts.size(), skip, (int)*(uint16_t*)(lbl_803CAB38 + 0x12));
+        gCmds.insert(gCmds.begin() + (long)gPc + 1, acts.begin(), acts.end());   /* invalidates c */
+        next();
+        return;
+    }
+    if (c.op == "pokemap") {
+        if (lbl_804CB860) ((uint8_t*)fe10_p32(lbl_804CB860))[c.a] = (uint8_t)c.b;
+        next();
         return;
     }
     if (c.op == "wait") {
@@ -806,7 +922,7 @@ void step() {
                     if (occupied(x, y) && r != 0) continue;   /* r 0: the unit's own tile */
                     best = dist[x + y * 64], bx = x, by = y;
                 }
-            fprintf(stderr, "fe10-bot: toward %ld,%ld: tile %d,%d (remaining cost %d)\n", c.a, c.b, bx, by, best);
+            fprintf(stderr, "fe10-bot: toward %lld,%lld: tile %d,%d (remaining cost %d)\n", c.a, c.b, bx, by, best);
             if (bx < 0) { skipBlock(); return; }
         }
         int r = cursorStep(bx, by, false);
@@ -815,7 +931,7 @@ void step() {
     } else if (c.op == "side") {
         gStable = phaseSide() == c.a ? gStable + 1 : 0;
         if (gStable >= 90 || (c.b > 0 && gStepFrames >= c.b)) {
-            if (gStable < 90) fprintf(stderr, "fe10-bot: side %ld timeout\n", c.a);
+            if (gStable < 90) fprintf(stderr, "fe10-bot: side %lld timeout\n", c.a);
             next();
         }
     } else if (c.op == "settle") {
@@ -847,7 +963,7 @@ void step() {
         long period = c.c > 0 ? c.c : 120;
         if (gStable >= 120) { next(); return; }
         if (phaseSide() != c.a && gStepFrames % period == 0) press((uint32_t)c.b, 4);
-        if (gStepFrames > 40000) { fprintf(stderr, "fe10-bot: until %ld timeout\n", c.a); next(); }
+        if (gStepFrames > 40000) { fprintf(stderr, "fe10-bot: until %lld timeout\n", c.a); next(); }
     } else if (c.op == "untilmenu") {
         /* untilmenu MASK PERIOD WORD: press MASK every PERIOD frames until a menu with an entry
            WORD opens (e.g. OK through tutorial dialogs until the first free unit menu) */
@@ -881,11 +997,24 @@ void step() {
         if (u && *(uint32_t*)(u + 0xEC) && phaseSide() == 0) { gStable++; } else gStable = 0;
         /* a unit without 0x400 (fallback match) may still stand on the battle preparations
            screen, whose menu can open a few hundred frames later: wait longer for it */
-        if (gStable >= ((u && !(*(uint32_t*)(u + 0x10C) & 0x400)) ? 2400 : 60)) { fprintf(stderr, "fe10-bot: need %#lx met (frame %d) at %d,%d flags %#x\n", c.a, gFrame, (int8_t)u[0x102], (int8_t)u[0x103], *(uint32_t*)(u + 0x10C)); next(); return; }
+        if (gStable >= ((u && !(*(uint32_t*)(u + 0x10C) & 0x400)) ? 2400 : 60)) { fprintf(stderr, "fe10-bot: need %#llx met (frame %d) at %d,%d flags %#x\n", c.a, gFrame, (int8_t)u[0x102], (int8_t)u[0x103], *(uint32_t*)(u + 0x10C)); next(); return; }
         if (prepCheck()) return;
         if (c.d == 1) { if (gStepFrames == 1) gMapStart++; gChapterSerial = gMenuSerial; }   /* need U PERIOD TIMEOUT 1: chapter start, the base menu was just left */
         else if (baseJump()) return;
-        if (gStepFrames % (c.b > 0 ? c.b : 40) == 0) {
+        /* an OK that lands as the map becomes playable selects the unit under the cursor: its unit menu
+           (and OK again, its item lists) hides the unit from the test above, and the OKs went on forever.
+           A unit menu in the player phase means the map is playable: back out and press no more OK */
+        static int needMenu; static bool onMap;
+        if (gStepFrames == 1) needMenu = gMenuSerial, onMap = false;
+        if (phaseSide() == 0 && gMenuSerial != needMenu) {
+            needMenu = gMenuSerial;
+            for (auto& m : gMenu)
+                if (m == "Wait") {   /* map unit menu; the base Items menu also has Drop */
+                    if (!onMap) fprintf(stderr, "fe10-bot: need: unit menu open (frame %d), backing out\n", gFrame);
+                    onMap = true; queue(0x200, 4, 30); queue(0x200, 4, 30); queue(0x200, 4, 30); break;
+                }
+        }
+        if (!onMap && gStepFrames % (c.b > 0 ? c.b : 40) == 0) {
             /* every 4th time left first: a Yes/No prompt that starts on No ("Is it OK to save?" after the
                AI-only Part 3 prologue) would otherwise be answered No forever */
             if (gStepFrames > 6000 && (gStepFrames / (c.b > 0 ? c.b : 40)) % 8 == 7) press(0x200, 4);   /* left in a dialog opens the text log: close it */
@@ -897,13 +1026,20 @@ void step() {
         if (pf % 6000 == 3000 && phaseSide() == 0 && c.a == 0) { fprintf(stderr, "fe10-bot: need 0: no deployed player unit yet\n"); dump(); gShotReq = true; }
         if (pf > (c.c > 0 ? c.c : 70000)) {
             /* the unit never came back: chapter over (or lost); continue at "label tail" if the script has one */
-            fprintf(stderr, "fe10-bot: need %ld timeout\n", c.a);
+            fprintf(stderr, "fe10-bot: need %lld timeout\n", c.a);
             size_t t = gPc;
             for (size_t i = gPc + 1; i < gCmds.size(); i++)
                 if (gCmds[i].op == "label" && gCmds[i].text == "tail") { t = i; break; }
             if (t != gPc) { fprintf(stderr, "fe10-bot: skipping to the tail\n"); gPc = t; }
             next();
         }
+    } else if (c.op == "keep") {   /* keep U: see keepFrame */
+        gKeep.insert((int)c.a);
+        next();
+    } else if (c.op == "guard") {   /* guard 1|0: see guardFrame */
+        if (gGuard != (c.a != 0)) fprintf(stderr, "fe10-bot: guard %s\n", c.a ? "on" : "off");
+        gGuard = c.a != 0;
+        next();
     } else if (c.op == "heal") {   /* heal ARMY: test shortcut, restore every unit of that army to the most hp the bot has seen on it */
         static std::map<uint32_t, int> best;   /* person -> hp */
         int n = 0;
@@ -918,7 +1054,7 @@ void step() {
             int want = std::max(b, (int)c.b);   /* heal ARMY HP: at least HP (above the maximum: survives an enemy phase) */
             if (hp < want) { v[0x114] = (uint8_t)want; n++; }
         }
-        if (n) fprintf(stderr, "fe10-bot: heal: %d units of army %ld\n", n, c.a);
+        if (n) fprintf(stderr, "fe10-bot: heal: %d units of army %lld\n", n, c.a);
         next();
     } else if (c.op == "weaken") {   /* weaken ARMY HP: test shortcut, cap the hp of every unit of that army */
         int n = 0;
@@ -928,7 +1064,7 @@ void step() {
             v[0x114] = (uint8_t)c.b;
             n++;
         }
-        if (n) fprintf(stderr, "fe10-bot: weaken: %d units of army %ld to %ld hp\n", n, c.a, c.b);
+        if (n) fprintf(stderr, "fe10-bot: weaken: %d units of army %lld to %lld hp\n", n, c.a, c.b);
         next();
     } else if (c.op == "gone") {
         if (!unitAlive((int)c.a) || (c.b > 0 && gStepFrames >= c.b)) next();
@@ -938,12 +1074,13 @@ void step() {
         if (baseJump() || prepCheck()) return;
         static int startTurn, sawOther;
         int turn = *(uint16_t*)(lbl_803CAB38 + 0x12);
-        if (gStepFrames == 1) startTurn = turn, sawOther = 0;
+        if (gStepFrames == 1) startTurn = gActTurn >= 0 ? gActTurn : turn, sawOther = 0, gActTurn = -1;   /* the turn may have ended during the acts */
         if (phaseSide() != 0) sawOther = 1;
         else if (sawOther && turn == startTurn && *(uint16_t*)(lbl_803CAB38 + 0x12) != 0) {
             /* the other phases ran and the player phase came back with the same turn: a game over
                reloaded the battle save (c41: Micaiah died). Stop instead of replaying it forever. */
-            static int reloads;
+            static int reloads, map;
+            if (map != gMapStart) map = gMapStart, reloads = 0;   /* counted per map */
             if (++reloads >= 2) {
                 fprintf(stderr, "fe10-bot: game over: turn %d came back after the enemy phase, stopping (frame %d)\n", turn, gFrame);
                 fflush(stderr);
@@ -984,7 +1121,7 @@ void step() {
             queue(0x100, 4, 90); queue(0x100, 4, 60);
         }
         if (phaseSide() == c.a && gStepFrames > 400) {
-            fprintf(stderr, "fe10-bot: phase %ld (frame %d)\n", c.a, gFrame);
+            fprintf(stderr, "fe10-bot: phase %lld (frame %d)\n", c.a, gFrame);
             next();
         } else {
             if (phaseSide() != 0 && gStepFrames % 40 == 0) {   /* dialogs: OK through them quickly (not skipped) */
@@ -996,7 +1133,7 @@ void step() {
         }
         if (gStepFrames % 20000 == 10000) { fprintf(stderr, "fe10-bot: nextturn: still waiting, phase %d turn %d\n", phaseSide(), (int)*(uint16_t*)(lbl_803CAB38 + 0x12)); gShotReq = true; }   /* a hang shows up in the shots */
             if (gStepFrames > (c.b > 0 ? c.b : 20000)) {
-                fprintf(stderr, "fe10-bot: phase %ld timeout (phase %d)\n", c.a, phaseSide());
+                fprintf(stderr, "fe10-bot: phase %lld timeout (phase %d)\n", c.a, phaseSide());
                 next();
             }
         }
@@ -1067,7 +1204,10 @@ void step() {
         if (base < 0 || turn < last || gMapStart != serial) base = turn, serial = gMapStart;
         last = turn;
         int played = turn - base + 1;
-        if (played >= c.a) { fprintf(stderr, "fe10-bot: winafter %ld: turn %d (%d on this map), setflag gf_complete\n", c.a, turn, played); fn_8009317C("gf_complete"); }
+        if (played >= c.a) { fprintf(stderr, "fe10-bot: winafter %lld: turn %d (%d on this map), setflag gf_complete\n", c.a, turn, played); fn_8009317C("gf_complete"); }
+        next();
+    } else if (c.op == "blinkpin") {
+        fe10_blink_pin = c.a != 0;
         next();
     } else if (c.op == "rnglow") {
         fe10_rng_force = c.a != 0;
@@ -1087,13 +1227,13 @@ void step() {
         if (uint8_t* u = unitPtr((int)c.a)) u[0x114] = (uint8_t)c.b;
         next();
     } else if (c.op == "mem") {   /* mem OFF LEN: bytes of lbl_803CAB38 */
-        fprintf(stderr, "fe10-bot: mem %#lx:", c.a);
+        fprintf(stderr, "fe10-bot: mem %#llx:", c.a);
         for (long i = 0; i < c.b; i++) fprintf(stderr, "%s%02x", i % 16 ? "" : " ", lbl_803CAB38[c.a + i]);
         fprintf(stderr, "\n");
         next();
     } else if (c.op == "grid") {   /* grid OFF SIZE X0 Y0: 14x10 tiles of a Map layer (lbl_803EC898+OFF, SIZE 1 or 2 bytes) */
         for (long y = c.d; y < c.d + 10; y++) {
-            fprintf(stderr, "fe10-bot: grid %#lx y=%2ld:", c.a, y);
+            fprintf(stderr, "fe10-bot: grid %#llx y=%2ld:", c.a, y);
             for (long x = c.c; x < c.c + 14; x++) {
                 long i = x + y * 64;
                 int v = c.b == 2 ? *(int16_t*)(lbl_803EC898 + c.a + 2 * i) : lbl_803EC898[c.a + i];
@@ -1126,6 +1266,14 @@ void step() {
            an entry WORD, move down to it and press OK */
         static int idx, at, serial0, fx, fy, pressed;
         std::string word = c.a ? c.text.substr(c.text.find(' ') + 1) : c.text;   /* may contain spaces (Battle Save) */
+        if (c.a == 0x800 && word == "End" && gActTurn >= 0 && gQueue.empty()
+            && (phaseSide() != 0 || *(uint16_t*)(lbl_803CAB38 + 0x12) != gActTurn)) {
+            /* the turn ended by itself after the last unit acted: do not wait for the next player phase
+               and end that one too (it would run without `heal` and without moves) */
+            fprintf(stderr, "fe10-bot: pick End: turn %d already ended (frame %d)\n", gActTurn, gFrame);
+            next();
+            return;
+        }
         if (gStepFrames == 1) {
             idx = -1, at = 0, serial0 = gMenuSerial, pressed = 0, fx = -1;
             /* the map menu opens on an empty tile only: on a unit (Part 2 maps start with the cursor on one)
@@ -1150,6 +1298,14 @@ void step() {
             if (gMenuSerial != serial0 || !c.a)
                 for (size_t k = 0; k < gMenu.size(); k++) if (gMenu[k] == word) idx = (int)k;
             if (idx < 0) {
+                if (gMenuSerial != serial0 && word == "Battle Save" && !gMenu.empty() && gMenu.back() == "End") {
+                    /* the map menu is open and has no such entry: Hard mode has no Battle Save */
+                    fprintf(stderr, "fe10-bot: pick Battle Save: the map menu has none (Hard mode)\n");
+                    queue(0x200, 4, 60);
+                    next();
+                    while (gPc < gCmds.size() && (gCmds[gPc].op == "press" || gCmds[gPc].op == "wait" || gCmds[gPc].op == "shot")) gPc++;   /* the prompt's answers */
+                    return;
+                }
                 if (gStepFrames > at + 300) {
                     /* an animation or a unit menu was in the way: close it and try again a few times */
                     static size_t retryPc = (size_t)-1; static int retries;
@@ -1189,7 +1345,7 @@ void step() {
     } else if (c.op == "rewind") {   /* rewind STEPS [TIMEOUT]: once the rewind is ready, go back STEPS snapshots */
         if (fe10_rewind_ready() && fe10_rewind_count() > c.a) {
             int to = fe10_rewind_count() - 1 - (int)c.a;
-            fprintf(stderr, "fe10-bot: rewind %ld -> %d: %s\n", c.a, to, fe10_rewind_restore(to) ? "ok" : "refused");
+            fprintf(stderr, "fe10-bot: rewind %lld -> %d: %s\n", c.a, to, fe10_rewind_restore(to) ? "ok" : "refused");
             next();
         } else if (gStepFrames > (c.b > 0 ? c.b : 3000)) {
             fprintf(stderr, "fe10-bot: rewind timeout (ready %d, %d snapshots)\n", fe10_rewind_ready(), fe10_rewind_count());
@@ -1199,7 +1355,7 @@ void step() {
         /* door|instdoor|chest X Y: test setups for map scenery, the script commands DoorOpen /
            InstantDoorOpen / TBoxOpen (rK fn_800DDAB8 / fn_800DD7C4 / fn_800DDDAC) */
         int r = c.op == "door" ? fn_800DDAB8((int)c.a, (int)c.b) : c.op == "instdoor" ? fn_800DD7C4((int)c.a, (int)c.b) : fn_800DDDAC((int)c.a, (int)c.b);
-        fprintf(stderr, "fe10-bot: %s %ld,%ld -> %d\n", c.op.c_str(), c.a, c.b, r);
+        fprintf(stderr, "fe10-bot: %s %lld,%lld -> %d\n", c.op.c_str(), c.a, c.b, r);
         next();
     } else if (c.op == "rewindopen") {   /* rewindopen: as the rewind button (opens the overlay) */
         fe10_rewind_request();
@@ -1238,6 +1394,7 @@ void step() {
 }
 } // namespace
 
+extern "C" int fe10_blink_pin = 0;   /* blinkpin: read by fn_800C6468 */
 extern "C" int fe10_rng_force = 0;   /* read by the game's rnd() (rD fn_80089AA8.cpp) */
 
 extern "C" void fe10_bot_menu_proc(void* proc, int curOff) {
@@ -1256,15 +1413,58 @@ extern "C" void fe10_bot_menu(const char* const* names, int n) {
     for (int i = 0; i < n; i++) gMenu.push_back(names[i] ? names[i] : "");
     gMenuSerial++;
     if (gTutNo && gMenu.size() == 2 && gMenu[0] == "Yes" && gMenu[1] == "No") {
+        /* "Is it OK to save?" after a chapter is a Yes/No menu too: answered No, the game asks again at once,
+           forever. A tutorial offer does not come back: the 4th prompt in a row, each within 5000 frames, gets Yes */
+        static int lastFrame = -100000, streak;
+        streak = gFrame - lastFrame < 5000 ? streak + 1 : 0;
+        lastFrame = gFrame;
         queue(0xFFFFFFFFu & 0, 0, 30);   /* settle */
-        queue(0x4, 4, 30);
+        queue(streak >= 3 ? 0x8 : 0x4, 4, 30);
         queue(0x100, 4, 60);
-        fprintf(stderr, "fe10-bot: tutno: answered No\n");
+        fprintf(stderr, "fe10-bot: tutno: answered %s (frame %d)\n", streak >= 3 ? "Yes (the prompt keeps coming back)" : "No", gFrame);
     }
     if (getenv("FE10_BOT")) {
         std::string all;
         for (auto& m : gMenu) all += (all.empty() ? "" : "|") + m;
         fprintf(stderr, "fe10-bot: menu %s\n", all.c_str());
+    }
+}
+
+/* guard 1: test shortcut for the enemy and allied phases. heal alone does not last there: a battle
+   brings hp above the maximum back to it, and Micaiah (17 max hp) died that way in chapter id 7
+   (run b9j). Outside the player phase, set the hp gain (+0x119, s8) of the player and allied units to
+   +100 (the getter caps at the class maximum, job +0x104) and refill once; back in the player phase,
+   put the saved gain back, so saves, vtest and btest see the real stats. Damage is left alone. */
+static void keepFrame(void) {
+    if (phaseSide() == 0) return;
+    for (int i : gKeep) {
+        uint8_t* v = unitPtr(i);
+        if (v && *(uint32_t*)(v + 0xEC) && unitSide(v) == 0 && (int8_t)v[0x114] > 0 && (int8_t)v[0x114] < 120) v[0x119] = 100, v[0x114] = 120;
+    }
+}
+static void guardFrame(void) {
+    struct Saved { uint32_t who; uint8_t gain; };
+    static std::map<int, Saved> saved;   /* unit index -> person, original hp gain */
+    if (!gGuard || phaseSide() == 0) {
+        for (auto& [i, sv] : saved) {
+            uint8_t* v = unitPtr(i);
+            if (v && *(uint32_t*)(v + 0xEC) == sv.who) v[0x119] = sv.gain;
+        }
+        saved.clear();
+        return;
+    }
+    for (int i = 1; i <= 0xFE; i++) {
+        uint8_t* v = unitPtr(i);
+        if (!v || !*(uint32_t*)(v + 0xEC) || (int8_t)v[0x114] <= 0) continue;
+        int side = unitSide(v);
+        if (side != 0 && side != 2) continue;
+        auto it = saved.find(i);
+        if (it != saved.end() && it->second.who == *(uint32_t*)(v + 0xEC)) continue;
+        saved[i] = {*(uint32_t*)(v + 0xEC), v[0x119]};
+        v[0x119] = 100;
+        const uint32_t jw = *(uint32_t*)(v + 0xF0);
+        const uint8_t* job = jw ? (const uint8_t*)fe10_p32(jw) : nullptr;
+        if (job) v[0x114] = job[0x104];
     }
 }
 
@@ -1280,10 +1480,12 @@ uint32_t fe10_bot_buttons(int frame, uint32_t* trig) {
             static int lastSide = -1, lastTurn = -1;
             int side = phaseSide(), turn = lbl_803CAB38[0x12];
             if (side != lastSide || turn != lastTurn) {
-                fprintf(stderr, "fe10-bot: phase side %d turn %d (frame %d)\n", side, turn, frame);
+                fprintf(stderr, "fe10-bot: phase side %d turn %d (frame %d) chapter %d\n", side, turn, frame, lbl_803CAB38[0x10]);
                 lastSide = side, lastTurn = turn;
             }
         }
+        guardFrame();
+        keepFrame();
         if (gHoldLeft <= 0) step();
     }
     if (gHoldLeft > 0) {
