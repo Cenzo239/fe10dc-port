@@ -31,7 +31,7 @@ Verified on `win64`:
 3. Clones Aurora at pinned commit `f77492f7` into `deps\aurora` and applies `port\aurora-patches\*.patch` (including `0007-mingw-compat.patch`).
 4. Runs `tools\port\host_sources.py` to generate `build\port-host\sources.cmake` and shadowed Win64 ABI headers/sources (`tools\port\win64_abi.py`).
 5. Configures and builds `build\port-gfx\fe10_host.exe` with LLVM-MinGW + Ninja.
-6. Copies runtime DLLs (`webgpu_dawn.dll`, `dxcompiler.dll`, `dxil.dll`, `SDL3.dll`, `libpng16.dll`, `libzlib.dll`, `libc++.dll`, `libunwind.dll`) alongside `fe10_host.exe`.
+6. Copies runtime DLLs (`webgpu_dawn.dll`, `dxcompiler.dll`, `dxil.dll`, `SDL3.dll`, `libpng16.dll`, `libzlib1.dll`, `libc++.dll`, `libunwind.dll`) alongside `fe10_host.exe`.
 
 Run directly:
 ```powershell

@@ -13,7 +13,7 @@ Steps (each skipped when already present):
   3. Checkout Aurora at the pinned commit and apply port\aurora-patches\*.patch.
   4. Generate build\port-host\sources.cmake (with Win64 F/I ABI shims via win64_abi.py).
   5. Configure and build build\port-gfx\fe10_host.exe with LLVM-MinGW (Clang + lld + Ninja).
-  6. Copy runtime DLLs (webgpu_dawn, dxcompiler, dxil, SDL3, libpng16, libzlib, libc++, libunwind)
+  6. Copy runtime DLLs (webgpu_dawn, dxcompiler, dxil, SDL3, libpng16, libzlib1, libc++, libunwind)
      into the output directory alongside fe10_host.exe.
 #>
 param(

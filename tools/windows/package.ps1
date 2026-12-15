@@ -5,7 +5,7 @@ Stages a self-contained Windows x64 distribution folder from an existing build.
 .\tools\windows\package.ps1 -BuildDir build\port-gfx -OutDir "dist\Radiant Dawn"
 
 The folder holds fe10_host.exe, its DLLs, dtk.exe (used on first start to extract the user's own
-disc image), LICENSE and README.txt. It never contains game data.
+disc image), LICENSE, THIRD_PARTY.txt and README.txt. It never contains game data.
 
 .PARAMETER BuildDir     build folder with fe10_host.exe (default build\port-gfx)
 .PARAMETER OutDir       output folder (default dist\Radiant Dawn); files are copied over it
@@ -55,6 +55,7 @@ if (-not $NoVcRuntime) {
 }
 Copy-Item -LiteralPath $DtkExe -Destination (Join-Path $OutDir "dtk.exe") -Force
 Copy-Item -LiteralPath (Join-Path $Root "LICENSE") -Destination $OutDir -Force
+Copy-Item -LiteralPath (Join-Path $Root "tools\windows\THIRD_PARTY.txt") -Destination $OutDir -Force
 
 $readme = @'
 Radiant Dawn (native PC port, Windows x64)
