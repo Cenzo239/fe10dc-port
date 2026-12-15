@@ -13,7 +13,8 @@ Verified on `win64`:
 
 - Windows 10/11 x64
 - [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw) (UCRT x86_64 — provides `clang`, `clang++`, `lld`, `llvm-objcopy`, `llvm-nm`, `libc++.dll`, `libunwind.dll`)
-- CMake (3.20+), Ninja, Python 3, Git
+- CMake (3.20+), Ninja, Python 3, Git (Python from python.org: the `python` of a fresh Windows is the Microsoft Store
+  placeholder in `WindowsApps`; `build.ps1` and `make_mods.ps1` skip it and try the `py` launcher, or pass `-Python <python.exe>`)
 - `dtk.exe` ([decomp-toolkit](https://github.com/encounter/decomp-toolkit)) — needed to split `main.dol` and optionally extract disc images
 - Your own US Rev 1 copy of *Fire Emblem: Radiant Dawn* (`RFEE01`, `main.dol` SHA-1 `d1b8deabfec5a96bf38945665ffe203867612c1c`)
 

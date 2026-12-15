@@ -7,9 +7,12 @@ clang and linked into one native program. Graphics go through
 [Aurora](https://github.com/encounter/aurora) (the Wii's GX on WebGPU), sound through a native
 mixer, input through SDL3 (keyboard, mouse, Xbox/PlayStation/Switch controllers).
 
-**Platforms:** the first supported platform is **macOS on Apple Silicon** (Metal). Linux and
-Windows are planned; Aurora and SDL3 already run there, but the build scripts, the first-start
-setup and the app packaging are macOS-only for now.
+**Platforms:**
+
+- **macOS on Apple Silicon** (Metal): build script, app bundle and first-start setup.
+- **Windows 10/11 x64** (Direct3D 12, WASAPI sound): build, first-start setup and packaging
+  scripts, see [Windows](#windows) and [docs/port/WINDOWS.md](docs/port/WINDOWS.md).
+- Linux is planned.
 
 On top of the original game there is an in-game mod menu with optional extras: rewind, turbo
 and enemy-phase speed, mouse control, sharper fonts, controller button icons, battle models on
@@ -31,7 +34,9 @@ do not share it**, and do not share game files or mods made from them.
 This project is not affiliated with, endorsed or sponsored by Nintendo or Intelligent Systems.
 *Fire Emblem* is a trademark of Nintendo.
 
-## Requirements
+## macOS
+
+### Requirements
 
 - A Mac with Apple Silicon and macOS 13 or later (tested on macOS 26).
 - Xcode Command Line Tools (`xcode-select --install`) and [Homebrew](https://brew.sh):
@@ -48,7 +53,7 @@ This project is not affiliated with, endorsed or sponsored by Nintendo or Intell
   commit, and Aurora's CMake configure fetches its dependencies (Dawn, imgui, fmt, ...; about
   250 MB).
 
-## Building
+### Building
 
 ```sh
 git clone https://github.com/Cenzo239/fe10dc-port.git
@@ -72,7 +77,7 @@ Homebrew libraries are copied into it) and signed ad hoc for your own Mac.
 
 To update later: `git pull`, then run `tools/macos/build.sh` again.
 
-## First start
+### First start
 
 The app holds no game data. On its first start it asks for your copy of the game:
 
@@ -86,6 +91,49 @@ The choice is remembered in `~/Library/Application Support/Radiant Dawn/settings
 (`[game] root = ...`); delete that line (and the `game/` folder) to choose again.
 Everything the game writes stays in that folder: saves (`nand/`), settings, mods, caches and
 crash reports.
+
+## Windows
+
+Windows 10 or 11, x64, with a Direct3D 12 graphics card. The full notes (architecture, checks,
+troubleshooting) are in [docs/port/WINDOWS.md](docs/port/WINDOWS.md).
+
+### Requirements
+
+- [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases) (the `ucrt-x86_64` zip; it
+  provides `clang`, `lld` and the C++ runtime). The port does not build with MSVC.
+- [CMake](https://cmake.org), [Ninja](https://ninja-build.org), [Git](https://git-scm.com) and
+  [Python 3](https://www.python.org) (from python.org: the `python` that a fresh Windows has on
+  `PATH` is only a Microsoft Store placeholder; the scripts notice it and try the `py` launcher).
+- `dtk.exe` from the [decomp-toolkit releases](https://github.com/encounter/decomp-toolkit/releases)
+  (splits `main.dol`, extracts disc images).
+- About 6 GB of free disk space and an internet connection for the first build (Aurora, Dawn,
+  SDL3, Zydis).
+
+### Building
+
+```powershell
+git clone https://github.com/Cenzo239/fe10dc-port.git
+cd fe10dc-port
+.\tools\windows\build.ps1 -Disc "C:\path\to\Fire Emblem - Radiant Dawn (USA) (Rev 1).wbfs" `
+    -LlvmBin C:\llvm-mingw\bin -Dtk C:\tools\dtk.exe
+.\tools\windows\package.ps1 -LlvmBin C:\llvm-mingw\bin -DtkExe C:\tools\dtk.exe
+```
+
+`build.ps1` takes a disc image or an extracted disc folder, checks `main.dol`, splits it, clones
+Aurora at the pinned commit with `port/aurora-patches/`, and builds `build\port-gfx\fe10_host.exe`
+(each step is skipped when already done). `package.ps1` puts the game, its DLLs, `dtk.exe`,
+`LICENSE` and `THIRD_PARTY.txt` into `dist\Radiant Dawn\`, a folder you can move anywhere.
+
+### First start
+
+Start `fe10_host.exe` in `dist\Radiant Dawn\`. On its first start it asks for your disc image
+(or an extracted disc folder), checks it and extracts it once to `%APPDATA%\Radiant Dawn\game`.
+Saves (`nand\`), `settings.ini`, mods, caches and crash reports all go to
+`%APPDATA%\Radiant Dawn`. A developer run from the checkout uses the extracted disc directly:
+`.\build\port-gfx\fe10_host.exe orig\RFEE01\files`.
+
+Not yet tested on Windows: controllers, a full playthrough by hand, and the packaged folder on a
+PC that never had the build tools.
 
 ## Features
 
@@ -119,9 +167,13 @@ Some extras need files generated from your own copy. Build them with:
 ```sh
 tools/macos/make_mods.sh               # all; or --only font,icons,props,models
 ```
+```powershell
+.\tools\windows\make_mods.ps1 -Files orig\RFEE01\files   # Windows; -Only font,icons,props,models
+```
 
-They go to `~/Library/Application Support/Radiant Dawn/mods` and can be switched in the mod
-menu (Textures / Mods pages):
+They go to the mods folder (`~/Library/Application Support/Radiant Dawn/mods` on macOS,
+`%APPDATA%\Radiant Dawn\mods` on Windows) and can be switched in the mod menu (Textures / Mods
+pages):
 
 | mod | what it does | time |
 |---|---|---|
@@ -130,15 +182,18 @@ menu (Textures / Mods pages):
 | `refined-props` | round barrels, wheels and columns on the maps | ~10 min |
 | `battle-models` | map animations for "Battle models on the map" | ~1 h |
 
-The script installs Pillow, numpy and cairosvg into `build/venv`.
+The script installs Pillow, numpy and cairosvg (Windows: Pillow, numpy, xxhash, resvg_py) into
+`build/venv`.
 
 **Font.** The sharp font is drawn from **Palatino as installed with macOS**
 (`/System/Library/Fonts/Palatino.ttc`); no font file is shipped. To use another font, pass
-`--font /path/Regular.otf[,/path/Bold.otf]` or put `.ttf`/`.otf` files in
+`--font /path/Regular.otf[,/path/Bold.otf]` (Windows: `-Font`) or put `.ttf`/`.otf` files in
 `~/Library/Application Support/Radiant Dawn/mods/fonts/` (a file with "bold" in its name is
 used for the bold variant). If Palatino is missing, the script downloads
 [TeX Gyre Pagella](https://www.gust.org.pl/projects/e-foundry/tex-gyre/pagella), a free
 Palatino-like font (GUST Font License, ~0.4 MB), from CTAN. Japanese glyphs use Hiragino Sans.
+On Windows the script uses Palatino Linotype (`C:\Windows\Fonts\pala.ttf`) and Yu Gothic
+(else Meiryo or MS Gothic) the same way.
 
 ### HD texture packs
 
@@ -148,10 +203,10 @@ replacement textures in **Dolphin's format** (`tex1_<w>x<h>_<hash>_<fmt>.png` or
 *Radiant Dawn* (`RFEE01`) works as it is.
 
 - **In the game:** mod menu → **Mods** → **Add texture pack…**, then choose the pack's folder or
-  `.zip` file. It is copied into the mods folder (an APFS clone when it is on the same disk, so a
-  big pack costs no extra space) and turned on.
-- **By hand:** put the pack folder into
-  `~/Library/Application Support/Radiant Dawn/mods/` (**Mods** → **Open mods folder** shows it),
+  `.zip` file. It is copied into the mods folder (on macOS an APFS clone when it is on the same
+  disk, so a big pack costs no extra space) and turned on.
+- **By hand:** put the pack folder into the mods folder,
+  `~/Library/Application Support/Radiant Dawn/mods/` or `%APPDATA%\Radiant Dawn\mods\` (**Mods** → **Open mods folder** shows it),
   then **Mods** → **Rescan mods folder** or restart. Any layout works: a Dolphin `RFEE01/` folder
   with subfolders, or a mod folder with `textures/portraits|illustrations|fonts|other/` and an
   optional `mod.ini` (name, description, `default = on|off`).
@@ -189,8 +244,8 @@ takes many hours. Packs made from the game are game data: keep them to yourself.
 - Movies (THP) play at their original resolution.
 - Some rarely used code paths still run from functions that are not fully decompiled yet; if
   one is hit, the crash dialog explains what happened and where the report is.
-- Only macOS on Apple Silicon is supported so far; Linux and Windows are planned. Intel Macs
-  and the iOS build (`docs/port/IOS.md`, experimental) are not supported by the build script.
+- Supported are macOS on Apple Silicon and Windows x64; Linux is planned. Intel Macs, Windows on
+  ARM and the iOS build (`docs/port/IOS.md`, experimental) are not supported by the build scripts.
 
 ## Repository layout
 
@@ -200,13 +255,13 @@ takes many hours. Packs made from the game are game data: keep them to yourself.
   function), `src/tu/`: generated translation units
 - `lib/`: SDK, NW4R, HOME Button menu and MSL sources from other public decompilations
 - `config/RFEE01/`: decomp-toolkit config and symbols
-- `tools/macos/`: build, app and mod scripts; `tools/port/`: build generators and test tools
+- `tools/macos/`, `tools/windows/`: build, app/package and mod scripts; `tools/port/`: build generators and test tools
   (playtest, bot, oracle); `tools/mods/`: mod generators; `tools/formats/`: file format readers
 - `docs/port/`: technical notes on the port (boot, graphics, sound, input, mods, rewind, save
   format, app); `docs/`: notes from the decompilation
 
 Developer runs without the app: `build/port-gfx/fe10_host orig/RFEE01/files` (user folder
-`~/Library/Application Support/fe10_host`). The game-data guard (`tools/guard/`) checks every
+`~/Library/Application Support/fe10_host`; on Windows `%APPDATA%\Radiant Dawn`). The game-data guard (`tools/guard/`) checks every
 commit and push for game data; install its hooks with `sh tools/guard/install.sh`.
 
 ## Credits
@@ -224,7 +279,10 @@ commit and push for game data; install its hooks with `sh tools/guard/install.sh
   where they have one.
 - Controller button glyphs: "Input Prompts" by [Kenney](https://kenney.nl) (CC0 1.0), see
   `tools/mods/button_icons/kenney/License.txt` and `tools/mods/button_icons/LICENSE.txt`.
-- Third-party components of the built app: `tools/macos/THIRD_PARTY.txt`.
+- Third-party components of the built app: `tools/macos/THIRD_PARTY.txt` and
+  `tools/windows/THIRD_PARTY.txt`.
+- The Windows x64 port was contributed by [MisterPxl](https://github.com/MisterPxl)
+  ([pull request #1](https://github.com/Cenzo239/fe10dc-port/pull/1)).
 - Much of the work was done with the help of AI coding agents and checked against the original
   game.
 

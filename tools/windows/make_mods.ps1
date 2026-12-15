@@ -62,10 +62,16 @@ $HaveCairo = $false
 if (-not $Python) {
     $Python = Join-Path $Root "build\venv\Scripts\python.exe"
     if (-not (Test-Path $Python)) {
-        $base = (Get-Command python -ErrorAction SilentlyContinue)
-        $base = if ($base) { $base.Source } else { $null }
-        if (-not $base) { $py = Get-Command py -ErrorAction SilentlyContinue; if ($py) { $base = $py.Source } }
-        if (-not $base) { Fail "no Python found: install Python 3 or pass -Python / set `$env:FE10_MODS_PYTHON" }
+        # `python` on a fresh Windows is often the Microsoft Store placeholder (WindowsApps\python.exe),
+        # which prints nothing and fails: ask each candidate for sys.executable, then try the py launcher.
+        $base = $null
+        foreach ($cand in @("python", "py")) {
+            $pre = if ($cand -eq "py") { @("-3") } else { @() }
+            if (-not (Get-Command $cand -ErrorAction SilentlyContinue)) { continue }
+            $exe = & $cand @pre -c "import sys; print(sys.executable)" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $exe -and (Test-Path ([string]$exe).Trim())) { $base = ([string]$exe).Trim(); break }
+        }
+        if (-not $base) { Fail "no working Python 3 found: install it from python.org (the Microsoft Store placeholder is not Python) or pass -Python / set `$env:FE10_MODS_PYTHON" }
         Write-Host "== Python venv -> build\venv"
         & $base -m venv (Join-Path $Root "build\venv")
         if ($LASTEXITCODE -ne 0) { Fail "venv creation failed" }
