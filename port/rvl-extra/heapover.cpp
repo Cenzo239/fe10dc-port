@@ -12,6 +12,7 @@
  * chapter changes rebuild the heap stack), the overflow blocks of the old heap there are freed.
  */
 #include <stdint.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,8 +38,8 @@ void MEMFreeToExpHeap(MEMiHeapHead* heap, void* p);
 }
 
 namespace {
-#ifdef _WIN32
-constexpr uint32_t kLo = 0x50000000u;   /* 0x40000000.. holds the .exe image (--image-base) */
+#ifdef FE10_LOWWIN
+constexpr uint32_t kLo = 0x50000000u;   /* 0x40000000.. holds the .exe / ELF image (--image-base) */
 #else
 constexpr uint32_t kLo = 0x40000000u;
 #endif
@@ -183,6 +184,22 @@ extern "C" void fe10_mem2_extend(void* heap) {
     fe10_expheap_add((MEMiHeapHead*)heap, FE10_WII(lo), size);
     fprintf(stderr, "fe10: MEM2 file cache +%u MB (battle models on the map)\n", size >> 20);
 }
+
+#if defined(__linux__) && defined(FE10_LOWWIN)
+/* Linux: as on Windows, os_min.cpp maps the window region by region; both regions are reserved
+   at start (PROT_NONE, MAP_FIXED_NOREPLACE) and made writable on first use (mprotect above) */
+extern "C" void fe10_heapover_reserve(void) {
+    const uint32_t regions[][2] = {{kLo, kSize}, {kMem2ExtLo, kMem2ExtSize}};
+    for (const auto& r : regions) {
+        void* p = (void*)(fe10_win + r[0]);
+        void* got = mmap(p, r[1], PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE | MAP_NORESERVE, -1, 0);
+        if (got != p) {
+            fprintf(stderr, "fe10: cannot reserve %#x..%#x of the game window (got %p, %s)\n", r[0], r[0] + r[1], got, strerror(errno));
+            if (got != MAP_FAILED) munmap(got, r[1]);
+        }
+    }
+}
+#endif
 
 #ifdef _WIN32
 /* Windows: os_min.cpp maps the game window region by region (FE10_WIN_BASE 0, no 4 GB

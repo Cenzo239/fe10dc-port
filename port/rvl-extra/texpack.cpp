@@ -243,6 +243,14 @@ int fe10_texpack_install(const char* srcC, char* msg, size_t msgLen) {
             fs::remove_all(tmp, ec);
             return fail("The ZIP file could not be extracted.");
         }
+#elif defined(__linux__)
+        /* bsdtar (libarchive) or unzip keep UTF-8 names (one battle-models folder needs that) */
+        if (run({"bsdtar", "-xf", src, "-C", x.string()}, nullptr) != 0 &&
+            run({"unzip", "-q", "-o", src, "-d", x.string()}, nullptr) != 0 &&
+            run({"python3", "-m", "zipfile", "-e", src, x.string()}, nullptr) != 0) {
+            fs::remove_all(tmp, ec);
+            return fail("The ZIP file could not be extracted (install unzip or bsdtar).");
+        }
 #else
         if (run({"/usr/bin/ditto", "-x", "-k", src, x.string()}, nullptr) != 0) {
             fs::remove_all(tmp, ec);
@@ -329,6 +337,8 @@ void fe10_texpack_open_mods_dir(void) {
         auto pExec = (ShellExecFn)GetProcAddress(sh, "ShellExecuteA");
         if (pExec) pExec(nullptr, "open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }).detach();
+#elif defined(__linux__)
+    std::thread([] { run({"xdg-open", fe10_mods_dir()}, nullptr); }).detach();
 #else
     std::thread([] { run({"/usr/bin/open", fe10_mods_dir()}, nullptr); }).detach();
 #endif
@@ -395,6 +405,44 @@ void fe10_texpack_pick_async(void) {
         } else {
             rc = 1;
         }
+#elif defined(__linux__)
+        /* zenity (most desktops) or kdialog (KDE): first folder or ZIP, then the chooser */
+        auto have = [](const char* tool) {
+            std::string o;
+            return run({"/bin/sh", "-c", std::string("command -v ") + tool}, &o) == 0 && !o.empty();
+        };
+        const char* kText = "Add an HD texture pack: a folder or a .zip file with replacement textures "
+                            "(tex1_*.png / .dds, Dolphin format, for Fire Emblem: Radiant Dawn RFEE01). "
+                            "It is copied into the mods folder.";
+        const char* home = getenv("HOME");
+        if (have("zenity")) {
+            std::string k;
+            int q = run({"zenity", "--question", "--title=Radiant Dawn", std::string("--text=") + kText,
+                         "--ok-label=Folder...", "--cancel-label=Cancel", "--extra-button=ZIP File..."}, &k);
+            while (!k.empty() && (k.back() == '\n' || k.back() == '\r')) k.pop_back();
+            if (q == 0)
+                rc = run({"zenity", "--file-selection", "--directory", "--title=Choose the texture pack folder"}, &out);
+            else if (k == "ZIP File...")
+                rc = run({"zenity", "--file-selection", "--title=Choose the texture pack ZIP file",
+                          "--file-filter=ZIP archives | *.zip"}, &out);
+            else
+                rc = 1;
+        } else if (have("kdialog")) {
+            int q = run({"kdialog", "--title", "Radiant Dawn", "--yesnocancel", kText, "--yes-label", "Folder...",
+                         "--no-label", "ZIP File..."}, nullptr);
+            if (q == 0)
+                rc = run({"kdialog", "--title", "Choose the texture pack folder", "--getexistingdirectory", home ? home : "."}, &out);
+            else if (q == 1)
+                rc = run({"kdialog", "--title", "Choose the texture pack ZIP file", "--getopenfilename", home ? home : ".",
+                          "*.zip|ZIP archives"}, &out);
+            else
+                rc = 1;
+        } else {
+            fprintf(stderr, "fe10: texture pack: no file chooser (install zenity or kdialog), or copy the pack into %s\n",
+                    fe10_mods_dir());
+            rc = 1;
+        }
+        while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
 #else
         rc = run({"/usr/bin/osascript", "-e",
                       "set k to button returned of (display dialog \"Add an HD texture pack: a folder or a .zip file with "

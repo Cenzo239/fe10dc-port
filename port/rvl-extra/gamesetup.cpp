@@ -16,15 +16,24 @@
 
    Only CoreFoundation, CommonCrypto and libSystem are used (no Objective-C): the host link
    turns unknown external names into stubs (tools/port/gen_data.py system_symbols()). */
-#if defined(__APPLE__) && !defined(FE10_IOS)
+#if (defined(__APPLE__) && !defined(FE10_IOS)) || defined(__linux__)
+/* Linux (docs/port/LINUX.md) shares this POSIX code: SHA-1 by fe10/sha1.h instead of CommonCrypto,
+   dialogs through zenity or kdialog (else SDL message boxes), statfs from <sys/vfs.h>. */
+#ifdef __APPLE__
 #include <CommonCrypto/CommonDigest.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include <sys/mount.h>
+#else
+#include <SDL3/SDL_messagebox.h>
+#include <signal.h>
+#include <sys/vfs.h>
+#include "fe10/sha1.h"
+#endif
 #include <fcntl.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -106,6 +115,11 @@ int run(const std::vector<std::string>& args, std::string* out) {
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 
+#ifdef __linux__
+std::string sha1File(const std::string& path) {
+    return fe10_sha1_file_hex(path.c_str());
+}
+#else
 std::string sha1File(const std::string& path) {
     FILE* f = fopen(path.c_str(), "rb");
     if (!f) return "";
@@ -121,6 +135,7 @@ std::string sha1File(const std::string& path) {
     for (int i = 0; i < CC_SHA1_DIGEST_LENGTH; i++) snprintf(hex + i * 2, 3, "%02x", d[i]);
     return hex;
 }
+#endif
 
 std::string regionText(const std::string& id) {
     if (id.size() >= 4 && id.compare(0, 3, "RFE") == 0) {
@@ -168,11 +183,97 @@ std::string findTree(const std::string& dir) {
 
 std::string findDtk(const std::string& exeDir) {
     if (const char* e = getenv("FE10_DTK"); e && *e) return e;
-    for (std::string c : {exeDir + "/../Helpers/dtk", exeDir + "/dtk"})
+    for (std::string c : {exeDir + "/../Helpers/dtk", exeDir + "/dtk", exeDir + "/../libexec/radiant-dawn/dtk"})
         if (access(c.c_str(), X_OK) == 0) return c;
     return "dtk";   /* PATH */
 }
 
+#ifdef __linux__
+/* ---- dialogs (Linux): zenity (GNOME, most desktops) or kdialog (KDE), else an SDL message box */
+bool have(const char* tool) {
+    std::string out;
+    return run({"/bin/sh", "-c", std::string("command -v ") + tool}, &out) == 0 && !out.empty();
+}
+int alert(const std::string& title, const std::string& msg, const char* b0, const char* b1 = nullptr,
+          const char* b2 = nullptr, bool stop = false) {
+    SDL_MessageBoxButtonData bt[3];
+    int n = 0;
+    /* SDL lists the buttons as given; ids are the return values */
+    bt[n++] = {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, b0};
+    if (b2) bt[n++] = {0, 2, b2};
+    if (b1) bt[n++] = {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 1, b1};
+    SDL_MessageBoxData d = {};
+    d.flags = stop ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION;
+    d.title = title.c_str();
+    d.message = msg.c_str();
+    d.numbuttons = n;
+    d.buttons = bt;
+    int r = -1;
+    if (!SDL_ShowMessageBox(&d, &r)) {
+        fprintf(stderr, "fe10-setup: %s: %s\n", title.c_str(), msg.c_str());
+        return -1;
+    }
+    return r;
+}
+/* file / folder chooser; "" = cancelled */
+std::string choose(bool folder) {
+    std::string out;
+    int rc = -1;
+    if (have("zenity")) {
+        std::vector<std::string> a = {"zenity", "--file-selection"};
+        if (folder) {
+            a.push_back("--directory");
+            a.push_back("--title=Choose the extracted Radiant Dawn disc (the folder with files and sys)");
+        } else {
+            a.push_back("--title=Choose your Fire Emblem: Radiant Dawn disc image (US, RFEE01)");
+            a.push_back("--file-filter=Wii disc images | *.wbfs *.iso *.rvz *.wia *.ciso *.gcz *.nfs *.tgc");
+            a.push_back("--file-filter=All files | *");
+        }
+        rc = run(a, &out);
+    } else if (have("kdialog")) {
+        const char* home = getenv("HOME");
+        if (folder)
+            rc = run({"kdialog", "--title", "Choose the extracted Radiant Dawn disc (the folder with files and sys)",
+                      "--getexistingdirectory", home ? home : "."}, &out);
+        else
+            rc = run({"kdialog", "--title", "Choose your Fire Emblem: Radiant Dawn disc image (US, RFEE01)",
+                      "--getopenfilename", home ? home : ".", "*.wbfs *.iso *.rvz *.wia *.ciso *.gcz|Wii disc images"}, &out);
+    } else {
+        alert("Radiant Dawn", "No file chooser found (install zenity or kdialog).\n\n"
+              "Alternatively start the game once with FE10_DISC=/path/to/your/disc.wbfs set.", "OK");
+        exit(1);
+    }
+    if (rc != 0) return "";
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
+    return out;
+}
+struct Notice {   /* a "please wait" note while dtk extracts (zenity / kdialog in the background) */
+    pid_t pid = -1;
+    Notice(const std::string& title, const std::string& msg) {
+        std::vector<std::string> a;
+        if (have("zenity"))
+            a = {"zenity", "--progress", "--pulsate", "--no-cancel", "--auto-close", "--title=" + title, "--text=" + msg};
+        else if (have("kdialog"))
+            a = {"kdialog", "--title", title, "--passivepopup", msg, "600"};
+        if (a.empty()) return;
+        std::vector<char*> av;
+        for (auto& x : a) av.push_back(const_cast<char*>(x.c_str()));
+        av.push_back(nullptr);
+        posix_spawn_file_actions_t fa;
+        posix_spawn_file_actions_init(&fa);
+        posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+        if (posix_spawnp(&pid, av[0], &fa, nullptr, av.data(), environ) != 0) pid = -1;
+        posix_spawn_file_actions_destroy(&fa);
+    }
+    ~Notice() {
+        if (pid > 0) {
+            kill(pid, SIGTERM);
+            int st;
+            waitpid(pid, &st, 0);
+        }
+    }
+};
+#else
 /* ---- dialogs (CFUserNotification: floats above everything, needs no permissions) */
 CFStringRef cf(const std::string& s) { return CFStringCreateWithCString(nullptr, s.c_str(), kCFStringEncodingUTF8); }
 /* returns 0 = first button, 1 = second, 2 = third, -1 = closed */
@@ -225,6 +326,8 @@ struct Notice {   /* a "please wait" note while dtk extracts */
     }
 };
 
+#endif
+
 void removeTree(const std::string& p) {
     if (isDir(p)) run({"/bin/rm", "-rf", p}, nullptr);
 }
@@ -234,8 +337,13 @@ std::string extractImage(const std::string& image, const std::string& user, cons
     std::string info;
     int rc = run({dtk, "disc", "info", image}, &info);
     if (rc == -1)
+#ifdef __linux__
+        return "The disc tool (dtk) could not be started. It is normally next to fe10_host; "
+               "rebuild the game with tools/linux/build.sh.";
+#else
         return "The disc tool (dtk) could not be started. It is normally inside the app (Contents/Helpers/dtk); "
                "rebuild the app with tools/macos/make_app.sh.";
+#endif
     if (rc != 0) return "This file could not be read as a Wii disc image.";
     std::string id, rev;
     if (size_t i = info.find("Game ID: "); i != std::string::npos) id = info.substr(i + 9, 6);

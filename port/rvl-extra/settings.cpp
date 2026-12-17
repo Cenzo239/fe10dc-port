@@ -97,6 +97,11 @@ const char* fe10_user_dir(void) {
                 const char* u = getenv("USERPROFILE");
                 gDir = std::string(u && *u ? u : ".") + "\\fe10_host";
             }
+#elif defined(__linux__)
+            /* XDG base directories (host_main.cpp normally sets FE10_USER_DIR already) */
+            const char* x = getenv("XDG_DATA_HOME");
+            const char* h = getenv("HOME");
+            gDir = (x && *x == '/' ? std::string(x) : std::string(h ? h : ".") + "/.local/share") + "/Radiant Dawn";
 #else
             const char* h = getenv("HOME");
             gDir = std::string(h ? h : ".") + "/Library/Application Support/fe10_host";

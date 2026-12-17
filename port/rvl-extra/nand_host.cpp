@@ -34,6 +34,8 @@
 extern "C" void fe10_cloud_init(const char* localDir);
 extern "C" void fe10_cloud_saved(const char* localPath);
 
+extern "C" const char* fe10_user_dir(void);   /* settings.cpp */
+
 namespace {
 enum {
     NAND_OK = 0,
@@ -160,6 +162,8 @@ const std::string& root() {
                     s = std::string(u && *u ? u : ".") + "\\fe10_host\\nand";
                 }
             }
+#elif defined(__linux__)
+            s = std::string(fe10_user_dir()) + "/nand";
 #else
             const char* h = getenv("HOME");
             s = std::string(h ? h : ".") + "/Library/Application Support/fe10_host/nand";

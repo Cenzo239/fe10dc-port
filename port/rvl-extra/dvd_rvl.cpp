@@ -44,6 +44,8 @@
 #include <sys/stat.h>
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
+#elif defined(__linux__)
+#include <iconv.h>
 #endif
 
 namespace {
@@ -75,6 +77,20 @@ std::string hostName(const std::string& sjis) {
         bool ok = CFStringGetCString(cf, buf, sizeof buf, kCFStringEncodingUTF8);
         CFRelease(cf);
         if (ok) return buf;
+    }
+#elif defined(__linux__)
+    /* glibc iconv; CP932 is the Windows/Nintendo superset of Shift-JIS */
+    for (const char* enc : {"CP932", "SHIFT_JIS"}) {
+        iconv_t cd = iconv_open("UTF-8", enc);
+        if (cd == (iconv_t)-1) continue;
+        std::string in = sjis;
+        char out[1024];
+        char* ip = &in[0];
+        char* op = out;
+        size_t il = in.size(), ol = sizeof out - 1;
+        size_t r = iconv(cd, &ip, &il, &op, &ol);
+        iconv_close(cd);
+        if (r != (size_t)-1 && il == 0) return std::string(out, (size_t)(op - out));
     }
 #elif defined(_WIN32)
     int wlen = MultiByteToWideChar(932 /* Shift-JIS */, 0, sjis.data(), (int)sjis.size(), nullptr, 0);
