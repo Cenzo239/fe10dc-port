@@ -73,9 +73,15 @@
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
 #endif
+#if defined(__linux__)
+#include <dlfcn.h>
+#include <SDL3/SDL_messagebox.h>
+#endif
 
 #ifdef _WIN32
 #define FE10_FILE_MANAGER "Explorer"
+#elif defined(__linux__)
+#define FE10_FILE_MANAGER "the file manager"
 #else
 #define FE10_FILE_MANAGER "Finder"
 #endif
@@ -250,7 +256,7 @@ std::string checkDat(const std::vector<uint8_t>& d) {
     return {};
 }
 
-#if defined(__APPLE__) || defined(_WIN32)
+#if defined(__APPLE__) || defined(_WIN32) || defined(__linux__)
 /* Wii SD export (data.bin), same layout as tools/formats/wiisave.py / Dolphin WiiSave.cpp.
    The SD key and IV belong to Nintendo and are NOT part of this project: the player supplies them
    (FE10_WII_SD_KEY / FE10_WII_SD_IV, or settings.ini [saves] wii_sd_key / wii_sd_iv, 32 hex
@@ -317,6 +323,36 @@ bool aesDec(const uint8_t* key, const uint8_t* in, size_t n, const uint8_t* iv, 
     pDestroy(hKey);
     pClose(alg, 0);
     return st >= 0 && moved == n;
+#elif defined(__linux__)
+    /* OpenSSL's libcrypto, loaded at run time (no build dependency; present on every desktop) */
+    static void* lib = [] {
+        for (const char* n : {"libcrypto.so.3", "libcrypto.so.1.1", "libcrypto.so"})
+            if (void* h = dlopen(n, RTLD_NOW | RTLD_LOCAL)) return h;
+        return (void*)nullptr;
+    }();
+    if (!lib) return false;
+    using NewFn = void* (*)();
+    using FreeFn = void (*)(void*);
+    using CipherFn = const void* (*)();
+    using InitFn = int (*)(void*, const void*, void*, const unsigned char*, const unsigned char*);
+    using PadFn = int (*)(void*, int);
+    using UpdFn = int (*)(void*, unsigned char*, int*, const unsigned char*, int);
+    using FinFn = int (*)(void*, unsigned char*, int*);
+    auto cNew = (NewFn)dlsym(lib, "EVP_CIPHER_CTX_new");
+    auto cFree = (FreeFn)dlsym(lib, "EVP_CIPHER_CTX_free");
+    auto cAes = (CipherFn)dlsym(lib, "EVP_aes_128_cbc");
+    auto cInit = (InitFn)dlsym(lib, "EVP_DecryptInit_ex");
+    auto cPad = (PadFn)dlsym(lib, "EVP_CIPHER_CTX_set_padding");
+    auto cUpd = (UpdFn)dlsym(lib, "EVP_DecryptUpdate");
+    auto cFin = (FinFn)dlsym(lib, "EVP_DecryptFinal_ex");
+    if (!cNew || !cFree || !cAes || !cInit || !cPad || !cUpd || !cFin) return false;
+    void* c = cNew();
+    if (!c) return false;
+    int l1 = 0, l2 = 0;
+    bool ok = cInit(c, cAes(), nullptr, key, iv) == 1 && cPad(c, 0) == 1 &&
+              cUpd(c, out.data(), &l1, in, (int)n) == 1 && cFin(c, out.data() + l1, &l2) == 1 && (size_t)(l1 + l2) == n;
+    cFree(c);
+    return ok;
 #endif
 }
 std::string readDataBin(const std::vector<uint8_t>& d, Source& s) {
@@ -400,7 +436,7 @@ Source readSource(std::string path) {
         if (readFile(dirOf(path) + "/" + kBannerName, b) && b.size() == kBanner && memcmp(b.data(), "WIBN", 4) == 0) s.banner = b;
         return s;
     }
-#if defined(__APPLE__) || defined(_WIN32)
+#if defined(__APPLE__) || defined(_WIN32) || defined(__linux__)
     if (d.size() >= 0xF140) {
         s.what = "Wii save export";
         s.err = readDataBin(d, s);
@@ -611,6 +647,22 @@ std::string importSaves(const std::string& path, int from, int to) {
         execv(exe, *_NSGetArgv());
         fprintf(stderr, "fe10-saves: restart failed (%s)\n", strerror(errno));
     }
+#elif defined(__linux__)
+    {   /* the same program with the same arguments (/proc/self/cmdline) */
+        std::vector<char> cl;
+        if (FILE* f = fopen("/proc/self/cmdline", "rb")) {
+            char b[4096];
+            size_t k;
+            while ((k = fread(b, 1, sizeof b, f)) > 0) cl.insert(cl.end(), b, b + k);
+            fclose(f);
+        }
+        std::vector<char*> av;
+        for (size_t i = 0; i < cl.size(); i += strlen(&cl[i]) + 1) av.push_back(&cl[i]);
+        av.push_back(nullptr);
+        for (int fd = 3; fd < 256; fd++) fcntl(fd, F_SETFD, FD_CLOEXEC);
+        execv("/proc/self/exe", av.data());
+        fprintf(stderr, "fe10-saves: restart failed (%s)\n", strerror(errno));
+    }
 #endif
     _exit(0);
 #endif
@@ -684,6 +736,32 @@ std::string pickFile(bool save, const std::string& prompt, const std::string& de
     ofn.lpstrTitle = prompt.c_str();
     ofn.Flags = (save ? OFN_OVERWRITEPROMPT : (OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST)) | OFN_NOCHANGEDIR;
     return pDlg(&ofn) ? std::string(file) : std::string();
+#elif defined(__linux__)
+    std::string out;
+    int rc = -1;
+    const char* home = getenv("HOME");
+    std::string start = std::string(home ? home : ".") + "/" + defName;
+    auto have = [](const char* tool) {
+        std::string o;
+        return run({"/bin/sh", "-c", std::string("command -v ") + tool}, &o) == 0 && !o.empty();
+    };
+    if (have("zenity")) {
+        std::vector<std::string> a = {"/usr/bin/env", "zenity", "--file-selection", "--title=" + prompt};
+        if (save) {
+            a.push_back("--save");
+            a.push_back("--filename=" + start);
+        }
+        rc = run(a, &out);
+    } else if (have("kdialog")) {
+        rc = save ? run({"/usr/bin/env", "kdialog", "--title", prompt, "--getsavefilename", start}, &out)
+                  : run({"/usr/bin/env", "kdialog", "--title", prompt, "--getopenfilename", home ? home : "."}, &out);
+    } else {
+        fprintf(stderr, "fe10-saves: no file chooser (install zenity or kdialog); FE10_SAVES_PICK=<path> sets the file\n");
+        return "";
+    }
+    if (rc != 0) return "";
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
+    return out;
 #else
     std::string script = save ? "POSIX path of (choose file name with prompt " + asQuote(prompt) + " default name " + asQuote(defName) +
                                     " default location (path to documents folder))"
@@ -772,6 +850,31 @@ int alert(const std::string& title, const std::string& msg, const char* b0, cons
     if (r == IDCANCEL) return 1;
     return -1;
 }
+#elif defined(__linux__)
+/* SDL message box: buttons as given; a popup list is shown as text with its default chosen (as on Windows) */
+int alert(const std::string& title, const std::string& msg, const char* b0, const char* b1, const char* b2 = nullptr,
+          const std::vector<std::string>* popup = nullptr, int* pick = nullptr, int def = 0, bool caution = false) {
+    std::string text = msg;
+    if (popup && !popup->empty()) {
+        int sel = std::clamp(def, 0, (int)popup->size() - 1);
+        if (pick) *pick = sel;
+        text += "\n\nSelected: " + (*popup)[sel];
+    }
+    SDL_MessageBoxButtonData bt[3];
+    int n = 0;
+    bt[n++] = {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, b0};
+    if (b2) bt[n++] = {0, 2, b2};
+    if (b1) bt[n++] = {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 1, b1};
+    SDL_MessageBoxData d = {};
+    d.flags = caution ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION;
+    d.title = title.c_str();
+    d.message = text.c_str();
+    d.numbuttons = n;
+    d.buttons = bt;
+    int r = -1;
+    if (!SDL_ShowMessageBox(&d, &r)) return -1;
+    return r;
+}
 #else
 int alert(const std::string&, const std::string&, const char*, const char*, const char* = nullptr,
           const std::vector<std::string>* = nullptr, int* = nullptr, int = 0, bool = false) {
@@ -841,6 +944,15 @@ std::string dolphinDat() {
     }
     const char* u = getenv("USERPROFILE");
     return std::string(u ? u : "") + "\\Documents\\Dolphin Emulator\\Wii\\title\\00010000\\52464545\\data\\" + kDatName;
+#elif defined(__linux__)
+    const char* h = getenv("HOME");
+    const char* x = getenv("XDG_DATA_HOME");
+    std::string base = x && *x == '/' ? std::string(x) : std::string(h ? h : "") + "/.local/share";
+    std::string tail = "/Wii/title/00010000/52464545/data/" + std::string(kDatName);
+    for (const std::string& c : {base + "/dolphin-emu" + tail, std::string(h ? h : "") + "/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu" + tail,
+                                 std::string(h ? h : "") + "/.dolphin-emu" + tail})
+        if (isFile(c)) return c;
+    return base + "/dolphin-emu" + tail;
 #else
     const char* h = getenv("HOME");
     return std::string(h ? h : "") + "/Library/Application Support/Dolphin/Wii/title/00010000/52464545/data/" + kDatName;
@@ -978,6 +1090,8 @@ void openInFinder(const std::string& p) {
         auto pExec = (ShellExecFn)GetProcAddress(sh, "ShellExecuteA");
         if (pExec) pExec(nullptr, "open", p.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }).detach();
+#elif defined(__linux__)
+    std::thread([p] { run({"/usr/bin/env", "xdg-open", p}, nullptr); }).detach();
 #else
     std::thread([p] { run({"/usr/bin/open", p}, nullptr); }).detach();
 #endif

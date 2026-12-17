@@ -30,7 +30,11 @@ import argparse, glob, hashlib, json, os, re, shutil, struct, subprocess, sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 LIB_START = 0x8028BC54
 IS_WIN = (sys.platform == 'win32') or (os.environ.get('FE10_TARGET_OS') == 'windows')
-SYM_PFX = '' if IS_WIN else '_'
+# Linux x86-64 (docs/port/LINUX.md): ELF, SysV ABI, the Windows memory model (window at 0)
+IS_LINUX = not IS_WIN and ((sys.platform.startswith('linux') and not os.environ.get('FE10_TARGET_OS'))
+                           or os.environ.get('FE10_TARGET_OS') == 'linux')
+IS_X86 = IS_WIN or IS_LINUX
+SYM_PFX = '' if IS_X86 else '_'
 
 
 def nm_symbols(nm, files):
@@ -41,11 +45,11 @@ def nm_symbols(nm, files):
             parts = line.split()
             if len(parts) == 2 and parts[0] == 'U':
                 undefined.add(parts[1])
-            elif len(parts) == 3 and (not IS_WIN or parts[1] in ('T', 'D', 'B', 'R', 'W', 'C', 'S', 'A', 'V')):
+            elif len(parts) == 3 and (not IS_X86 or parts[1] in ('T', 'D', 'B', 'R', 'W', 'C', 'S', 'A', 'V')):
                 defined.add(parts[2])
-            elif IS_WIN and len(parts) == 2 and parts[0] in ('T', 'D', 'B', 'R', 'W', 'C', 'S', 'A', 'V'):
+            elif IS_X86 and len(parts) == 2 and parts[0] in ('T', 'D', 'B', 'R', 'W', 'C', 'S', 'A', 'V'):
                 defined.add(parts[1])
-    if IS_WIN:
+    if IS_X86:
         return defined, undefined
     strip = lambda s: s[1:] if s.startswith('_') else s
     return {strip(s) for s in defined}, {strip(s) for s in undefined}
@@ -199,7 +203,7 @@ def cbytes(b):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('files', nargs='+')
-    ap.add_argument('--nm', default=os.environ.get('FE10_NM') or ('llvm-nm' if IS_WIN else 'nm'))
+    ap.add_argument('--nm', default=os.environ.get('FE10_NM') or ('llvm-nm' if IS_X86 else 'nm'))
     ap.add_argument('--version', default='RFEE01')
     ap.add_argument('--out-data', required=True)
     ap.add_argument('--out-stubs', required=True)
@@ -390,7 +394,7 @@ DATA_SECS = ('.data', '.rodata', '.sdata', '.sdata2', '.bss', '.sbss', '.sbss2')
 BSS_SECS = ('.bss', '.sbss', '.sbss2')
 CIDENT = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # P3 window (port/include/fe10/host.h FE10_WIN_BASE): data objects are absolute symbols
-WIN_BASE = int(os.environ.get('FE10_WIN_BASE') or ('0' if IS_WIN else '0x500000000000'), 0)   # CMake option FE10_WIN_BASE
+WIN_BASE = int(os.environ.get('FE10_WIN_BASE') or ('0' if IS_X86 else '0x500000000000'), 0)   # CMake option FE10_WIN_BASE
 WIDE_BASE, WIDE_END = 0x84000000, 0x88000000
 # P3: stubs of these SDK groups (lib/map.json source path) return 0 and log once instead of
 # aborting (graphics, input, sound, card, banner, matrices: not needed to boot to the first
@@ -523,11 +527,50 @@ def _win_system_symbols():
     return out
 
 
+def _linux_system_symbols():
+    """dynamic symbols of the shared libraries the Linux build links (glibc, libstdc++, libgcc,
+    SDL3 and the libraries Aurora/Dawn use), so that they are not turned into stubs"""
+    nm = os.environ.get('FE10_NM') or shutil.which('llvm-nm') or 'nm'
+    cc = os.environ.get('FE10_CC') or 'cc'
+    names = ['libc.so.6', 'libm.so.6', 'libstdc++.so.6', 'libgcc_s.so.1', 'libpthread.so.0', 'libdl.so.2',
+             'librt.so.1', 'libSDL3.so.0', 'libpng16.so.16', 'libz.so.1']
+    paths = []
+    for n in names:
+        try:
+            r = subprocess.run([cc, '-print-file-name=' + n], capture_output=True, text=True)
+            p = r.stdout.strip()
+        except Exception:
+            p = ''
+        if not p or not os.path.isabs(p):
+            for d in ('/usr/lib', '/usr/lib64', '/lib/x86_64-linux-gnu', '/usr/lib/x86_64-linux-gnu'):
+                if os.path.exists(os.path.join(d, n)):
+                    p = os.path.join(d, n)
+                    break
+        if p and os.path.exists(p):
+            paths.append(os.path.realpath(p))
+    for a in ['/usr/lib/libc_nonshared.a', '/usr/lib64/libc_nonshared.a', '/usr/lib/x86_64-linux-gnu/libc_nonshared.a']:
+        if os.path.exists(a):   # atexit, stat64, ... live in the static part of glibc
+            paths.append(a)
+    for a in glob.glob('/usr/lib/gcc/x86_64-*linux*/*/libgcc.a') + glob.glob('/usr/lib/clang/*/lib/*linux*/libclang_rt.builtins*.a'):
+        paths.append(a)
+    out = set()
+    for p in paths:
+        args = [nm, '--defined-only', '-g'] + (['-D'] if '.so' in os.path.basename(p) else []) + [p]
+        res = subprocess.run(args, capture_output=True, text=True, errors='replace')
+        for line in res.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[1] in ('T', 'D', 'B', 'R', 'W', 'V', 'i', 'u', 'A', 'C', 'S'):
+                out.add(parts[2].split('@')[0])
+    return out
+
+
 def system_symbols():
     """C-level names exported by libSystem / libc++ / libc++abi of the macOS SDK (.tbd),
     or LLVM-MinGW UCRT/libc++/Win32 archives on Windows."""
     if IS_WIN:
         return _win_system_symbols()
+    if IS_LINUX:
+        return _linux_system_symbols()
     try:   # $SDKROOT (iOS build) is honoured by xcrun
         sdk = subprocess.run(['xcrun', '--show-sdk-path'], capture_output=True, text=True, check=True).stdout.strip()
     except Exception:
@@ -1002,15 +1045,15 @@ class HostGen:
             return '/* %s: %s pointer table, %d slots widened to host pointers */\n%s = { %s };\n' % (
                 n, sec, e['nwords'], head, ', '.join(slots))
         if k == 'vptmf':
-            adj = e['delta'] if IS_WIN else 2 * e['delta']
+            adj = e['delta'] if IS_X86 else 2 * e['delta']
             return ('/* %s: %s MWCC pointer to virtual member function {%d, 0x%X, 0x%X}: host form {thunk, %s} */\n'
                     '%s = { (void*)&%s, %d };\n' % (n, sec, e['delta'], e['voff'], e['vpo'],
-                                                    'delta' if IS_WIN else '2*delta', head, self.vthunk(e), adj))
+                                                    'delta' if IS_X86 else '2*delta', head, self.vthunk(e), adj))
         if k == 'ptmf':
-            adj = e['delta'] if IS_WIN else 2 * e['delta']
+            adj = e['delta'] if IS_X86 else 2 * e['delta']
             return ('/* %s: %s MWCC pointer to member function {%d, -1, %s}: host form {function, %s} */\n'
                     '%s = { %s, %d };\n' % (n, sec, e['delta'], e['relocs'][8][0],
-                                            'delta' if IS_WIN else '2*delta', head, self.ref(*e['relocs'][8]), adj))
+                                            'delta' if IS_X86 else '2*delta', head, self.ref(*e['relocs'][8]), adj))
         inits = [self.ref(*m[1]) if m[0] == 'p' else '{ %s }' % cbytes(m[1]) for m in e['members']]
         return ('/* %s: %s mixed object, Wii size 0x%X, %d pointer word(s) widened (Wii->host offsets: %s) */\n%s = { %s };\n'
                 % (n, sec, size, sum(1 for m in e['members'] if m[0] == 'p'),
@@ -1049,13 +1092,14 @@ class HostGen:
             off, vpo = key
             name = 'fe10_vptmf_%X_%X' % key
             slot_off = (off - 8) // 4 * 8
-            if IS_WIN:
-                out.append('__asm__(".text\\n.p2align 4\\n.globl %s\\n%s:\\n'
-                           'movl %d(%%rcx), %%eax\\n'
-                           'addq fe10_win(%%rip), %%rax\\n'
-                           'movq %d(%%rax), %%rax\\n'
-                           'jmpq *%%rax\\n");\n'
-                           % (name, name, vpo, slot_off))
+            if IS_X86:
+                this_reg = 'rcx' if IS_WIN else 'rdi'   # Win64 / SysV first argument
+                out.append(('__asm__(".text\\n.p2align 4\\n.globl %s\\n%s:\\n'
+                            'movl %d(%%%%%s), %%%%eax\\n'
+                            'addq fe10_win(%%%%rip), %%%%rax\\n'
+                            'movq %d(%%%%rax), %%%%rax\\n'
+                            'jmpq *%%%%rax\\n");\n'
+                            % (name, name, vpo, this_reg, slot_off)).replace('%%', '%'))
             else:
                 out.append('__asm__(".text\\n.p2align 2\\n.globl _%s\\n_%s:\\n'
                            'ldr w16, [x0, #%d]\\n'
@@ -1101,8 +1145,10 @@ class HostGen:
                     'fe10_ctors', 'fe10_ctor_names', '__dso_handle',
                     'fe10_stubs_text_begin', 'fe10_stubs_text_end',
                     'fe10_game_text_begin', 'fe10_game_text_end') \
-                    and not re.match(r'^(_+(asan|ubsan|sanitizer)|section\$|segment\$|\.refptr\.)', n):
-                # (sanitizer runtime; section$start$... symbols are made by the linker)
+                    and not re.match(r'^(_+(asan|ubsan|sanitizer)|section\$|segment\$|\.refptr\.)', n) \
+                    and not (IS_LINUX and re.match(r'^(__start_|__stop_|__executable_start$|etext$|_etext$|__etext$|edata$|_edata$|end$|_end$|__bss_start$|__dso_handle$)', n)):
+                # (sanitizer runtime; section$start$... symbols, and on Linux __start_/__stop_ and
+                # __executable_start/etext, are made by the linker)
                 self.stubs.add(n)
         while self.queue:
             n = self.queue.pop()
@@ -1248,7 +1294,7 @@ class HostGen:
             for n in mm:
                 f.write('__asm__(".globl \\"%s%s\\"\\n\\"%s%s\\" = 0x%X\\n");\n' % (SYM_PFX, n, SYM_PFX, n, WIN_BASE + self.mmio[n]))
         def fwd_asm(name, target):
-            if IS_WIN:
+            if IS_X86:
                 return '__asm__(".text\\n.globl %s\\n.p2align 4\\n%s:\\n\\tjmp %s\\n");  /* %s */\n' % (name, name, target, target)
             return '__asm__(".text\\n.globl _%s\\n.p2align 2\\n_%s:\\n\\tb _%s\\n");  /* %s */\n' % (name, name, target, target)
 

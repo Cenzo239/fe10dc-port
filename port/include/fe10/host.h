@@ -10,8 +10,13 @@
    symbols in it (tools/port/gen_data.py WIN_BASE must match: both follow the CMake option
    FE10_WIN_BASE). iOS devices cannot map anything this high: their build moves the window
    below their address-space ceiling (docs/port/IOS.md "Real devices"). */
+/* FE10_LOWWIN: the window starts at address 0 and the executable is linked below 4 GB
+   (Windows x64 and Linux x86-64, docs/port/WINDOWS.md 3.2, docs/port/LINUX.md) */
+#if defined(_WIN32) || (defined(__linux__) && defined(__x86_64__))
+#define FE10_LOWWIN 1
+#endif
 #ifndef FE10_WIN_BASE
-#ifdef _WIN32
+#ifdef FE10_LOWWIN
 #define FE10_WIN_BASE 0ull
 #else
 #define FE10_WIN_BASE 0x500000000000ull
@@ -46,7 +51,7 @@ static inline void* fe10_wptr(const void* p) {
 extern "C" {
 #endif
 extern uintptr_t fe10_win;
-#ifdef _WIN32
+#ifdef FE10_LOWWIN
 extern uintptr_t fe10_text_lo, fe10_text_hi;
 #endif
 void fe10_host_init(void);                 /* window, arena, lock objects, static data */

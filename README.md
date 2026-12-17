@@ -12,7 +12,8 @@ mixer, input through SDL3 (keyboard, mouse, Xbox/PlayStation/Switch controllers)
 - **macOS on Apple Silicon** (Metal): build script, app bundle and first-start setup.
 - **Windows 10/11 x64** (Direct3D 12, WASAPI sound): build, first-start setup and packaging
   scripts, see [Windows](#windows) and [docs/port/WINDOWS.md](docs/port/WINDOWS.md).
-- Linux is planned.
+- **Linux x86-64** (Vulkan, SDL3 audio): build script and AppImage / folder package, see
+  [Linux](#linux) and [docs/port/LINUX.md](docs/port/LINUX.md).
 
 On top of the original game there is an in-game mod menu with optional extras: rewind, turbo
 and enemy-phase speed, mouse control, sharper fonts, controller button icons, battle models on
@@ -136,6 +137,44 @@ Saves (`nand\`), `settings.ini`, mods, caches and crash reports all go to
 Not yet tested on Windows: controllers, a full playthrough by hand, and the packaged folder on a
 PC that never had the build tools.
 
+## Linux
+
+x86-64 with a Vulkan driver (Mesa or NVIDIA), glibc-based distribution. Tested on Garuda (Arch)
+with an NVIDIA RTX 4080. Notes: [docs/port/LINUX.md](docs/port/LINUX.md).
+
+### Requirements
+
+clang and lld, cmake, ninja, python3, git, pkg-config and the SDL3 development files (Arch:
+`sudo pacman -S clang lld cmake ninja python git pkgconf sdl3 libpng freetype2 zstd abseil-cpp`;
+Debian/Ubuntu 25.04+: `clang lld cmake ninja-build python3 git pkg-config libsdl3-dev libpng-dev
+libfreetype-dev libzstd-dev libabsl-dev`). Without a system cmake the script installs one into
+`build/venv` with pip. For the dialogs (first start, mod menu): `zenity` or `kdialog`.
+
+### Building
+
+```sh
+git clone https://github.com/Cenzo239/fe10dc-port.git
+cd fe10dc-port
+tools/linux/build.sh "/path/to/Fire Emblem - Radiant Dawn (USA) (Rev 1).wbfs"
+```
+
+Same steps as on macOS (disc, DOL split, Aurora, game), then `tools/linux/package.sh` puts the game
+with its libraries and `dtk` into `dist/Radiant Dawn/` (start `AppRun`); with `--appimage` it also
+writes one file, `dist/Radiant_Dawn-x86_64.AppImage`. `--mods DIR` bundles small mods (fonts,
+button icons, battle models); big ones like the HD texture pack stay in the user folder.
+`tools/linux/install_desktop.sh` (or `Radiant_Dawn-x86_64.AppImage --install-desktop`) adds it to
+the application menu. `tools/linux/make_mods.sh` builds the enhancement mods from your game files
+(as on macOS); `tools/linux/container_build.sh --appimage` builds the package in an Ubuntu 24.04
+container so that it also runs on other distributions (glibc 2.38 or newer). A developer run: `build/port-gfx/fe10_host orig/RFEE01/files`.
+
+### First start
+
+As on the Mac: the game asks for your disc image or extracted disc, extracts an image once to
+`~/.local/share/Radiant Dawn/game` and remembers it. Saves (`nand/`), `settings.ini`, mods, caches
+and crash reports go to `~/.local/share/Radiant Dawn` (`$XDG_DATA_HOME`). Portable mode: a folder
+named `Radiant Dawn Data` next to the AppImage (or the package folder's `usr/bin`) is used instead.
+Copy mods into `<user folder>/mods/`; a folder there replaces a bundled mod of the same name.
+
 ## Features
 
 Open the **mod menu** with **Select+Start** held for half a second (Wii −/+, Xbox View+Menu,
@@ -245,7 +284,7 @@ takes many hours. Packs made from the game are game data: keep them to yourself.
 - Movies (THP) play at their original resolution.
 - Some rarely used code paths still run from functions that are not fully decompiled yet; if
   one is hit, the crash dialog explains what happened and where the report is.
-- Supported are macOS on Apple Silicon and Windows x64; Linux is planned. Intel Macs, Windows on
+- Supported are macOS on Apple Silicon, Windows x64 and Linux x86-64. Intel Macs, Windows on
   ARM and the iOS build (`docs/port/IOS.md`, experimental) are not supported by the build scripts.
 
 ## Repository layout
