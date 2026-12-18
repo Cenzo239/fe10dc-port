@@ -42,6 +42,7 @@ void* fn_800F0CBC(void* data, int w, int k);   /* motion file of a slot */
 int fn_800F0994(const char* name);       /* motion slot by name */
 void fn_80008B50(void* actor);
 void fn_80008F6C(void* actor, void* motion);
+void fn_80008F20(void* actor, uint8_t alpha);   /* GActor_SetAlpha: alpha != 0xFF also sets flag 0x100 (translucent pass) */
 void fn_8000866C(void* actor, float frame);
 void* fn_80007F10(void* actor);          /* current motion resource */
 void fn_800F5088(void* m, uint8_t k);
@@ -137,7 +138,6 @@ bool loadVersion(const Ver& v) {
         return false;
     }
     uint8_t* u = gUnit;
-    uint8_t vis = u[0x33] ? u[0x33] : 1;   /* draw flag of the model (fn_800F7724); the rebuild clears it */
     if (gTile[0] >= 0) {   /* FE10_LINEUP_TILE: stand on that tile */
         u[0x102] = (uint8_t)gTile[0], u[0x103] = (uint8_t)gTile[1];
         *(float*)(u + 4) = gTile[0] + 0.5f, *(float*)(u + 8) = gTile[1] + 0.5f;
@@ -155,7 +155,10 @@ bool loadVersion(const Ver& v) {
         s[5] = 0x80;    /* equipped (Wii bit order: top bit) */
     }
     fn_800F6AEC(u, 0);
-    u[0x33] = vis;
+    /* +0x33 is the alpha of the model actor at +0x28 (fn_800F7724 draws it when non-zero); the rebuild
+       sets it to 0 through GActor_SetAlpha, which also marks the actor translucent (flag 0x100: every
+       list drawn without depth writes, so the face covered the hair). Restore both. */
+    fn_80008F20(u + 0x28, 0xFF);
     fprintf(stderr, "fe10-lineup: unit at %d,%d pos %.2f %.2f %.2f\n", (int8_t)u[0x102], (int8_t)u[0x103], *(float*)(u + 4), *(float*)(u + 8), *(float*)(u + 12));
     const uint8_t* rec = (const uint8_t*)fn_800F43F0(u);
     fprintf(stderr, "fe10-lineup: %s %s %s %s -> %s\n", v.id.c_str(), v.pid.c_str(), v.jid.c_str(), v.iid.c_str(), rec ? (const char*)fe10_p32(fe10_ld32(rec)) : "?");   /* file data: big-endian */
