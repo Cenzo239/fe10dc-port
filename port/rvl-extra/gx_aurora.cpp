@@ -344,11 +344,15 @@ void fe10_wgpipe_write(unsigned size, unsigned long long v) {
 /* ---- frame boundary ---- */
 /* FE10_SHOT=N[,M,...]: write the EFB of frame N to build/port-gfx/shot_N.ppm (debugging; the
    capture is read back asynchronously, a few frames later) */
+extern "C" const char* fe10_lineup_shot_take(int* crop);   /* bmlineup.cpp: named, cropped captures */
+extern "C" void fe10_lineup_shot_written(void);
 static void shots(int frame, bool drawn) {
     static const char* spec = getenv("FE10_SHOT");
     static AuroraReadbackStream stream;
     static u32 w, h;
     static int pending = -1;
+    static std::string pendName;
+    static int pendCrop[4];
     if (!spec && !fe10_bot_active()) return;
     if (!stream) stream = AuroraReadbackCreateStream();
     if (pending >= 0) {
@@ -356,20 +360,44 @@ static void shots(int frame, bool drawn) {
         AuroraReadbackDest d{(u64)pending, px.data(), (u32)(px.size() * 4), GX_FALSE};
         if (AuroraReadbackGet(stream, &d, 1) && d.found) {
             char name[256];
-            snprintf(name, sizeof name, "%s/shot_%d.ppm", getenv("FE10_SHOT_DIR") ? getenv("FE10_SHOT_DIR") : ".", pending);
+            const char* dir = getenv("FE10_SHOT_DIR") ? getenv("FE10_SHOT_DIR") : ".";
+            u32 x0 = 0, y0 = 0, cw = w, ch = h;
+            if (!pendName.empty()) {
+                snprintf(name, sizeof name, "%s/%s.ppm", dir, pendName.c_str());
+                if (pendCrop[2] > 0 && pendCrop[3] > 0) {
+                    x0 = (u32)pendCrop[0] < w ? (u32)pendCrop[0] : 0;
+                    y0 = (u32)pendCrop[1] < h ? (u32)pendCrop[1] : 0;
+                    cw = x0 + pendCrop[2] <= w ? (u32)pendCrop[2] : w - x0;
+                    ch = y0 + pendCrop[3] <= h ? (u32)pendCrop[3] : h - y0;
+                }
+            } else {
+                snprintf(name, sizeof name, "%s/shot_%d.ppm", dir, pending);
+            }
             if (FILE* f = fopen(name, "wb")) {
-                fprintf(f, "P6\n%u %u\n255\n", w, h);
-                for (u32 v : px) {
-                    const u8* b = (const u8*)&v;  /* RGBA8 in memory order */
-                    fwrite(b, 1, 3, f);
+                fprintf(f, "P6\n%u %u\n255\n", cw, ch);
+                std::vector<u8> row((size_t)cw * 3);
+                for (u32 y = y0; y < y0 + ch; y++) {
+                    for (u32 x = 0; x < cw; x++) {
+                        const u8* b = (const u8*)&px[(size_t)y * w + x0 + x];  /* RGBA8 in memory order */
+                        row[x * 3] = b[0], row[x * 3 + 1] = b[1], row[x * 3 + 2] = b[2];
+                    }
+                    fwrite(row.data(), 1, row.size(), f);
                 }
                 fclose(f);
-                fprintf(stderr, "fe10: wrote %s (%ux%u)\n", name, w, h);
+                if (pendName.empty()) fprintf(stderr, "fe10: wrote %s (%ux%u)\n", name, cw, ch);
             }
+            if (!pendName.empty()) fe10_lineup_shot_written();
+            pendName.clear();
             pending = -1;
         }
     }
     if (!drawn) return;   /* render skipping: nothing to capture (FE10_SHOT / bot shots force a drawn frame) */
+    if (pending < 0) {
+        int crop[4];
+        if (const char* n = fe10_lineup_shot_take(crop)) {
+            if (AuroraReadbackCaptureColor(stream, (u64)frame, &w, &h)) pending = frame, pendName = n, memcpy(pendCrop, crop, sizeof crop);
+        }
+    }
     if (pending < 0 && fe10_bot_take_shot()) {
         if (AuroraReadbackCaptureColor(stream, (u64)frame, &w, &h)) pending = frame;
     }
@@ -441,6 +469,7 @@ static std::atomic<int> gSceneEvery{1};
 extern "C" void fe10_gfx_set_scene_render_every(int n) { gSceneEvery.store(n > 1 ? n : 1, std::memory_order_relaxed); }
 static unsigned long gRendered, gSkipped, gCopies, gCopiesDropped;
 extern "C" bool fe10_bot_shot_pending(void);
+extern "C" bool fe10_lineup_shot_pending(void);
 extern "C" int fe10_gfx_skipping(void) { return gSkipping; }
 extern "C" void fe10_GXCopyTex(void* dest, GXBool clear) {
     gCopies++;
@@ -462,7 +491,7 @@ static int renderEvery() {
 }
 static bool renderFrame(int frame) {
     int every = renderEvery();
-    return every <= 1 || frame % every == 0 || shotFrame(frame) || fe10_bot_shot_pending();
+    return every <= 1 || frame % every == 0 || shotFrame(frame) || fe10_bot_shot_pending() || fe10_lineup_shot_pending();
 }
 static void renderSkipReport(int frames) {
     if (gRenderEvery > 1)

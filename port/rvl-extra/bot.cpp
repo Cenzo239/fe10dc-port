@@ -60,6 +60,7 @@
      vtest PREFIX SEEDS     gameplay differential test calls (verify.cpp, docs/port/GAMEPLAY_VERIFY.md)
      tabledump PATH         FE10Data runtime tables (verify_tables.cpp)
      shot                   screenshot this frame (FE10_SHOT_DIR)
+     lineup U FILE          battle-model review: unit U shows every version of FILE (bmlineup.cpp)
      log TEXT               print TEXT
      quit                   exit(0)
    Game memory used: lbl_803CAB38 (+0x11 phase side, +0x12 turn, +0x934/+0x938 cursor tile as f32),
@@ -116,6 +117,7 @@ extern "C" void* fe10_alloc(unsigned long size, unsigned long align);
 extern "C" uint16_t lbl_804CB5D0[3];   /* rngset: game RNG state (rD fn_80089AA8.cpp, seeded from OSGetTick at boot) */
 extern "C" int fe10_statedump(const char* path, const char* label, int frame);   /* statedump.cpp */
 extern "C" void fe10_statedump_tick(int frame);
+extern "C" bool fe10_lineup_step(uint8_t* unitTable, uint8_t* unit, const char* path);   /* bmlineup.cpp */
 extern "C" int fe10_verify_cmd(const char* op, const char* text);   /* verify.cpp */
 namespace {
 struct Cmd {
@@ -1378,6 +1380,11 @@ void step() {
     } else if (c.op == "shot") {
         gShotReq = true;
         next();
+    } else if (c.op == "lineup") {   /* lineup U FILE: battle-model review test scene (bmlineup.cpp) */
+        const char* file = c.text.c_str();
+        while (*file && *file != ' ') file++;
+        while (*file == ' ') file++;
+        if (fe10_lineup_step(lbl_804CB810, unitPtr((int)c.a), file)) { fprintf(stderr, "fe10-bot: lineup done (frame %d)\n", gFrame); next(); }
     } else if (c.op == "log") {
         fprintf(stderr, "fe10-bot: %s (frame %d)\n", c.text.c_str(), gFrame);
         next();
