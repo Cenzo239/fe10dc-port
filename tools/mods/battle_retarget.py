@@ -33,6 +33,30 @@ import pack  # noqa: E402
 
 FOOT_SIZE, MOUNT_SIZE, BEAST_SIZE, WYVERN_SIZE, RIDER_SCALE = 1.8, 1.15, 1.15, 0.8, 1.3
 DEFAULT_UNITS = "mikaya1=micL:mg,sworder1_e=swoLe:sw,archer1_le=arcLl:bw"
+# per-unit corrections from the review of 2026-12-18 (map model folder / units.txt key):
+# size = factor on the drawing size, rider = rider scale on the mount (instead of RIDER_SCALE),
+# weapon = factor on the battle weapon (units.txt ^f)
+REVIEW = {
+    "knight1_sp_ｆ": {"size": 1.15},                       # Fiona and horse a bit bigger
+    "knight2_f~": {"rider": 1.45}, "knight3_f~": {"rider": 1.45},   # Fiona a bit bigger
+    "knight2_ax_k": {"size": 1.15},                       # Kieran: horse bigger
+    "knight2_sw_m": {"size": 1.15},                       # Makalov bigger
+    "knight2_t": {"size": 1.15},                          # Titania bigger
+    "knight2_o": {"size": 1.08},                          # Oscar a bit bigger
+    "armor_2_ta~": {"size": 1.25}, "armor3_t": {"size": 1.2},   # Tauroneo: as big as the map model
+    "armor2_ga": {"size": 1.15}, "armor3_g": {"size": 1.25},    # Gatrie: body bigger
+    "armor_2hi": {"size": 1.1},                           # Black Knight a bit bigger
+    "cleric": {"flip_weapon": True},                      # Mist: sword the other way round
+    "soldier1~": {"no_shield": True},                     # Aran: straight wrist with the shield
+    "rafiel": {"wings": "bind"}, "rieusion": {"wings": "idle"},   # Rafiel folded, Reyson spread
+    "sworder3_r": {"stand_yaw": 45.0}, "sworder3_w": {"stand_yaw": 45.0},   # Lucia, Mia: front-left -> front
+    "fighter2_b": {"weapon": 1.3}, "fighter3_b": {"weapon": 1.3},   # Boyd: axe a bit bigger
+}
+CLOTH_WORLD = os.environ.get("BM_CLOTH", "world") == "world"
+CLOTH_SPREAD = float(os.environ.get("BM_CLOTH_SPREAD", "0.35"))
+CLOTH_NAMES = ("mant", "cape", "cover", "skirt", "muf", "nuno", "cloth", "robe", "cloak", "coat")
+SEAT_FOLLOW = os.environ.get("BM_SEAT_FOLLOW", "1") != "0"
+HEAD_NODES = ("_head_", "head") if os.environ.get("BM_HEAD_BIND", "1") != "0" else ()
 
 # map joint -> (battle joint, map child for the bone direction, battle child) ; None child =
 # no direction alignment (torso/head: both skeletons upright) or reuse of the parent's.
@@ -111,6 +135,22 @@ def euler_xyz(m):
 
 def pos(m):
     return [m[0][3], m[1][3], m[2][3]]
+
+
+def yaw_m(r):
+    """rotation about world y by the heading of r (its local +z projected on the ground)"""
+    fx, fz = r[0][2], r[2][2]
+    a = math.atan2(fx, fz)
+    return [[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]
+
+
+def euler_to_m(e):
+    """inverse of euler_xyz: degrees (rx, ry, rz) -> Rz * Ry * Rx"""
+    x, y, z = (math.radians(a) for a in e)
+    rx = [[1, 0, 0], [0, math.cos(x), -math.sin(x)], [0, math.sin(x), math.cos(x)]]
+    ry = [[math.cos(y), 0, math.sin(y)], [0, 1, 0], [-math.sin(y), 0, math.cos(y)]]
+    rz = [[math.cos(z), -math.sin(z), 0], [math.sin(z), math.cos(z), 0], [0, 0, 1]]
+    return mul(rz, mul(ry, rx))
 
 
 # ---------------------------------------------------------------- shields
@@ -476,7 +516,7 @@ def wing_joints(mscene, bscene):
 
 
 class Retarget:
-    def __init__(self, mscene, bscene, base=None, joints=None, root=("body", "Hips"), shields=None, weapon=None):
+    def __init__(self, mscene, bscene, base=None, joints=None, root=("body", "Hips"), shields=None, weapon=None, wings=None):
         """base: battle idle motion (pois): joints that have no map partner and are not on a
         mapped chain (hair, scarf, fingers, skirt) hold its first frame instead of the bind
         pose, which has the cloth sticking out"""
@@ -487,7 +527,8 @@ class Retarget:
         self.brest = bscene.world_matrices()
         self.pairs = []   # (map idx, battle idx, C)
         cs = {}
-        wj = [] if joints else wing_joints(mscene, bscene)
+        # wings="bind" (folded on the back) / "idle" (the battle idle's spread wings): review fixes
+        wj = [] if joints or wings in ("bind", "idle") else wing_joints(mscene, bscene)
         for mj, bj, mc, bc in (joints or (JOINTS + wj)):
             if mj not in self.mi or bj not in self.bi:
                 continue
@@ -561,7 +602,7 @@ class Retarget:
         # wings that follow map wing bones (Rafiel, Reyson, bird tribe): the rest of the wing
         # stays folded; without map wing bones (Tibarn) the battle idle's spread wings are kept,
         # like the map model
-        self.fold_wings = bool(wj)
+        self.fold_wings = bool(wj) or wings == "bind"
         self.scaled = {}
         mb, bh = self.mi.get(root[0]), self.bi.get(root[1])
         mh = pos(self.mrest[mb])[1] if mb is not None else 0.0
@@ -603,10 +644,54 @@ class Retarget:
                 i = self.b.nodes[i].parent
             return False
         fold = getattr(self, "fold_wings", False)
+        # the head joint below the mapped Neck (2026-12-18 review: heads turned ~35 degrees and
+        # tilted): the battle idle turns the head toward the enemy (sideways combat stance); the map
+        # head motion already arrives on Neck, so the head keeps its bind pose (straight on the neck)
+        head = lambda i: self.b.nodes[i].name.lower() in HEAD_NODES and self.b.nodes[i].parent in mapped
         if base is not None:
             for node, tr_ in base.sample(base.start_frame).items():
-                if node not in mapped and node not in chain and not (fold and winged(node)):
+                if node not in mapped and node not in chain and not (fold and winged(node)) and not head(node):
                     self.held[node] = tr_
+        # cloth (2026-12-18 review: capes and skirts stood out sideways or swung through the arms):
+        # held from the idle, a cape turns with the chest, which the map motions bend and turn far
+        # from the sideways combat stance. Cloth roots keep their idle WORLD orientation instead,
+        # turned only by the yaw of the hips (the cape hangs down as in battle)
+        self.cloth = []
+        if CLOTH_WORLD and base is not None:
+            s0 = base.sample(base.start_frame)
+            iw = self.b.world_matrices(s0)
+            nodes = self.b.nodes
+
+            def is_cloth(i):
+                nm = nodes[i].name.lower()
+                return any(k in nm for k in CLOTH_NAMES) and "hair" not in nm
+
+            def hips_of(i):
+                p = nodes[i].parent
+                while p >= 0 and nodes[p].name != "Hips":
+                    p = nodes[p].parent
+                return p
+            for i in sorted(self.held):
+                p = nodes[i].parent
+                if p < 0 or not is_cloth(i) or (p in self.held and is_cloth(p)) or p not in mapped | chain:
+                    continue
+                h = hips_of(i)
+                if h < 0:
+                    continue
+                y0 = yaw_m(rot(iw[h]))
+                rel = mul(tr(y0), rot(iw[i]))
+                # the idle's first frame often has the cloth blown out (Rhys's cape sideways,
+                # Elincia's up): turn the chain so its tip hangs down, keeping a little of its
+                # spread (CLOTH_SPREAD of the sideways part)
+                sub = _subtree(self.b, i)
+                tipw = max(sub, key=lambda j: math.dist(pos(iw[j]), pos(iw[i])))
+                tw = [a - b for a, b in zip(pos(iw[tipw]), pos(iw[i]))]
+                if math.sqrt(sum(x * x for x in tw)) > 1e-3:
+                    t0 = [sum(y0[j][k] * tw[j] for j in range(3)) for k in range(3)]   # yaw frame
+                    d = norm(t0)
+                    want_d = norm([d[0] * CLOTH_SPREAD, -1.0, d[2] * CLOTH_SPREAD])
+                    rel = mul(align(d, want_d), rel)
+                self.cloth.append((i, p, h, rel))
         # battle nodes in hierarchy order (parents first)
         self.order = []
 
@@ -691,6 +776,8 @@ class Retarget:
         if ik and getattr(self, "legs", None):
             self._foot_ik(mw, bw, local, trans)
         out = {i: euler_xyz(local[i]) for i in local}
+        for i, p, h, rel in getattr(self, "cloth", []):
+            out[i] = euler_xyz(mul(tr(bw[p]), mul(yaw_m(bw[h]), rel)))
         self.frame_scale = {}
         bow = getattr(self, "bow", None)
         if bow:
@@ -776,10 +863,14 @@ MOUNT_JOINTS = {
         ("hand_l", "LeftHand", "@arm_l", None),
         ("shoulder_r", "RightArm", "arm_r", "RightForeArm"), ("arm_r", "RightForeArm", "hand_r", "RightHand"),
         ("hand_r", "RightHand", "@arm_r", None),
-        ("thigh_l", "LeftUpLeg", "knee_l", "LeftLeg"), ("knee_l", "LeftLeg", "foot_l", "LeftFoot"),
-        ("foot_l", "LeftFoot", "@knee_l", None),
-        ("thigh_r", "RightUpLeg", "knee_r", "RightLeg"), ("knee_r", "RightLeg", "foot_r", "RightFoot"),
-        ("foot_r", "RightFoot", "@knee_r", None),
+        # hind legs (2026-12-18 review: hocks bent the wrong way): the map leg has three bones,
+        # hip > hock (knee_l) > hoof; the battle leg four, UpLeg > Leg (stifle) > Foot (hock) >
+        # ToeBase. The map thigh turns UpLeg (aimed at the hock, Leg keeps its bind bend), the
+        # map cannon bone turns Foot, the map foot ToeBase
+        ("thigh_l", "LeftUpLeg", "knee_l", "LeftFoot"), ("knee_l", "LeftFoot", "foot_l", "LeftToeBase"),
+        ("foot_l", "LeftToeBase", "@knee_l", None),
+        ("thigh_r", "RightUpLeg", "knee_r", "RightFoot"), ("knee_r", "RightFoot", "foot_r", "RightToeBase"),
+        ("foot_r", "RightToeBase", "@knee_r", None),
         ("tail1", "Tale1", "tail2", "Tale3"), ("tail2", "Tale3", "tail3", "Tale5"), ("tail3", "Tale5", "@tail2", None),
         ("wing_l_1", "LeftWing1", "wing_l_2", "LeftWing2"), ("wing_l_2", "LeftWing2", "wing_l_3", "LeftWing4"),
         ("wing_l_3", "LeftWing4", "@wing_l_2", None),
@@ -830,12 +921,29 @@ def _subtree(scene, root):
     return out
 
 
+# map horse skeletons with other names (2026-12-18 review: gold/silver knights and Mist's valkyrie
+# kept the rider standing inside the horse): third-tier knights "hip_j1"; the valkyrie (cleric2)
+# hip > body1 > neck / shoulder_f_l.. (front legs) / body (rider) > chest > ..., hind legs on hip
+HORSE_ALIAS = {"hip_j1": "hip_j"}
+VALKYRIE_ALIAS = {"hip": "hip_j", "body1": "body_j", "neck": "neck_j",
+                  "shoulder_f_l": "shoulder_l", "arm_f_l": "arm_l", "hand_f_l": "hand_l",
+                  "shoulder_f_r1": "shoulder_r", "arm_f_r1": "arm_r", "hand_f_r1": "hand_r"}
+
+
+def horse_style(names):
+    if "hip_j" in names or "hip_j1" in names:
+        return "knight"
+    if "shoulder_f_l" in names and "body1" in names and "hip" in names:
+        return "valkyrie"
+    return None
+
+
 def mount_kind(mscene, bscene):
     names = {n.name for n in mscene.nodes}
     bnames = {n.name for n in bscene.nodes}
     if "human_all" not in bnames:
         return None
-    if "hip_j" in names and "horse_all" in bnames:
+    if horse_style(names) and "horse_all" in bnames:
         return "horse"
     if "body_d" in names and "dragon_all" in bnames:
         return "dragon"
@@ -848,25 +956,41 @@ class MountRetarget(Retarget):
         self.mrest = map_world(mscene)
         self.brest = bscene.world_matrices()
         mroot = {n.name: n.index for n in mscene.nodes}
-        rider_root = mroot.get("hip") if kind == "horse" else mroot.get("body")
+        style = horse_style(set(mroot)) if kind == "horse" else None
+        alias = VALKYRIE_ALIAS if style == "valkyrie" else HORSE_ALIAS
+        if kind == "horse":
+            mroot = dict(mroot)
+            for k, v in alias.items():
+                if k in mroot and v not in mroot:
+                    mroot[v] = mroot[k]
+        if style == "valkyrie":
+            # the rider hangs on body1 as "body" (the horse root is "hip")
+            body1 = mroot["body_j"]
+            rider_root = next((n.index for n in mscene.nodes if n.name == "body" and n.parent == body1), None)
+        else:
+            rider_root = mroot.get("hip") if kind == "horse" else mroot.get("body")
         rider_m = _subtree(mscene, rider_root) if rider_root is not None else set()
         mount_m = set(range(len(mscene.nodes))) - rider_m
         broot = {n.name: n.index for n in bscene.nodes}
         rider_b = _subtree(bscene, broot["human_all"])
         mount_b = _subtree(bscene, broot["horse_all" if kind == "horse" else "dragon_all"])
 
-        def names(scene, sub, norm):
+        def names(scene, sub, norm, al=None):
             d = {}
             for i in sorted(sub):
                 k = scene.nodes[i].name
+                if al and k in al:
+                    k = al[k]
                 if norm:
                     k = k.lower().replace("food", "foot")
                 d[k] = i   # duplicates (pegasus rider "chest" > "chest"): the deeper one wins
+            if norm and "head" not in d and "face" in d:
+                d["head"] = d["face"]   # gold knights: the rider's head joint is "face"
             return d
         self.pairs = []
         self.mi, self.bi = {}, {}
         for joints, ms, bs in ((MOUNT_JOINTS[kind], mount_m, mount_b), (RIDER_JOINTS, rider_m, rider_b)):
-            mi, bi = names(mscene, ms, True), names(bscene, bs, False)
+            mi, bi = names(mscene, ms, True, alias if ms is mount_m and kind == "horse" else None), names(bscene, bs, False)
             cs = {}
             for mj, bj, mc, bc in joints:
                 if mj not in mi or bj not in bi or any(p[1] == bi[bj] for p in self.pairs):
@@ -907,6 +1031,55 @@ class MountRetarget(Retarget):
         rs = FOOT_SIZE / WYVERN_SIZE if kind == "dragon" else RIDER_SCALE
         self.scaled = {rider_hips: rs} if rider_hips is not None else {}
         self._finish(base)
+        # the rider sits on the saddle (2026-12-18 review: riders floated in front of or behind the
+        # saddle, or sank into the horse, whenever the mount's hips moved or turned): the rider hips
+        # follow the battle saddle joint (mount Spine1 / Spine2) with the battle idle's offset, plus
+        # the map rider's own movement against the map saddle (bobbing while walking)
+        self.seat = None
+        msad = mroot.get("body_j" if kind == "horse" else "chest_d")
+        bsad = min((i for i in mount_b if bscene.nodes[i].name == ("Spine1" if kind == "horse" else "Spine2")), default=None)
+        if SEAT_FOLLOW and None not in (msad, bsad, rider_root, rider_hips):
+            iw = bscene.world_matrices(b0) if b0 else self.brest
+            off = [a - b for a, b in zip(pos(iw[rider_hips]), pos(iw[bsad]))]
+            r_idle = rot(iw[bsad])
+            off = [sum(r_idle[j][k] * off[j] for j in range(3)) for k in range(3)]   # in the saddle frame
+            self.seat = (msad, rider_root, bsad, rider_hips, off)
+
+    def frame(self, pose, ik=False):
+        out, trans = super().frame(pose, ik)
+        if not self.seat:
+            return out, trans
+        msad, mrid, bsad, bhip, off = self.seat
+        mw = map_world(self.m, pose)
+        n = self.b.nodes
+        # battle world rotations / positions from the new local rotations and translations
+        R, P = {}, {}
+        for i in self.order:
+            p = n[i].parent
+            if i in out:
+                lr = euler_to_m(out[i])
+            else:
+                lr = rot(n[i].local_matrix())
+            t = trans.get(i, self.tloc[i])
+            if p < 0:
+                R[i], P[i] = lr, list(t)
+            else:
+                R[i] = mul(R[p], lr)
+                P[i] = [P[p][k] + sum(R[p][k][j] * t[j] for j in range(3)) for k in range(3)]
+        tgt = [P[bsad][k] + sum(R[bsad][k][j] * off[j] for j in range(3)) for k in range(3)]
+        # map rider against the map saddle, change from the rest pose, in world axes
+        dm = mul(rot(mw[msad]), tr(rot(self.mrest[msad])))
+        rest_rel = [a - b for a, b in zip(pos(self.mrest[mrid]), pos(self.mrest[msad]))]
+        now_rel = [a - b for a, b in zip(pos(mw[mrid]), pos(mw[msad]))]
+        bob = [now_rel[k] - sum(dm[k][j] * rest_rel[j] for j in range(3)) for k in range(3)]
+        tgt = [tgt[k] + self.hscale * bob[k] for k in range(3)]
+        p = n[bhip].parent
+        if p >= 0:
+            d = [tgt[k] - P[p][k] for k in range(3)]
+            trans[bhip] = [sum(R[p][j][k] * d[j] for j in range(3)) for k in range(3)]
+        else:
+            trans[bhip] = tgt
+        return out, trans
 
 
 # ---------------------------------------------------------------- laguz beast / dragon forms
@@ -1074,11 +1247,18 @@ def write_ga(src, tracks, start, end):
     return bytes(body)
 
 
-def retarget_anim(rt, anim, ik=False):
+def retarget_anim(rt, anim, ik=False, yaw=0.0):
     start, end = anim.start_frame, anim.end_frame
     per, trans, scl = {}, {}, {}
+    hips = next((i for i, n in enumerate(rt.b.nodes) if n.name == "Hips"), None) if yaw else None
+    if hips is not None:
+        a_ = math.radians(yaw)
+        ry = [[math.cos(a_), 0, math.sin(a_)], [0, 1, 0], [-math.sin(a_), 0, math.cos(a_)]]
     for f in range(start, end + 1):
         out, tr_ = rt.frame(anim.sample(f), ik)
+        if hips is not None and hips in out:
+            # review: turn the standing model (Lucia, Mia: their stance faced front-left)
+            out[hips] = euler_xyz(mul(ry, euler_to_m(out[hips])))
         for i, v in getattr(rt, "frame_scale", {}).items():
             scl.setdefault(i, []).append(v)
         for i, e in out.items():
@@ -1105,7 +1285,16 @@ def retarget_anim(rt, anim, ik=False):
             flags |= 0x8
         tracks.append((i, flags, chans))
     n = end - start + 1
+    done = {i: k for k, (i, _, _) in enumerate(tracks)}
     for i, t in sorted(rt.held.items()):
+        if i in done:
+            # cloth roots turned per frame (frame(): CLOTH): the held track adds its other channels
+            j, fl, ch_ = tracks[done[i]]
+            for ch, v in t["values"].items():
+                if ch not in ch_:
+                    ch_[ch] = [v] * n
+            tracks[done[i]] = (j, fl | t["flags"], ch_)
+            continue
         tracks.append((i, t["flags"], {ch: [v] * n for ch, v in t["values"].items()}))
     return write_ga(anim, tracks, start, end)
 
@@ -1133,6 +1322,7 @@ def _str(b, off):
 # 2026-12-10: Izuka's map model looks better than his battle model -> keeps it
 KEEP_MAP = {"summoner"}
 # event folder -> plan key of the same unit's regular folder
+EXTRA_NAMED = {"bea_li_k": {"lionS": ["bea_li_s"], "lionJ": ["bea_li_g"]}}
 EVENT_FOLDERS = {"thief2_s_no": "thief2_s", "armor_2_ta_ev": "armor_2_ta~"}
 
 
@@ -1313,20 +1503,35 @@ def build_mapping(files):
         # PID_BRAD, AID_SOLDIER_BL in soldier1: zu/solLb; with the generic solL he wore red
         # Begnion armour): only their textures get it, from the virtual folder ymu/<dir>~/
         named = [c for c in cands if units[c[4]][0] != zu and "一般" not in c[4]]
+        # several named units in one folder (bea_ca: Ranulf, Lethe, Lyre; bea_li_k: Caineghis,
+        # Skrimir, Giffca): the first battle model keeps "<dir>~", the others get "<dir>~<zu>" (lower case: the game lower-cases DVD paths)
+        # (2026-12-18 review: Lethe, Lyre, Mordecai, Muarim wore the generic cat/tiger)
         if named and not only:
-            nzu = units[named[0][4]][0]
-            ntex = {}
-            for _, _, a2, tx2, u2 in named:
-                if units[u2][0] == nzu and tx2 not in ntex:
-                    bt_tex = btex(u2, a2, nzu, tx2)
-                    if bt_tex:
-                        ntex[tx2] = bt_tex
-            if ntex:
-                out[d + "~"] = {"zu": nzu, "tex": ntex, "aid": named[0][2], "unit": named[0][4],
-                                "only": True, "dir": d}
+            seen = []
+            for c in named:
+                if units[c[4]][0] not in seen:
+                    seen.append(units[c[4]][0])
+            for k, nzu in enumerate(seen):
+                ntex, first = {}, None
+                for _, _, a2, tx2, u2 in named:
+                    if units[u2][0] == nzu and tx2 not in ntex:
+                        bt_tex = btex(u2, a2, nzu, tx2)
+                        if bt_tex:
+                            ntex[tx2] = bt_tex
+                            first = first or (a2, u2)
+                if ntex:
+                    out[d + "~" + ("" if k == 0 else nzu.lower())] = {"zu": nzu, "tex": ntex, "aid": first[0],
+                                                              "unit": first[1], "only": True, "dir": d}
     # event-only folders of a named unit (cutscene models: Sothe without weapons, Tauroneo in the
     # 1-8 tent talk): the battle model of the unit's regular folder, every texture of the event
     # folder onto its main battle texture
+    # named laguz the unit data does not tie to their battle model (Skrimir, Giffca as lions:
+    # zu/lionS, zu/lionJ): same set as the folder's named unit, their own model and texture
+    for d, extra in EXTRA_NAMED.items():
+        base = out.get(d + "~")
+        for zu, texs in extra.items():
+            if base and os.path.exists(os.path.join(files, "zu", zu, zu + ".tpl")):
+                out[d + "~" + zu.lower()] = dict(base, zu=zu, tex={t: zu for t in texs})
     for d, src in EVENT_FOLDERS.items():
         if d in out or src not in out or not os.path.exists(os.path.join(ymu, d, "pack.cmp")):
             continue
@@ -1399,7 +1604,7 @@ def main():
     else:
         todo = build_mapping(a.files)
         if a.only:
-            todo = {k: v for k, v in todo.items() if k.rstrip("~") in a.only.split(",")}
+            todo = {k: v for k, v in todo.items() if k.split("~")[0] in a.only.split(",")}
     os.makedirs(a.out, exist_ok=True)
     lines = []
     for mid, m in sorted(todo.items()):
@@ -1447,10 +1652,17 @@ def main():
                     wp = map_weapon(ms, mmodel, ms.world_matrices())
                 except Exception as e:  # noqa: BLE001
                     print("  %s: no shield check (%s)" % (mid, e))
-                rt = Retarget(ms, bs, base, shields=sh, weapon=wp)
+                rv0 = REVIEW.get(mid, {})
+                if rv0.get("flip_weapon") and wp:
+                    wp = [-x for x in wp]   # review: the weapon tip points the other way
+                rt = Retarget(ms, bs, base, shields=None if rv0.get("no_shield") else sh, weapon=wp,
+                              wings=rv0.get("wings"))
         except Exception as e:  # noqa: BLE001
             print("%s <- %s: skipped (%s)" % (mid, bid, e))
             continue
+        rv = REVIEW.get(mid, {})
+        if rv.get("rider") and getattr(rt, "scaled", None):
+            rt.scaled = {k: rv["rider"] for k in rt.scaled}
         if len(rt.pairs) < a.min_joints:
             print("%s <- %s: skipped (%d joints mapped)" % (mid, bid, len(rt.pairs)))
             continue
@@ -1462,7 +1674,8 @@ def main():
                 anim = gmodel.GAnim(raw)
                 # walk clips: feet on the map footprints (frame(ik=True), _foot_ik)
                 rt.javelin_clip = isinstance(rt, Retarget) and rt.javelin_turned(anim)
-                data = retarget_anim(rt, anim, name.startswith(("move", "walk")))
+                data = retarget_anim(rt, anim, name.startswith(("move", "walk")),
+                                     rv.get("stand_yaw", 0.0) if name.startswith(("wait", "twait", "poise")) else 0.0)
                 gmodel.GAnim(data)   # parses
             except Exception as e:  # noqa: BLE001
                 print("  %s/%s: %s" % (mid, name, e))
@@ -1492,14 +1705,16 @@ def main():
                 size = max(BEAST_SIZE, BEAST_SIZE * extent_ratio(ms, bs))
                 if bkind == "beast":   # wolves/tigers: the map beast's tail reaches into the
                     size *= 1.15       # next tile (play-test, Volug)
-        lines.append("%s=%s:%s*%.2f%s%s" % (mid, bid, weapon, size, "!" if m.get("only") else "",
+        size *= rv.get("size", 1.0)
+        lines.append("%s=%s:%s*%.2f%s%s%s" % (mid, bid, weapon, size, ("^%.2f" % rv["weapon"]) if rv.get("weapon") else "",
+                                              "!" if m.get("only") else "",
                                             (";" + tex) if tex else ""))
         print("%s <- %s (%s): %d motions, %d joints mapped, %d held, hip scale %.3f" % (
             mid, bid, m.get("unit", ""), n, len(rt.pairs), len(rt.held), rt.hscale), flush=True)
     # units.txt: the map models this folder covers, for the port (battlemodels.cpp):
     # <map model>=<battle model>:<weapon pak>[*<scale>][!][;<map tpl>=<battle tpl>,...]
-# "!": only units wearing one of the listed map textures get the battle model
-    with open(os.path.join(a.out, "units.txt"), "w") as f:
+    # "!": only units wearing one of the listed map textures get the battle model
+    with open(os.path.join(a.out, "units.txt"), "w", encoding="utf-8") as f:
         f.write("# generated by tools/mods/battle_retarget.py\n")
         f.write("\n".join(lines) + "\n")
     if a.sheet and figs:

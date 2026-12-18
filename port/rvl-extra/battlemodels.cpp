@@ -323,13 +323,14 @@ void readWeapons() {
 }
 
 std::map<std::string, float> gScaled;   /* replaced map model -> scale */
+std::map<std::string, float> gWScaled;  /* replaced map model -> weapon scale (units.txt ^f) */
 
 /* what to put into one map model folder: battle model, weapon pak (fallback motions), textures */
 /* only (key "<model>~"): the folder is shared with units of another battle model (generic
    generals in Tauroneo's folder): units wearing a texture of `tex` get this battle model through
    the virtual folder ymu/<model>~/ (path builders rE fn_800F0B08.. call fe10_bm_path); the
    folder's other units take the plan "<model>" (their own class's battle model) if there is one */
-struct Plan { std::string zu, weapon; std::map<std::string, std::string> tex; float scale = 0; bool only = false; bool built = false; };
+struct Plan { std::string zu, weapon; std::map<std::string, std::string> tex; float scale = 0, wscale = 1; bool only = false; bool built = false; };
 std::map<std::string, Plan> gPlans;
 std::mutex gPlanMutex;
 
@@ -358,6 +359,8 @@ void parsePlans(const std::string& text) {
         if (st != std::string::npos) {
             pl.scale = (float)atof(pl.weapon.c_str() + st + 1);
             pl.only = pl.weapon.find('!', st) != std::string::npos;
+            size_t hat = pl.weapon.find('^', st);   /* ^f: weapon scale of this unit (review fixes) */
+            if (hat != std::string::npos) pl.wscale = (float)atof(pl.weapon.c_str() + hat + 1);
             pl.weapon.resize(st);
         }
         if (sc != std::string::npos) {
@@ -375,8 +378,9 @@ void parsePlans(const std::string& text) {
         /* "<dir>~" (or the old "!" mark): the named unit's plan of a shared folder, read from
            the virtual folder ymu/<dir>~/; "<dir>" of the same folder = its generic units */
         std::string key = line.substr(0, eq);
-        if (pl.only && (key.empty() || key.back() != '~')) key += '~';
-        if (!key.empty() && key.back() == '~') pl.only = true;
+        /* "<dir>~<zu>": a further named unit of the same folder (bea_ca: Lethe, Lyre) */
+        if (pl.only && key.find('~') == std::string::npos) key += '~';
+        if (key.find('~') != std::string::npos) pl.only = true;
         gPlans[key] = pl;
     }
 }
@@ -386,7 +390,7 @@ void parsePlans(const std::string& text) {
 void buildPlan(const std::string& key, Plan& pl) {
     pl.built = true;
     std::string mapId = key;
-    if (pl.only && !mapId.empty() && mapId.back() == '~') mapId.pop_back();
+    if (pl.only && mapId.find('~') != std::string::npos) mapId.resize(mapId.find('~'));
     Battle b;
     b.mapId = key;
     b.id = pl.zu;
@@ -413,12 +417,12 @@ void buildPlan(const std::string& key, Plan& pl) {
         } else if (!replaceData(b, name, out)) {
             continue;
         }
-        if (pl.only) fe10_dvd_add_virtual("/ymu/" + mapId + "~/" + name, std::move(out));
+        if (pl.only) fe10_dvd_add_virtual("/ymu/" + key + "/" + name, std::move(out));
         else fe10_dvd_replace(path, std::move(out));
         n++;
     }
     fprintf(stderr, "fe10: battle models: ymu/%s%s <- zu/%s (%s), %d files (%d retargeted map motions)\n",
-            mapId.c_str(), pl.only ? "~ (named units only)" : "", b.id.c_str(), b.weapon.c_str(), n, nm);
+            key.c_str(), pl.only ? " (named units only)" : "", b.id.c_str(), b.weapon.c_str(), n, nm);
 }
 }  // namespace
 
@@ -461,6 +465,7 @@ void fe10_battle_models_apply() {
     }
     /* per model size from units.txt (1/hip ratio); map.battle_models_scale scales it (1.8 = as is) */
     for (auto& kv : gPlans) gScaled[kv.first] = kv.second.scale > 0 ? kv.second.scale * scale / 1.8f : scale;
+    for (auto& kv : gPlans) gWScaled[kv.first] = kv.second.wscale > 0 ? kv.second.wscale : 1.0f;
     fprintf(stderr, "fe10: battle models: %zu map models planned, scale %.2f, motions %s\n", gPlans.size(), scale,
             gMotionDir.empty() ? "(battle)" : gMotionDir.c_str());
 }
@@ -488,12 +493,11 @@ static const char* mapModelName(const void* charData) {
         }
     /* returns the plan key: "<dir>~" for a unit wearing a texture of the folder's named-unit
        plan, else "<dir>" if the folder (or its generic units) has a plan */
-    auto it = gPlans.find(name + "~");
-    if (it != gPlans.end()) {
-        const char* tex = (const char*)fe10_p32(fe10_ld32((const uint8_t*)charData + 0xC));
-        if (tex && it->second.tex.count(tex)) return it->first.c_str();
-    }
-    it = gPlans.find(name);
+    const char* tex = (const char*)fe10_p32(fe10_ld32((const uint8_t*)charData + 0xC));
+    std::string pre = name + "~";
+    for (auto it = gPlans.lower_bound(pre); tex && it != gPlans.end() && !it->first.compare(0, pre.size(), pre); ++it)
+        if (it->second.tex.count(tex)) return it->first.c_str();
+    auto it = gPlans.find(name);
     if (it == gPlans.end() || it->second.only) return nullptr;
     return it->first.c_str();
 }
@@ -506,10 +510,12 @@ extern "C" void fe10_bm_path(char* path, const void* charData) {
     std::lock_guard<std::mutex> g(gPlanMutex);   /* buildPlan erases from gScaled on the loader thread */
     const char* name = mapModelName(charData);
     if (!name || !gPlans[name].only) return;
-    size_t n = strlen(name) - 1;   /* key "<dir>~" */
+    size_t n = strchr(name, '~') - name;   /* key "<dir>~" or "<dir>~<zu>" */
+    size_t add = strlen(name) - n;
     if (strncmp(path + 4, name, n) || path[4 + n] != '/') return;
-    memmove(path + 5 + n, path + 4 + n, strlen(path + 4 + n) + 1);
-    path[4 + n] = '~';
+    if (strlen(path) + add >= 0x40) return;   /* lbl_803E8F98 is 0x40 bytes */
+    memmove(path + 4 + n + add, path + 4 + n, strlen(path + 4 + n) + 1);
+    memcpy(path + 4 + n, name + n, add);
 }
 extern "C" float fe10_battle_model_scale(const void* charData) {
     std::lock_guard<std::mutex> g(gPlanMutex);
@@ -517,6 +523,15 @@ extern "C" float fe10_battle_model_scale(const void* charData) {
     if (!name) return 1.0f;
     auto it = gScaled.find(name);
     return it == gScaled.end() ? 1.0f : it->second;
+}
+
+/* weapon scale of one unit's battle model (units.txt ^f, review fixes such as Boyd's axe); 1 = as the battle data says */
+extern "C" float fe10_battle_weapon_unit_scale(const void* charData) {
+    std::lock_guard<std::mutex> g(gPlanMutex);
+    const char* name = mapModelName(charData);
+    if (!name) return 1.0f;
+    auto it = gWScaled.find(name);
+    return it == gWScaled.end() ? 1.0f : it->second;
 }
 
 /* rE fe10_bm_weapon_draw (fn_800F7890.cpp): -1 = the unit has no battle model; 0 = take the

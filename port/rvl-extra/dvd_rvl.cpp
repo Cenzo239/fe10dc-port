@@ -307,7 +307,8 @@ void loadFst() {
 
 int32_t lookup(const char* path) {
     loadFst();
-    if (strstr(path, "~/")) {   /* virtual battle-model folder (battlemodels.cpp) */
+    const char* tl = strchr(path, '~');
+    if (tl && strchr(tl, '/')) {   /* virtual battle-model folder "<dir>~/" or "<dir>~<zu>/" (battlemodels.cpp) */
         std::string p = path[0] == '/' ? path + 1 : path;
         fe10_battle_models_touch(p);
         std::lock_guard<std::mutex> g(gDvdMu);

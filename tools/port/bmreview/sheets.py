@@ -18,8 +18,8 @@ import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageFilter
 
-ROWS = [("Mod steht", 0, "m"), ("Original steht", 0, "o"), ("Mod Lauf 1", 1, "m"), ("Original Lauf 1", 1, "o"),
-        ("Mod Lauf 2", 2, "m"), ("Original Lauf 2", 2, "o"), ("Mod Lauf 3", 3, "m"), ("Original Lauf 3", 3, "o")]
+# standing and one walk phase (mid-stride), mod above original (review wish 2026-12-18)
+ROWS = [("Mod steht", 0, "m"), ("Original steht", 0, "o"), ("Mod läuft", 2, "m"), ("Original läuft", 2, "o")]
 DIRS = [0, 7, 6, 5, 4, 3, 2, 1]
 DIR_NAMES = ["vorn", "vorn rechts", "rechts", "hinten rechts", "hinten", "hinten links", "links", "vorn links"]
 HEAD_H = 34
@@ -96,7 +96,7 @@ def sheet(vid, mod, org, bg, out):
     size = Image.open(have[0]).size
     crop = bbox(have, bg, size)
     cw = int(CELL_H * ASPECT)
-    img = Image.new("RGB", (LABEL_W + 8 * (cw + 4), HEAD_H + 8 * (CELL_H + 4)), (20, 22, 28))
+    img = Image.new("RGB", (LABEL_W + 8 * (cw + 4), HEAD_H + len(ROWS) * (CELL_H + 4)), (20, 22, 28))
     dr = ImageDraw.Draw(img)
     f = font(22)
     for c, name in enumerate(DIR_NAMES):
