@@ -348,6 +348,7 @@ void parsePlans(const std::string& text) {
         std::string line = text.substr(p, (nl == std::string::npos ? text.size() : nl) - p);
         p = nl == std::string::npos ? text.size() : nl + 1;
         (void)e;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();   /* CRLF (Windows) */
         if (line.empty() || line[0] == '#') continue;
         size_t eq = line.find('='), co = line.find(':'), sc = line.find(';');
         if (eq == std::string::npos) continue;

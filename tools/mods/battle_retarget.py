@@ -37,7 +37,8 @@ DEFAULT_UNITS = "mikaya1=micL:mg,sworder1_e=swoLe:sw,archer1_le=arcLl:bw"
 # size = factor on the drawing size, rider = rider scale on the mount (instead of RIDER_SCALE),
 # weapon = factor on the battle weapon (units.txt ^f)
 REVIEW = {
-    "knight1_sp_ｆ": {"size": 1.15},                       # Fiona and horse a bit bigger
+    "knight1_sp_ｆ": {"size": 1.15, "rider": 1.6},         # Fiona and horse bigger (round 3: Fiona bigger still)
+    "knight3_s": {"size": 1.15}, "knight3_m": {"size": 1.15}, "knight3_t": {"size": 1.15},   # round 3: bigger
     "knight2_f~": {"rider": 1.45}, "knight3_f~": {"rider": 1.45},   # Fiona a bit bigger
     "knight2_ax_k": {"size": 1.15},                       # Kieran: horse bigger
     "knight2_sw_m": {"size": 1.15},                       # Makalov bigger
@@ -135,6 +136,17 @@ def euler_xyz(m):
 
 def pos(m):
     return [m[0][3], m[1][3], m[2][3]]
+
+
+def bhead_bind(rt, hi):
+    """bind world rotation of a head joint relative to the bind heading of its hips"""
+    if not hasattr(rt, "_bw0"):
+        rt._bw0 = rt.b.world_matrices()
+    nodes = rt.b.nodes
+    hp = hi
+    while hp >= 0 and nodes[hp].name != "Hips":
+        hp = nodes[hp].parent
+    return mul(tr(yaw_m(rot(rt._bw0[hp]))), rot(rt._bw0[hi]))
 
 
 def yaw_m(r):
@@ -522,6 +534,10 @@ class Retarget:
         pose, which has the cloth sticking out"""
         self.m, self.b = mscene, bscene
         self.mi = canonical_names(mscene)
+        # round-3 review: swordmasters' map root is "body1" (body turned -25 in wait_1); without it
+        # Hips had no track and the standing model faced another way than the map model
+        if "body" not in self.mi and "body1" in self.mi and joints is None:
+            self.mi["body"] = self.mi["body1"]
         self.bi = {n.name: n.index for n in bscene.nodes}
         self.mrest = map_world(mscene)
         self.brest = bscene.world_matrices()
@@ -692,6 +708,9 @@ class Retarget:
                     want_d = norm([d[0] * CLOTH_SPREAD, -1.0, d[2] * CLOTH_SPREAD])
                     rel = mul(align(d, want_d), rel)
                 self.cloth.append((i, p, h, rel))
+        self.gaze = None
+        _w0 = self.b.world_matrices()
+        self._bw0h = lambda i: rot(_w0[i])
         # battle nodes in hierarchy order (parents first)
         self.order = []
 
@@ -778,6 +797,42 @@ class Retarget:
         out = {i: euler_xyz(local[i]) for i in local}
         for i, p, h, rel in getattr(self, "cloth", []):
             out[i] = euler_xyz(mul(tr(bw[p]), mul(yaw_m(bw[h]), rel)))
+        # round-2 review (Laura, Zihark...: the head looked 50-60 degrees to the side): the map
+        # neck/head motion carries the map model's head turn toward the camera on top of its
+        # body; on the battle body that reads as looking sideways. Gaze straight ahead like the
+        # battle model: Neck at bind, head upright and facing the unit's facing (model forward;
+        # the hips of the sideways combat stance face 45-90 degrees off it)
+        if HEAD_NODES and getattr(self, "gaze", None) is None:
+            nodes = self.b.nodes
+            self.gaze = []
+            for hi, hn in enumerate(nodes):
+                nk = hn.parent
+                # people: _head_ under Neck (Neck reset to bind too); dragons: _head_ under Neck2
+                # (round-3 review: the dragon head pointed down at the chest), only the head
+                if hn.name.lower() == "_head_" or (hn.name.lower() in HEAD_NODES and nk >= 0 and nodes[nk].name == "Neck"):
+                    hp = nk
+                    while hp >= 0 and nodes[hp].name != "Hips":
+                        hp = nodes[hp].parent
+                    if hp >= 0:
+                        self.gaze.append((hi, nk, nodes[nk].parent, hp))
+        for hi, nk, sp, hp in getattr(self, "gaze", None) or []:
+            if sp not in bw or hp not in bw:
+                continue
+            if self.b.nodes[nk].name == "Neck":
+                nloc = rot(self.b.nodes[nk].local_matrix())
+                out[nk] = euler_xyz(nloc)
+                nw = mul(bw[sp], nloc)
+            else:
+                # held neck chain (dragons): world from the held idle rotations up to a posed joint
+                chain_, j = [], nk
+                while j >= 0 and j not in local and j in self.held:
+                    chain_.append(j)
+                    j = self.b.nodes[j].parent
+                nw = bw[j] if j >= 0 else [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+                for j in reversed(chain_):
+                    v = self.held[j]["values"]
+                    nw = mul(nw, euler_to_m([v.get(3, 0.0), v.get(4, 0.0), v.get(5, 0.0)]))
+            out[hi] = euler_xyz(mul(tr(nw), self._bw0h(hi)))
         self.frame_scale = {}
         bow = getattr(self, "bow", None)
         if bow:
@@ -1111,8 +1166,9 @@ BEAST_JOINTS = {
         ("Feather_tail_J1", "tale_0", "Feather_tail_J2", "tale_1"),
     ]),
     "dragon": _mirror([
+        # neck not mapped (round-2 review: with the map neck the head hung toward the chest; the
+        # battle idle holds the neck up and the head looking forward)
         ("hip", "Hips", None, None), ("bleast", "Spine2", None, None),
-        ("neck1", "Neck", "neck2", "Neck1"), ("neck2", "Neck1", "@neck1", None),
         ("shoulder_l", "LeftArm", "arm_l", "LeftForeArm"), ("arm_l", "LeftForeArm", "hand_l", "LeftHand"),
         ("hand_l", "LeftHand", "@arm_l", None),
         ("wing1_l", "LeftWing_1", "wing2_l", "LeftWing_2"), ("wing2_l", "LeftWing_2", "wing3_l", "LeftWing_3"),
@@ -1286,6 +1342,22 @@ def retarget_anim(rt, anim, ik=False, yaw=0.0):
         tracks.append((i, flags, chans))
     n = end - start + 1
     done = {i: k for k, (i, _, _) in enumerate(tracks)}
+    # round-2 review: Spine1/Spine2/Neck/_head_ had no track at all, so the game kept them from
+    # the battle idle (head turned toward the enemy, ~60 degrees sideways). Write them at bind.
+    if HEAD_NODES:
+        nodes = rt.b.nodes
+        for hi, hn in enumerate(nodes):
+            if hn.name.lower() not in HEAD_NODES:
+                continue
+            j = hi
+            # (Hips too: without a Hips track (swordmasters) the game kept the battle idle's
+            # turned hips, while frame() posed everything from Hips at bind)
+            while j >= 0 and nodes[j].name != "all":
+                if j not in done and j not in rt.held:
+                    e = euler_xyz(rot(nodes[j].local_matrix()))
+                    tracks.append((j, 0x10, {3 + k: [e[k]] * n for k in range(3)}))
+                    done[j] = len(tracks) - 1
+                j = nodes[j].parent
     for i, t in sorted(rt.held.items()):
         if i in done:
             # cloth roots turned per frame (frame(): CLOTH): the held track adds its other channels
@@ -1714,7 +1786,7 @@ def main():
     # units.txt: the map models this folder covers, for the port (battlemodels.cpp):
     # <map model>=<battle model>:<weapon pak>[*<scale>][!][;<map tpl>=<battle tpl>,...]
     # "!": only units wearing one of the listed map textures get the battle model
-    with open(os.path.join(a.out, "units.txt"), "w", encoding="utf-8") as f:
+    with open(os.path.join(a.out, "units.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# generated by tools/mods/battle_retarget.py\n")
         f.write("\n".join(lines) + "\n")
     if a.sheet and figs:
