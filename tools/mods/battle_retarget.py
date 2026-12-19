@@ -46,21 +46,21 @@ REVIEW = {
     "knight2_o": {"size": 1.08},                          # Oscar a bit bigger
     "armor_2_ta~": {"size": 1.25}, "armor3_t": {"size": 1.2},   # Tauroneo: as big as the map model
     "armor2_ga": {"size": 1.15}, "armor3_g": {"size": 1.25},    # Gatrie: body bigger
-    "armor_2hi": {"size": 1.1, "cloth_r4": True},                           # Black Knight a bit bigger
+    "armor_2hi": {"size": 1.1, "cloth_r4": True, "use_r1": True},                           # Black Knight a bit bigger
     "cleric": {"flip_weapon": True},                      # Mist: sword the other way round
-    "soldier1~": {"no_shield": True, "shield_turn": [("x", -90.0), ("y", 15.0)]},   # Aran: straight wrist; round 3: shield upright
+    "soldier1~": {"no_shield": True, "shield_turn": [("x", -65.0), ("y", 15.0), ("z", -15.0)]},   # Aran: straight wrist; round 3: shield upright
     "rafiel": {"wings": "bind", "hide_wings": True, "arm_r_rest": "in_all"}, "rieusion": {"wings": "idle"},   # Rafiel folded, Reyson spread
     "sworder3_r": {"stand_yaw": 45.0}, "sworder3_w": {"stand_yaw": 45.0},   # Lucia, Mia: front-left -> front
     "soldier3_u": {"battle_motions": True},   # Tauroneo: shield arm like Aran (round 4: shield over his head) (round 4: the shield stood above his head)
     "mage2_w_s": {"arm_r_rest": True},   # Soren: right arm relaxed when standing (round 4)
     "thief2_s": {"arm_l_from": "thief3_s"},              # Sothe: left arm like Whisper (round 3)
-    "kainegis": {"cloth_bind": True, "cloth_r4": True},                    # Caineghis: cape hangs straight (round 3)
-    "sanaki": {"cloth_r4": True},
+    "kainegis": {"cloth_bind": True, "cloth_r4": True, "use_r1": True},                    # Caineghis: cape hangs straight (round 3)
+    "sanaki": {"cloth_r4": True, "use_r1": True},   # round 7: Enzo wants these three as in round 1 -> battle_retarget_r1.py
     "magef": {"battle_motions": True},
-    "thief2_h": {"arm_r_rest": "left"},
+    "thief2_h": {"arm_r_rest": "left", "cape_back": 0.8, "cape_close": 0.0, "cloth_spread": 0.3},   # round 7: cape off the back, no clipping
     "nasir": {"cape_back": 0.6}, "priest3_k": {"cape_back": 0.25},   # round 6: back / shoulder through the cape
     "p_knight2_m": {"weapon_turn": [("x", -90.0)]},   # v055: lance tip down, not through the cape (round 6)   # Heather: right hand off the hair (round 6)
-    "d_knight3_j": {"weapon_turn": [("z", -30.0)]},   # v030: axe blade down (round 6)   # Ilyana: arms close to the body (round 6)   # round 6: Black Knight, Sanaki, Caineghis as in round 4
+    "d_knight3_j": {"weapon_turn": [("z", -110.0)]},   # v030: axe blade down (round 6)   # Ilyana: arms close to the body (round 6)   # round 6: Black Knight, Sanaki, Caineghis as in round 4
     "fighter2_b": {"weapon": 1.3}, "fighter3_b": {"weapon": 1.3},   # Boyd: axe a bit bigger
 }
 CLOTH_WORLD = os.environ.get("BM_CLOTH", "world") == "world"
@@ -781,7 +781,9 @@ class Retarget:
                     # Elincia's up): turn it so its tip hangs down, keeping a little of its
                     # spread (CLOTH_SPREAD of the sideways part)
                     d = norm(tw)
-                    want_d = norm([d[0] * CLOTH_SPREAD, -1.0, d[2] * CLOTH_SPREAD])
+                    sp_ = getattr(self, "cloth_spread", None)
+                    sp_ = CLOTH_SPREAD if sp_ is None else sp_
+                    want_d = norm([d[0] * sp_, -1.0, d[2] * sp_])
                     # round-3 review (knights' capes hung straight down into the horse): on a
                     # mount, capes from the upper body lie back over the horse like the map model
                     if getattr(self, "mounted", False) and nodes[p].name != "Hips":
@@ -809,12 +811,14 @@ class Retarget:
                     side = (0, -1)   # a cape on the back: swing back only, not sideways
                 for i, p_, h, rel0, tw_i, _, _ in rs:
                     Gi = G
-                    if CAPE_CLOSE > 0 and gid[0] == "g" and not getattr(self, "mounted", False) and not r4_ \
+                    cc_ = getattr(self, "cape_close", None)
+                    cc_ = CAPE_CLOSE if cc_ is None else cc_
+                    if cc_ > 0 and gid[0] == "g" and not getattr(self, "mounted", False) and not r4_ \
                             and math.sqrt(sum(x * x for x in tw_i)) > 1e-3:
                         # round 5 (Ilyana: the bind cape fans out like wings): each piece hangs a
                         # little closer to straight down, the cape closes around the body
                         di = norm(mul_v(G, tw_i)) if G else norm(tw_i)
-                        wi = norm([di[0] * (1 - CAPE_CLOSE), di[1], di[2] * (1 - CAPE_CLOSE)])
+                        wi = norm([di[0] * (1 - cc_), di[1], di[2] * (1 - cc_)])
                         Gi = mul(align(di, wi), G) if G else align(di, wi)
                     self.cloth.append((i, p_, h, mul(Gi, rel0) if Gi else rel0, want_d, side, gid, at))
             if os.environ.get("BM_DEBUG_CLOTH"):
@@ -2098,6 +2102,8 @@ def main():
             Retarget.cloth_bind = bool(REVIEW.get(mid, {}).get("cloth_bind"))
             Retarget.cloth_r4 = bool(REVIEW.get(mid, {}).get("cloth_r4"))
             Retarget.cape_back = float(os.environ.get("BM_CAPE_BACK", REVIEW.get(mid, {}).get("cape_back", 0.0)))
+            Retarget.cape_close = REVIEW.get(mid, {}).get("cape_close")
+            Retarget.cloth_spread = REVIEW.get(mid, {}).get("cloth_spread")
             if bkind:
                 rt = Retarget(ms, bs, base, BEAST_JOINTS[bkind], (BEAST_ROOT[bkind], "Hips"))
             elif kind:
