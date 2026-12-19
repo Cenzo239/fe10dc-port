@@ -22,6 +22,7 @@ Game data: never commit the output.
 import argparse
 import math
 import os
+import re
 import struct
 import sys
 
@@ -2002,9 +2003,55 @@ def build_mapping(files):
         main = next(iter(p["tex"].values()), p["zu"])
         tex = {f[:-4]: main for f in os.listdir(os.path.join(ymu, d)) if f.endswith(".tpl")}
         out[d] = {"zu": p["zu"], "tex": tex, "aid": p["aid"], "unit": p["unit"], "only": False}
+    # event figures (FE10Data PID_<X>_EV, PID_<X>2_EV ...) have animation sets of their own
+    # (AID_ARMOR2_TA_EV in ymu/armor_2_ta_ev/): their plans take the review rules of the same
+    # person's regular plan (Tauroneo's size, Sothe's arm), like the PoR port maps PID_X_EV to PID_X
+    for d, src in event_sources(an, files, out).items():
+        if d in out and src in out and src != d:
+            out[d]["src"] = src
     for d in KEEP_MAP:
         out.pop(d, None)
     return out
+
+
+def event_sources(an, files, out):
+    """{event folder: plan key of the person's regular folder} for every event person of
+    FE10Data whose animation set lies in another folder than the regular person's set of the
+    same slot. FE10AnimData record: +0 AID, +0xC map texture, +0x10 model record (+0 folder)."""
+    aid_dir = {}
+    for p in sorted(an.pointer_set):
+        a = _str(an, p)
+        if a and a.startswith("AID_") and p + 0x14 <= len(an.data) and p + 0x10 in an.pointer_set:
+            r = int.from_bytes(an.data[p + 0x10:p + 0x14], "big")
+            d, t = _str(an, r), _str(an, p + 0xC)
+            if d and t:
+                aid_dir.setdefault(a, (d, t))
+    persons = {pr["pid"]: pr for pr in fe10data.parse_persons(fe10data.load(os.path.join(files, "FE10Data.cms")))}
+
+    def key_of(aid):
+        if aid not in aid_dir:
+            return None
+        d, t = aid_dir[aid]
+        named = sorted(k for k in out if k.startswith(d + "~") and t in out[k]["tex"])
+        if named:
+            return named[0]
+        return d if d in out and t in out[d]["tex"] else None
+    res = {}
+    for pid, pr in persons.items():
+        if not pid.endswith("_EV"):
+            continue
+        reg = persons.get(re.sub(r"(\d+(_\d+)?)?_EV$", "", pid))
+        if not reg:
+            continue
+        ra = reg.get("anims") or []
+        for i, a in enumerate(pr.get("anims") or []):
+            if not a or a not in aid_dir:
+                continue
+            cands = ([ra[i]] if i < len(ra) and ra[i] else []) + [x for x in ra if x]
+            src = next((k for k in map(key_of, cands) if k), None)
+            if src and aid_dir[a][0] != src.split("~")[0]:
+                res.setdefault(aid_dir[a][0], src)
+    return res
 
 
 def battle_paks(files, zu):
@@ -2072,6 +2119,7 @@ def main():
     lines = []
     for mid, m in sorted(todo.items()):
         bid = m["zu"]
+        rvk = mid if mid in REVIEW else m.get("src", mid)   # event folders: the person's rules
         mdir = m.get("dir", mid)   # "<dir>~": named unit of a shared folder (virtual folder in the port)
         try:
             ms = gmodel.GScene(pack.open_file(os.path.join(a.files, "ymu", mdir, "pack.cmp")).get("skeleton.g"))
@@ -2099,12 +2147,12 @@ def main():
             continue
         try:
             kind = mount_kind(ms, bs)
-            Retarget.cloth_bind = bool(REVIEW.get(mid, {}).get("cloth_bind"))
-            Retarget.cloth_r4 = bool(REVIEW.get(mid, {}).get("cloth_r4"))
-            Retarget.cape_back = float(os.environ.get("BM_CAPE_BACK", REVIEW.get(mid, {}).get("cape_back", 0.0)))
-            Retarget.cape_close = REVIEW.get(mid, {}).get("cape_close")
-            Retarget.cloth_held = bool(REVIEW.get(mid, {}).get("cloth_held"))   # (round 7: Black Knight, cloth as in round 1)
-            Retarget.cloth_spread = REVIEW.get(mid, {}).get("cloth_spread")
+            Retarget.cloth_bind = bool(REVIEW.get(rvk, {}).get("cloth_bind"))
+            Retarget.cloth_r4 = bool(REVIEW.get(rvk, {}).get("cloth_r4"))
+            Retarget.cape_back = float(os.environ.get("BM_CAPE_BACK", REVIEW.get(rvk, {}).get("cape_back", 0.0)))
+            Retarget.cape_close = REVIEW.get(rvk, {}).get("cape_close")
+            Retarget.cloth_held = bool(REVIEW.get(rvk, {}).get("cloth_held"))   # (round 7: Black Knight, cloth as in round 1)
+            Retarget.cloth_spread = REVIEW.get(rvk, {}).get("cloth_spread")
             if bkind:
                 rt = Retarget(ms, bs, base, BEAST_JOINTS[bkind], (BEAST_ROOT[bkind], "Hips"))
             elif kind:
@@ -2121,7 +2169,7 @@ def main():
                     wp = map_weapon(ms, mmodel, ms.world_matrices())
                 except Exception as e:  # noqa: BLE001
                     print("  %s: no shield check (%s)" % (mid, e))
-                rv0 = REVIEW.get(mid, {})
+                rv0 = REVIEW.get(rvk, {})
                 if rv0.get("flip_weapon") and wp:
                     wp = [-x for x in wp]   # review: the weapon tip points the other way
                 rt = Retarget(ms, bs, base, shields=None if rv0.get("no_shield") else sh, weapon=wp,
@@ -2129,7 +2177,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             print("%s <- %s: skipped (%s)" % (mid, bid, e))
             continue
-        rv = REVIEW.get(mid, {})
+        rv = REVIEW.get(rvk, {})
         if rv.get("rider") and getattr(rt, "scaled", None):
             rt.scaled = {k: rv["rider"] for k in rt.scaled}
         review_hand(rt, rv)
