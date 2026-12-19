@@ -18,7 +18,8 @@
    turns unknown external names into stubs (tools/port/gen_data.py system_symbols()). */
 #if (defined(__APPLE__) && !defined(FE10_IOS)) || defined(__linux__)
 /* Linux (docs/port/LINUX.md) shares this POSIX code: SHA-1 by fe10/sha1.h instead of CommonCrypto,
-   dialogs through zenity or kdialog (else SDL message boxes), statfs from <sys/vfs.h>. */
+   the desktop's file chooser through xdg-desktop-portal (fe10/filedialog.h), SDL message boxes,
+   statfs from <sys/vfs.h>. */
 #ifdef __APPLE__
 #include <CommonCrypto/CommonDigest.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -28,6 +29,7 @@
 #include <signal.h>
 #include <sys/vfs.h>
 #include "fe10/sha1.h"
+#include "fe10/filedialog.h"
 #endif
 #include <fcntl.h>
 #include <spawn.h>
@@ -189,11 +191,7 @@ std::string findDtk(const std::string& exeDir) {
 }
 
 #ifdef __linux__
-/* ---- dialogs (Linux): zenity (GNOME, most desktops) or kdialog (KDE), else an SDL message box */
-bool have(const char* tool) {
-    std::string out;
-    return run({"/bin/sh", "-c", std::string("command -v ") + tool}, &out) == 0 && !out.empty();
-}
+/* ---- dialogs (Linux): SDL message boxes, the desktop's file chooser (fe10/filedialog.h) */
 int alert(const std::string& title, const std::string& msg, const char* b0, const char* b1 = nullptr,
           const char* b2 = nullptr, bool stop = false) {
     SDL_MessageBoxButtonData bt[3];
@@ -215,78 +213,33 @@ int alert(const std::string& title, const std::string& msg, const char* b0, cons
     }
     return r;
 }
-/* file / folder chooser; "" = cancelled */
-std::string choose(bool folder) {
-    std::string out;
-    int rc = -1;
-    /* zenity and kdialog in the desktop's order (KDE: kdialog first). Exit 0: chosen, 1: cancelled,
-       anything else (not installed, crashed: e.g. 127 when a library is missing) -> the next tool */
+/* The desktop's own file chooser (xdg-desktop-portal through SDL, fe10/filedialog.h): one dialog
+   for both kinds: a disc image, or sys/main.dol of an extracted disc. "" = cancelled */
+std::string choose(bool) {
+    static const SDL_DialogFileFilter kFilters[] = {
+        {"Wii disc images (.wbfs .iso .rvz .wia .ciso .gcz)", "wbfs;iso;rvz;wia;ciso;gcz;nfs;tgc"},
+        {"Extracted disc: sys/main.dol", "dol"},
+        {"All files", "*"},
+    };
     const char* home = getenv("HOME");
-    const char* de = getenv("XDG_CURRENT_DESKTOP");
-    std::vector<std::string> tools = {"zenity", "kdialog"};
-    if (de && strstr(de, "KDE")) std::swap(tools[0], tools[1]);
-    bool any = false;
-    for (const std::string& t : tools) {
-        if (!have(t.c_str())) continue;
-        std::vector<std::string> a;
-        if (t == "zenity") {
-            a = {"zenity", "--file-selection"};
-            if (folder) {
-                a.push_back("--directory");
-                a.push_back("--title=Choose the extracted Radiant Dawn disc (the folder with files and sys)");
-            } else {
-                a.push_back("--title=Choose your Fire Emblem: Radiant Dawn disc image (US, RFEE01)");
-                a.push_back("--file-filter=Wii disc images | *.wbfs *.iso *.rvz *.wia *.ciso *.gcz *.nfs *.tgc");
-                a.push_back("--file-filter=All files | *");
-            }
-        } else if (folder) {
-            a = {"kdialog", "--title", "Choose the extracted Radiant Dawn disc (the folder with files and sys)",
-                 "--getexistingdirectory", home ? home : "."};
-        } else {
-            a = {"kdialog", "--title", "Choose your Fire Emblem: Radiant Dawn disc image (US, RFEE01)",
-                 "--getopenfilename", home ? home : ".", "*.wbfs *.iso *.rvz *.wia *.ciso *.gcz|Wii disc images (*.wbfs *.iso *.rvz ...)"};
-        }
-        out.clear();
-        rc = run(a, &out);
-        fprintf(stderr, "fe10-setup: %s exited with %d\n", t.c_str(), rc);
-        if (rc == 0 || rc == 1) { any = true; break; }
-    }
-    if (!any) {
-        alert("Radiant Dawn", "No file chooser could be opened (zenity or kdialog).\n\n"
+    std::string loc = home ? std::string(home) + "/" : std::string();
+    fe10_pick_result r = fe10_pick(SDL_FILEDIALOG_OPENFILE,
+                                   "Radiant Dawn: choose your Fire Emblem: Radiant Dawn disc image (US, RFEE01), or sys/main.dol of an extracted disc",
+                                   kFilters, 3, loc.empty() ? nullptr : loc.c_str(), "Use This Disc");
+    if (r.failed) {
+        alert("Radiant Dawn", "The file chooser could not be opened (xdg-desktop-portal is not running).\n\n"
               "Put the path of your disc image into settings.ini in ~/.local/share/Radiant Dawn:\n"
               "[game]\nroot = /path/to/your/disc.wbfs\n\n"
               "or start the game once with FE10_DISC=/path/to/your/disc.wbfs set.", "OK");
         exit(1);
     }
-    if (rc != 0) return "";
-    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
+    std::string out = r.path;
+    /* sys/main.dol of an extracted disc: the folder above sys/ */
+    if (out.size() > 13 && out.compare(out.size() - 13, 13, "/sys/main.dol") == 0) out = out.substr(0, out.size() - 13);
     return out;
 }
-struct Notice {   /* a "please wait" note while dtk extracts (zenity / kdialog in the background) */
-    pid_t pid = -1;
-    Notice(const std::string& title, const std::string& msg) {
-        std::vector<std::string> a;
-        if (have("zenity"))
-            a = {"zenity", "--progress", "--pulsate", "--no-cancel", "--auto-close", "--title=" + title, "--text=" + msg};
-        else if (have("kdialog"))
-            a = {"kdialog", "--title", title, "--passivepopup", msg, "600"};
-        if (a.empty()) return;
-        std::vector<char*> av;
-        for (auto& x : a) av.push_back(const_cast<char*>(x.c_str()));
-        av.push_back(nullptr);
-        posix_spawn_file_actions_t fa;
-        posix_spawn_file_actions_init(&fa);
-        posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
-        if (posix_spawnp(&pid, av[0], &fa, nullptr, av.data(), environ) != 0) pid = -1;
-        posix_spawn_file_actions_destroy(&fa);
-    }
-    ~Notice() {
-        if (pid > 0) {
-            kill(pid, SIGTERM);
-            int st;
-            waitpid(pid, &st, 0);
-        }
-    }
+struct Notice {   /* extraction runs without a progress window (the game starts when it is done) */
+    Notice(const std::string&, const std::string& msg) { fprintf(stderr, "fe10-setup: %s\n", msg.c_str()); }
 };
 #else
 /* ---- dialogs (CFUserNotification: floats above everything, needs no permissions) */
@@ -435,11 +388,18 @@ extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir) 
         std::string src;
         bool folder = false;
         if (ui) {
+#ifdef __linux__
+            /* straight to the desktop's file chooser (its title says what to pick); cancel = quit */
+            src = choose(false);
+            if (src.empty()) exit(0);
+            folder = isDir(src);
+#else
             int b = alert("Welcome to Radiant Dawn", msg, "Choose Disc Image…", "Quit", "Choose Extracted Folder…");
             if (b == 1 || b < 0) exit(0);
             folder = b == 2;
             src = choose(folder);
             if (src.empty()) continue;
+#endif
         } else {
             src = disc;
             folder = isDir(src);

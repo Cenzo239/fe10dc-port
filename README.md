@@ -148,7 +148,8 @@ clang and lld, cmake, ninja, python3, git, pkg-config and the SDL3 development f
 `sudo pacman -S clang lld cmake ninja python git pkgconf sdl3 libpng freetype2 zstd abseil-cpp`;
 Debian/Ubuntu 25.04+: `clang lld cmake ninja-build python3 git pkg-config libsdl3-dev libpng-dev
 libfreetype-dev libzstd-dev libabsl-dev`). Without a system cmake the script installs one into
-`build/venv` with pip. For the dialogs (first start, mod menu): `zenity` or `kdialog`.
+`build/venv` with pip. The file choosers (first start, mod menu) are the desktop's own, through
+xdg-desktop-portal (present on KDE, GNOME and most desktops).
 
 ### Building
 
@@ -169,7 +170,8 @@ container so that it also runs on other distributions (glibc 2.38 or newer). A d
 
 ### First start
 
-As on the Mac: the game asks for your disc image or extracted disc, extracts an image once to
+The game opens the desktop's file chooser for your disc image (or `sys/main.dol` of an extracted
+disc), extracts an image once to
 `~/.local/share/Radiant Dawn/game` and remembers it. Saves (`nand/`), `settings.ini`, mods, caches
 and crash reports go to `~/.local/share/Radiant Dawn` (`$XDG_DATA_HOME`). Portable mode: a folder
 named `Radiant Dawn Data` next to the AppImage (or the package folder's `usr/bin`) is used instead.
@@ -181,7 +183,7 @@ Open the **mod menu** with **Select+Start** held for half a second (Wii −/+, X
 PlayStation Create/Options), **F1**, the **Mod Settings** entry of the map menu, or **Minus** in
 the title's file menu. Everything below is off or set to the original behaviour unless noted.
 
-- **Graphics**: window or fullscreen, 16:9 widescreen mode (default), 4:3, MSAA, texture filter,
+- **Graphics**: window or fullscreen (F11; the choice is kept in settings.ini), 16:9 widescreen mode (default), 4:3, MSAA, texture filter,
   internal resolution, battle models on the map; HD texture packs (see below).
 - **Speed**: turbo (Tab / RB, hold or toggle, 1.5x–4x), a separate speed for the enemy phase,
   instant text, skipping already read conversations, battle animation options.
@@ -217,7 +219,7 @@ pages):
 
 | mod | what it does | time |
 |---|---|---|
-| `sharp-font` | the game's fonts redrawn at 4x from a vector font | ~4 min |
+| `sharp-font` | the game's fonts redrawn at 4x from a vector font (Linux: `--scale 8` for 4K screens) | ~4 min |
 | `button-icons` | Xbox / PlayStation / Switch button glyphs instead of the Wii Remote's | ~10 s |
 | `refined-props` | round barrels, wheels and columns on the maps | ~10 min |
 | `battle-models` | map animations for "Battle models on the map" | ~1 h |

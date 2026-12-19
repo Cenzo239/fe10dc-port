@@ -63,7 +63,9 @@ Linux x86-64 can map addresses below 4 GB, so the port uses the Windows layout
 
 - Sound: `snd_output.cpp` SDL3 audio stream, 32 kHz float stereo, fed from the existing ring.
 - Shift-JIS file names (`dvd_rvl.cpp`): glibc `iconv` (CP932).
-- Dialogs (first start, texture pack, saves): zenity, else kdialog; message boxes through SDL.
+- Dialogs (first start, texture pack, saves): the desktop's file chooser through xdg-desktop-portal
+  (SDL3 file dialog, `fe10/filedialog.h`, driver forced to `portal`); no zenity or kdialog (zenity
+  crashed on the AppImage's libpng; KDE's own dialog looks better). Errors: SDL message boxes.
 - SHA-1 of `main.dol`: `fe10/sha1.h` (no crypto library). AES for Wii `data.bin` import: OpenSSL's
   libcrypto, loaded with `dlopen` when needed.
 - Folders: `$XDG_DATA_HOME/Radiant Dawn` (default `~/.local/share/Radiant Dawn`); portable mode with a

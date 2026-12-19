@@ -335,9 +335,9 @@ int main(int argc, char** argv) {
 #endif
 #if defined(__linux__)
     /* AppImage (tools/linux/AppRun): LD_LIBRARY_PATH points at the bundled libraries. This process
-       has loaded them by now; the programs it starts (zenity, kdialog, xdg-open, dtk) must get the
-       system's own: zenity crashed on the bundled libpng (png_get_cICP), so "Choose Disc Image"
-       opened nothing (2026-12-19) */
+       has loaded them by now; the programs it starts (xdg-open, dtk, the message box helper SDL may
+       start) must get the system's own: zenity crashed on the bundled libpng (png_get_cICP), so
+       "Choose Disc Image" opened nothing (2026-12-19) */
     if (const char* orig = getenv("FE10_ORIG_LD_LIBRARY_PATH")) {
         if (*orig) setenv("LD_LIBRARY_PATH", orig, 1);
         else unsetenv("LD_LIBRARY_PATH");

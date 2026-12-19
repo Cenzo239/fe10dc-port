@@ -76,6 +76,7 @@
 #if defined(__linux__)
 #include <dlfcn.h>
 #include <SDL3/SDL_messagebox.h>
+#include "fe10/filedialog.h"
 #endif
 
 #ifdef _WIN32
@@ -737,31 +738,17 @@ std::string pickFile(bool save, const std::string& prompt, const std::string& de
     ofn.Flags = (save ? OFN_OVERWRITEPROMPT : (OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST)) | OFN_NOCHANGEDIR;
     return pDlg(&ofn) ? std::string(file) : std::string();
 #elif defined(__linux__)
-    std::string out;
-    int rc = -1;
+    /* the desktop's file chooser (fe10/filedialog.h) */
+    static const SDL_DialogFileFilter kFilters[] = {
+        {"Radiant Dawn saves (FE10_US.dat, .rdsave, data.bin)", "dat;rdsave;bin"},
+        {"All files", "*"},
+    };
     const char* home = getenv("HOME");
     std::string start = std::string(home ? home : ".") + "/" + defName;
-    auto have = [](const char* tool) {
-        std::string o;
-        return run({"/bin/sh", "-c", std::string("command -v ") + tool}, &o) == 0 && !o.empty();
-    };
-    if (have("zenity")) {
-        std::vector<std::string> a = {"/usr/bin/env", "zenity", "--file-selection", "--title=" + prompt};
-        if (save) {
-            a.push_back("--save");
-            a.push_back("--filename=" + start);
-        }
-        rc = run(a, &out);
-    } else if (have("kdialog")) {
-        rc = save ? run({"/usr/bin/env", "kdialog", "--title", prompt, "--getsavefilename", start}, &out)
-                  : run({"/usr/bin/env", "kdialog", "--title", prompt, "--getopenfilename", home ? home : "."}, &out);
-    } else {
-        fprintf(stderr, "fe10-saves: no file chooser (install zenity or kdialog); FE10_SAVES_PICK=<path> sets the file\n");
-        return "";
-    }
-    if (rc != 0) return "";
-    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
-    return out;
+    fe10_pick_result r = fe10_pick(save ? SDL_FILEDIALOG_SAVEFILE : SDL_FILEDIALOG_OPENFILE, prompt.c_str(),
+                                   save ? nullptr : kFilters, save ? 0 : 2, start.c_str());
+    if (r.failed) fprintf(stderr, "fe10-saves: no file chooser (xdg-desktop-portal); FE10_SAVES_PICK=<path> sets the file\n");
+    return r.path;
 #else
     std::string script = save ? "POSIX path of (choose file name with prompt " + asQuote(prompt) + " default name " + asQuote(defName) +
                                     " default location (path to documents folder))"

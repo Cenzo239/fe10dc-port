@@ -48,6 +48,10 @@
 #include <vector>
 
 #include "fe10/mods.h"
+#if defined(__linux__)
+#include <strings.h>
+#include "fe10/filedialog.h"
+#endif
 
 #ifndef _WIN32
 extern char** environ;
@@ -406,43 +410,21 @@ void fe10_texpack_pick_async(void) {
             rc = 1;
         }
 #elif defined(__linux__)
-        /* zenity (most desktops) or kdialog (KDE): first folder or ZIP, then the chooser */
-        auto have = [](const char* tool) {
-            std::string o;
-            return run({"/bin/sh", "-c", std::string("command -v ") + tool}, &o) == 0 && !o.empty();
+        /* the desktop's file chooser (fe10/filedialog.h): a ZIP file, or any file inside the pack's
+           folder (its folder is taken) */
+        static const SDL_DialogFileFilter kFilters[] = {
+            {"Texture pack ZIP file", "zip"},
+            {"Texture pack folder: pick any file in it", "png;dds;ini;txt"},
+            {"All files", "*"},
         };
-        const char* kText = "Add an HD texture pack: a folder or a .zip file with replacement textures "
-                            "(tex1_*.png / .dds, Dolphin format, for Fire Emblem: Radiant Dawn RFEE01). "
-                            "It is copied into the mods folder.";
-        const char* home = getenv("HOME");
-        if (have("zenity")) {
-            std::string k;
-            int q = run({"zenity", "--question", "--title=Radiant Dawn", std::string("--text=") + kText,
-                         "--ok-label=Folder...", "--cancel-label=Cancel", "--extra-button=ZIP File..."}, &k);
-            while (!k.empty() && (k.back() == '\n' || k.back() == '\r')) k.pop_back();
-            if (q == 0)
-                rc = run({"zenity", "--file-selection", "--directory", "--title=Choose the texture pack folder"}, &out);
-            else if (k == "ZIP File...")
-                rc = run({"zenity", "--file-selection", "--title=Choose the texture pack ZIP file",
-                          "--file-filter=ZIP archives | *.zip"}, &out);
-            else
-                rc = 1;
-        } else if (have("kdialog")) {
-            int q = run({"kdialog", "--title", "Radiant Dawn", "--yesnocancel", kText, "--yes-label", "Folder...",
-                         "--no-label", "ZIP File..."}, nullptr);
-            if (q == 0)
-                rc = run({"kdialog", "--title", "Choose the texture pack folder", "--getexistingdirectory", home ? home : "."}, &out);
-            else if (q == 1)
-                rc = run({"kdialog", "--title", "Choose the texture pack ZIP file", "--getopenfilename", home ? home : ".",
-                          "*.zip|ZIP archives"}, &out);
-            else
-                rc = 1;
-        } else {
-            fprintf(stderr, "fe10: texture pack: no file chooser (install zenity or kdialog), or copy the pack into %s\n",
-                    fe10_mods_dir());
-            rc = 1;
-        }
-        while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
+        fe10_pick_result r = fe10_pick(SDL_FILEDIALOG_OPENFILE,
+                                       "Add an HD texture pack (Dolphin format, RFEE01): a .zip file, or any file inside the pack's folder",
+                                       kFilters, 3, nullptr, "Add Pack");
+        out = r.path;
+        if (!out.empty() && !(out.size() > 4 && strcasecmp(out.c_str() + out.size() - 4, ".zip") == 0))
+            out = fs::path(out).parent_path().string();
+        rc = out.empty() ? 1 : 0;
+        if (r.failed) fprintf(stderr, "fe10: texture pack: no file chooser (xdg-desktop-portal); copy the pack into %s\n", fe10_mods_dir());
 #else
         rc = run({"/usr/bin/osascript", "-e",
                       "set k to button returned of (display dialog \"Add an HD texture pack: a folder or a .zip file with "
