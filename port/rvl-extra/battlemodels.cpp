@@ -323,10 +323,6 @@ void readWeapons() {
         if (iid.empty() || model.empty() || gWeapons.count(iid)) continue;
         gWeapons[iid] = BWeapon{model, d[o + 0x20], (float)((d[o + 0x22] << 8) | d[o + 0x23]) / 256.0f};
     }
-    /* the map weapon models xwp/alondite and xwp/ettard are named the wrong way round: the
-       gold-guard sword with the green gems is Alondite (review round 13, Enzo) */
-    if (gWeapons.count("ALONDITE") && gWeapons.count("ETTARD"))
-        std::swap(gWeapons["ALONDITE"].model, gWeapons["ETTARD"].model);
     fprintf(stderr, "fe10: battle models: %zu weapon records\n", gWeapons.size());
 }
 
