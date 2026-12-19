@@ -46,7 +46,7 @@ REVIEW = {
     "knight2_o": {"size": 1.08},                          # Oscar a bit bigger
     "armor_2_ta~": {"size": 1.25}, "armor3_t": {"size": 1.2},   # Tauroneo: as big as the map model
     "armor2_ga": {"size": 1.15}, "armor3_g": {"size": 1.25},    # Gatrie: body bigger
-    "armor_2hi": {"size": 1.1, "cloth_held": True},   # round 7: cape as in round 1, arms from the current tool                           # Black Knight a bit bigger
+    "armor_2hi": {"size": 1.1, "cloth_held": True, "arm_r_rest": [-0.3, -1.0, 0.2, -0.1, -0.4, 1.0], "weapon_turn": [("x", 60.0)]},   # round 9: sword arm low, blade down close to the body   # round 7: cape as in round 1, arms from the current tool                           # Black Knight a bit bigger
     "cleric": {"flip_weapon": True},                      # Mist: sword the other way round
     "soldier1~": {"no_shield": True, "shield_turn": [("x", -65.0), ("y", 15.0), ("z", -15.0)]},   # Aran: straight wrist; round 3: shield upright
     "rafiel": {"wings": "bind", "hide_wings": True, "arm_r_rest": "in_all"}, "rieusion": {"wings": "idle"},   # Rafiel folded, Reyson spread
@@ -2166,6 +2166,13 @@ def main():
                                  "LeftForeArm": (nm_["LeftHand"], [fx, -1.0, fz]),
                                  "RightArm": (nm_["RightForeArm"], [-ux, -1.0, 0.0]),
                                  "RightForeArm": (nm_["RightHand"], [-fx, -1.0, fz])}
+            if isinstance(rv.get("arm_r_rest"), list) or os.environ.get("BM_ARM_R"):
+                # round 9 (Black Knight: the raised sword arm looked odd from the left, the
+                # sword may sit closer to the body): explicit upper / forearm directions
+                v_ = rv.get("arm_r_rest") if isinstance(rv.get("arm_r_rest"), list) else \
+                    [float(x) for x in os.environ["BM_ARM_R"].split(",")]
+                rt.arm_rest_r = {"RightArm": (nm_["RightForeArm"], list(v_[0:3])),
+                                 "RightForeArm": (nm_["RightHand"], list(v_[3:6]))}
             rt.arm_rest_all = rv.get("arm_r_rest") in ("in_all", "left")
         if len(rt.pairs) < a.min_joints:
             print("%s <- %s: skipped (%d joints mapped)" % (mid, bid, len(rt.pairs)))
