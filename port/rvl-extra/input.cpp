@@ -802,8 +802,13 @@ static void virtualPad(int frame) {
 
 /* main thread, from SDL's event pump */
 static void SDLCALL toggleFullscreen(void*) {
-    if (SDL_Window* w = aurora_get_window())
-        SDL_SetWindowFullscreen(w, !(SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN));
+    if (SDL_Window* w = aurora_get_window()) {
+        const bool on = !(SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN);
+        SDL_SetWindowFullscreen(w, on);
+        /* remembered for the next start (settings.ini [graphics] fullscreen, mod menu "Start in fullscreen") */
+        fe10_setting_set("graphics.fullscreen", on ? "1" : "0");
+        fe10_settings_save();
+    }
 }
 
 /* game thread, once per frame (fe10_mods_frame): fullscreen requests, test input */

@@ -753,8 +753,26 @@ void fe10_mods_gfx_config(void* c) {
     cfg->vsync = fe10_setting_bool("graphics.vsync", 0) != 0 && !getenv("FE10_FAST");
 }
 extern "C" void fe10_watchdog_tick(void);   /* os_min.cpp */
+/* one log line per window size: logical size, pixels drawn, pixel density, display scale and mode
+   (HiDPI check: a 4K screen at 250 % must render at its physical pixels, not the logical ones) */
+static void logWindowSize(void) {
+    SDL_Window* w = aurora_get_window();
+    if (!w) return;
+    int lw = 0, lh = 0, pw = 0, ph = 0;
+    SDL_GetWindowSize(w, &lw, &lh);
+    SDL_GetWindowSizeInPixels(w, &pw, &ph);
+    static int lastPw = -1, lastPh = -1, n;
+    if ((pw == lastPw && ph == lastPh) || n >= 20) return;
+    lastPw = pw, lastPh = ph, n++;
+    const SDL_DisplayMode* dm = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(w));
+    fprintf(stderr, "fe10: window %dx%d, %dx%d pixels (density %.2f, display scale %.2f, display %dx%d, %s, %s)\n", lw, lh, pw, ph,
+            SDL_GetWindowPixelDensity(w), SDL_GetWindowDisplayScale(w), dm ? dm->w : 0, dm ? dm->h : 0,
+            (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) ? "fullscreen" : "window", SDL_GetCurrentVideoDriver());
+}
+
 void fe10_mods_frame(void) {
     fe10_watchdog_tick();
+    logWindowSize();
     if (!gInit) return;
     /* FE10_TEX_FLIP=N[,M..]: press F2 at these frames (tests without a keyboard) */
     static int frame;

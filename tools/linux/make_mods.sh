@@ -8,6 +8,7 @@
 #   --out    mods folder (default ~/.local/share/Radiant Dawn/mods ($XDG_DATA_HOME),
 #            or $FE10_USER_DIR/mods)
 #   --only   comma list of: font, icons, props, models (default: all)
+#   --scale  sharp-font resolution, 4 (default) or 8 (4K screens; about 4x the size and memory)
 #   --font   your own latin font (TTF/OTF/TTC, "file.ttc#N" picks a face);
 #            a second file after a comma is used for the bold variant.
 #            Fonts placed in <mods>/fonts/ (regular: *regular*, bold: *bold*) are used too.
@@ -33,6 +34,7 @@ USER_DIR="${FE10_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/Radiant Dawn}"
 OUT=""
 ONLY="font,icons,props,models"
 FONT=""
+SCALE="${FE10_FONT_SCALE:-4}"
 VENV_ONLY=0
 while (( $# )); do
   case "$1" in
@@ -40,8 +42,9 @@ while (( $# )); do
     --out) OUT="$(realpath -m "$2")"; shift ;;
     --only) ONLY="$2"; shift ;;
     --font) FONT="$2"; shift ;;
+    --scale) SCALE="$2"; shift ;;
     --venv-only) VENV_ONLY=1 ;;
-    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -101,19 +104,19 @@ if want font; then
   [[ "$JP" == *CJK* && -f "$JP" ]] || JP="${REG}"
   name="$(basename "${REG%%#*}")"; name="${name%.*}"; name="${name%[-_ ][Rr]egular}"
   [[ "$name" == texgyrepagella ]] && name="TeX Gyre Pagella"
-  echo "== sharp-font: $REG (bold: $BOLD)"
+  echo "== sharp-font ${SCALE}x: $REG (bold: $BOLD)"
   T="$WORK/sharp-font"
   rm -rf "$T"; mkdir -p "$T"
   for v in "Regular|$REG" "Bold|$BOLD"; do
     var=${v%%|*}; font=${v#*|}
     for f in alpha alpha_w bigkana bigkana_w ruby system system_w talk talk_w; do
-      "$PY" tools/mods/font_build.py "$FILES/Fonts/$f.cms" "$T/$var" "$JP" --latin "$font" >/dev/null
+      "$PY" tools/mods/font_build.py "$FILES/Fonts/$f.cms" "$T/$var" "$JP" --latin "$font" --scale "$SCALE" >/dev/null
     done
   done
   cat > "$T/mod.ini" <<INI
 [mod]
 name = Sharp Font
-description = Game fonts redrawn at 4x ($name; Japanese in $(basename "$JP"))
+description = Game fonts redrawn at ${SCALE}x ($name; Japanese in $(basename "$JP"))
 default = on
 variants = Regular, Bold
 labels = $name, $name Bold
