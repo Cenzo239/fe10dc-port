@@ -219,28 +219,43 @@ int alert(const std::string& title, const std::string& msg, const char* b0, cons
 std::string choose(bool folder) {
     std::string out;
     int rc = -1;
-    if (have("zenity")) {
-        std::vector<std::string> a = {"zenity", "--file-selection"};
-        if (folder) {
-            a.push_back("--directory");
-            a.push_back("--title=Choose the extracted Radiant Dawn disc (the folder with files and sys)");
+    /* zenity and kdialog in the desktop's order (KDE: kdialog first). Exit 0: chosen, 1: cancelled,
+       anything else (not installed, crashed: e.g. 127 when a library is missing) -> the next tool */
+    const char* home = getenv("HOME");
+    const char* de = getenv("XDG_CURRENT_DESKTOP");
+    std::vector<std::string> tools = {"zenity", "kdialog"};
+    if (de && strstr(de, "KDE")) std::swap(tools[0], tools[1]);
+    bool any = false;
+    for (const std::string& t : tools) {
+        if (!have(t.c_str())) continue;
+        std::vector<std::string> a;
+        if (t == "zenity") {
+            a = {"zenity", "--file-selection"};
+            if (folder) {
+                a.push_back("--directory");
+                a.push_back("--title=Choose the extracted Radiant Dawn disc (the folder with files and sys)");
+            } else {
+                a.push_back("--title=Choose your Fire Emblem: Radiant Dawn disc image (US, RFEE01)");
+                a.push_back("--file-filter=Wii disc images | *.wbfs *.iso *.rvz *.wia *.ciso *.gcz *.nfs *.tgc");
+                a.push_back("--file-filter=All files | *");
+            }
+        } else if (folder) {
+            a = {"kdialog", "--title", "Choose the extracted Radiant Dawn disc (the folder with files and sys)",
+                 "--getexistingdirectory", home ? home : "."};
         } else {
-            a.push_back("--title=Choose your Fire Emblem: Radiant Dawn disc image (US, RFEE01)");
-            a.push_back("--file-filter=Wii disc images | *.wbfs *.iso *.rvz *.wia *.ciso *.gcz *.nfs *.tgc");
-            a.push_back("--file-filter=All files | *");
+            a = {"kdialog", "--title", "Choose your Fire Emblem: Radiant Dawn disc image (US, RFEE01)",
+                 "--getopenfilename", home ? home : ".", "*.wbfs *.iso *.rvz *.wia *.ciso *.gcz|Wii disc images (*.wbfs *.iso *.rvz ...)"};
         }
+        out.clear();
         rc = run(a, &out);
-    } else if (have("kdialog")) {
-        const char* home = getenv("HOME");
-        if (folder)
-            rc = run({"kdialog", "--title", "Choose the extracted Radiant Dawn disc (the folder with files and sys)",
-                      "--getexistingdirectory", home ? home : "."}, &out);
-        else
-            rc = run({"kdialog", "--title", "Choose your Fire Emblem: Radiant Dawn disc image (US, RFEE01)",
-                      "--getopenfilename", home ? home : ".", "*.wbfs *.iso *.rvz *.wia *.ciso *.gcz|Wii disc images"}, &out);
-    } else {
-        alert("Radiant Dawn", "No file chooser found (install zenity or kdialog).\n\n"
-              "Alternatively start the game once with FE10_DISC=/path/to/your/disc.wbfs set.", "OK");
+        fprintf(stderr, "fe10-setup: %s exited with %d\n", t.c_str(), rc);
+        if (rc == 0 || rc == 1) { any = true; break; }
+    }
+    if (!any) {
+        alert("Radiant Dawn", "No file chooser could be opened (zenity or kdialog).\n\n"
+              "Put the path of your disc image into settings.ini in ~/.local/share/Radiant Dawn:\n"
+              "[game]\nroot = /path/to/your/disc.wbfs\n\n"
+              "or start the game once with FE10_DISC=/path/to/your/disc.wbfs set.", "OK");
         exit(1);
     }
     if (rc != 0) return "";
