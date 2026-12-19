@@ -16,3 +16,19 @@ side-by-side review. Images stay local (never commit them).
    `<id>_<pose>_<dir>.ppm` (`bmlineup.cpp` documents the other `FE10_LINEUP_*` knobs).
 3. `python tools/port/bmreview/sheets.py --mod A,B,C --org A,B,C PAGEDIR` builds one JPEG strip
    per version (`--only v001,v002 --suffix _r2` for a later round).
+
+## Final state after the review (2026-12-19)
+
+Most folders come from `tools/mods/battle_retarget.py OUT` (no `--units`). Three units were
+approved in an older or special state and must be generated separately afterwards, then merged
+over the full output (replace the folder and its `units.txt` lines):
+
+| Folder | Tool and settings | `units.txt` line |
+|---|---|---|
+| `armor_2hi` (Black Knight) | `BM_RARM_DOWN=0.5 python tools/mods/battle_retarget_bk.py OUT --only armor_2hi` (main-branch tool of 2f36895 plus the lowered right upper arm) | `armor_2hi=black:ja*1.98^1.9;armor_2hi=black` (the tool writes `ja*1.98`: add `^1.9` by hand, weapon scale) |
+| `sanaki` | `python tools/mods/battle_retarget_r1.py OUT --only sanaki` (round-1 tool) | as written by the tool: `sanaki=sanak:mg*1.80;sanaki=sanak` |
+| `kainegis` (Caineghis) | current `battle_retarget.py` (REVIEW entry `cloth_bind`, round 8) | `kainegis=caine:cr*1.80;kainegis=caine` |
+
+`battle_retarget_r4.py` is no longer used. Weapons: the internal item ids are swapped against
+the shown names (IID_ETTARD is shown as "Alondite" and is the Black Knight's sword,
+IID_ALONDITE is shown as "Ettard" and is Ike's from 3-P on); the port keeps the game's mapping.
