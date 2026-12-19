@@ -37,7 +37,7 @@ DEFAULT_UNITS = "mikaya1=micL:mg,sworder1_e=swoLe:sw,archer1_le=arcLl:bw"
 # size = factor on the drawing size, rider = rider scale on the mount (instead of RIDER_SCALE),
 # weapon = factor on the battle weapon (units.txt ^f)
 REVIEW = {
-    "knight1_sp_ｆ": {"size": 1.65, "rider": 1.85},        # Fiona and horse bigger (round 3/4: Fiona bigger still; the rider scale alone does not show)
+    "knight1_sp_ｆ": {"size": 1.15, "rider": 1.45},        # Fiona bigger, horse as before (round 6; until then the game never found this folder on Windows)
     "knight3_s": {"size": 1.15}, "knight3_m": {"size": 1.15}, "knight3_t": {"size": 1.15},   # round 3: bigger
     "knight2_f~": {"rider": 1.45}, "knight3_f~": {"rider": 1.45},   # Fiona a bit bigger
     "knight2_ax_k": {"size": 1.15},                       # Kieran: horse bigger
@@ -46,15 +46,21 @@ REVIEW = {
     "knight2_o": {"size": 1.08},                          # Oscar a bit bigger
     "armor_2_ta~": {"size": 1.25}, "armor3_t": {"size": 1.2},   # Tauroneo: as big as the map model
     "armor2_ga": {"size": 1.15}, "armor3_g": {"size": 1.25},    # Gatrie: body bigger
-    "armor_2hi": {"size": 1.1},                           # Black Knight a bit bigger
+    "armor_2hi": {"size": 1.1, "cloth_r4": True},                           # Black Knight a bit bigger
     "cleric": {"flip_weapon": True},                      # Mist: sword the other way round
-    "soldier1~": {"no_shield": True, "shield_turn": [("x", -90.0)]},   # Aran: straight wrist; round 3: shield upright
-    "rafiel": {"wings": "bind", "hide_wings": True, "arm_r_rest": "both"}, "rieusion": {"wings": "idle"},   # Rafiel folded, Reyson spread
+    "soldier1~": {"no_shield": True, "shield_turn": [("x", -90.0), ("y", 15.0)]},   # Aran: straight wrist; round 3: shield upright
+    "rafiel": {"wings": "bind", "hide_wings": True, "arm_r_rest": "in_all"}, "rieusion": {"wings": "idle"},   # Rafiel folded, Reyson spread
     "sworder3_r": {"stand_yaw": 45.0}, "sworder3_w": {"stand_yaw": 45.0},   # Lucia, Mia: front-left -> front
-    "soldier3_u": {"arm_down": True},   # Tauroneo: shield arm like Aran (round 4: shield over his head) (round 4: the shield stood above his head)
+    "soldier3_u": {"battle_motions": True},   # Tauroneo: shield arm like Aran (round 4: shield over his head) (round 4: the shield stood above his head)
     "mage2_w_s": {"arm_r_rest": True},   # Soren: right arm relaxed when standing (round 4)
     "thief2_s": {"arm_l_from": "thief3_s"},              # Sothe: left arm like Whisper (round 3)
-    "kainegis": {"cloth_bind": True},                    # Caineghis: cape hangs straight (round 3)
+    "kainegis": {"cloth_bind": True, "cloth_r4": True},                    # Caineghis: cape hangs straight (round 3)
+    "sanaki": {"cloth_r4": True},
+    "magef": {"battle_motions": True},
+    "thief2_h": {"arm_r_rest": "left"},
+    "nasir": {"cape_back": 0.6}, "priest3_k": {"cape_back": 0.25},   # round 6: back / shoulder through the cape
+    "p_knight2_m": {"weapon_turn": [("x", -90.0)]},   # v055: lance tip down, not through the cape (round 6)   # Heather: right hand off the hair (round 6)
+    "d_knight3_j": {"weapon_turn": [("z", -30.0)]},   # v030: axe blade down (round 6)   # Ilyana: arms close to the body (round 6)   # round 6: Black Knight, Sanaki, Caineghis as in round 4
     "fighter2_b": {"weapon": 1.3}, "fighter3_b": {"weapon": 1.3},   # Boyd: axe a bit bigger
 }
 CLOTH_WORLD = os.environ.get("BM_CLOTH", "world") == "world"
@@ -696,7 +702,8 @@ class Retarget:
         if CLOTH_WORLD and base is not None:
             s0 = base.sample(base.start_frame)
             nodes = self.b.nodes
-            if getattr(self, "cloth_bind", False) or CLOTH_BIND:
+            r4_ = getattr(self, "cloth_r4", False)   # (round 6: Enzo wanted these as in round 4)
+            if getattr(self, "cloth_bind", False) or (CLOTH_BIND and not r4_):
                 # review (Caineghis: the cape chain stayed blown out sideways): cloth below the
                 # roots keeps the bind pose (hanging straight) instead of the idle's
                 def under_cloth(i):
@@ -712,7 +719,7 @@ class Retarget:
                     self.held.pop(i, None)
                 s0 = {k: v for k, v in s0.items() if k not in drop}
             iw = self.b.world_matrices(s0)
-            if CLOTH_BIND:
+            if CLOTH_BIND and not getattr(self, "cloth_r4", False):
                 # round-4 review (Heather, Ilyana: capes spread wide like in the battle stance):
                 # the cloth roots start from the bind pose too, where capes and skirts hang
                 # straight; the battle idle blows them out
@@ -758,6 +765,8 @@ class Retarget:
                 # all cloth roots on one upper-body joint turn together, keeping the cape's
                 # shape; skirt pieces on the hips each on their own (the legs push them apart)
                 gid = ("g", p) if nodes[p].name != "Hips" else ("s", i)
+                if r4_:
+                    gid = ("p", i)
                 raw.append((i, p, h, rel0, tw, at, gid))
             groups = {}
             for r in raw:
@@ -787,6 +796,10 @@ class Retarget:
                             # side skirts lie out over the horse's flanks and back (they hung
                             # straight down into the horse's body)
                             want_d = norm([math.copysign(MOUNT_SKIRT_OUT, at[0]), -1.0, -MOUNT_SKIRT_BACK])
+                    if getattr(self, "cape_back", 0) and nodes[p].name != "Hips" and not getattr(self, "mounted", False):
+                        # round 6 (Nasir: his stooped back went through the cape): the cape hangs
+                        # a little away from the back
+                        want_d = norm([want_d[0], want_d[1], want_d[2] - self.cape_back])
                     G = align(d, want_d)
                 # front or back piece (where it hangs from, around the hips): the legs swing into it
                 hz = math.hypot(at[0], at[2])
@@ -796,7 +809,7 @@ class Retarget:
                     side = (0, -1)   # a cape on the back: swing back only, not sideways
                 for i, p_, h, rel0, tw_i, _, _ in rs:
                     Gi = G
-                    if CAPE_CLOSE > 0 and gid[0] == "g" and not getattr(self, "mounted", False) \
+                    if CAPE_CLOSE > 0 and gid[0] == "g" and not getattr(self, "mounted", False) and not r4_ \
                             and math.sqrt(sum(x * x for x in tw_i)) > 1e-3:
                         # round 5 (Ilyana: the bind cape fans out like wings): each piece hangs a
                         # little closer to straight down, the cape closes around the body
@@ -822,7 +835,7 @@ class Retarget:
                             j = nodes[j].parent
                         if ft is not None and j is not None and j >= 0:
                             # (the UpLeg's own offset from the hips first: angles from the cloth pivot)
-                            legs.append([(j, h, pos(nodes[j].local_matrix()), False)] + list(reversed(path)))
+                            legs.append(([] if r4_ else [(j, h, pos(nodes[j].local_matrix()), False)]) + list(reversed(path)))
                     self.cloth_legs[h] = legs
                     if os.environ.get("BM_DEBUG_CLOTH"):
                         print("cloth legs", nodes[h].name, legs)
@@ -944,7 +957,7 @@ class Retarget:
                         if knee or j == path[-1][0]:
                             # round 5: seen from the cloth's pivot (capes hang from the shoulders:
                             # measured from the hips they swung out far too much)
-                            lv.append([sum(yt[r][c] * v[c] for c in range(3)) - at[r] for r in range(3)])
+                            lv.append([sum(yt[r][c] * v[c] for c in range(3)) - (0 if getattr(self, "cloth_r4", False) else at[r]) for r in range(3)])
                 angz = lambda v: math.degrees(math.atan2(v[2], -v[1]))
                 angx = lambda v: math.degrees(math.atan2(v[0], -v[1]))
 
@@ -1330,6 +1343,8 @@ class MountRetarget(Retarget):
         # wyverns are drawn at WYVERN_SIZE: their riders get scaled up to infantry height
         rs = FOOT_SIZE / WYVERN_SIZE if kind == "dragon" else RIDER_SCALE
         self.scaled = {rider_hips: rs} if rider_hips is not None else {}
+        if os.environ.get("BM_SCALE_NODE") and rider_hips is not None:   # (test: where a scale shows in game)
+            self.scaled = {bscene.nodes[rider_hips].parent if os.environ["BM_SCALE_NODE"] == "up" else min(i for i in rider_b if bscene.nodes[i].name == os.environ["BM_SCALE_NODE"]): rs}
         self._finish(base)
         # the rider sits on the saddle (2026-12-18 review: riders floated in front of or behind the
         # saddle, or sank into the horse, whenever the mount's hips moved or turned): the rider hips
@@ -1705,6 +1720,25 @@ def review_hand(rt, rv):
                 rt.fixed_rot = getattr(rt, "fixed_rot", {})
                 rt.fixed_rot[i] = euler_xyz(R)
                 break
+    wt = rv.get("weapon_turn")
+    if os.environ.get("BM_WEAPON_TURN"):
+        wt = [(a[0], float(a[1:])) for a in os.environ["BM_WEAPON_TURN"].split(",")]
+    if wt:
+        # round 6 (pegasus knight: the lance's butt went back through the cape): turn the
+        # weapon node in the right hand about its own axes
+        for i, n in enumerate(rt.b.nodes):
+            if n.name == "_r_hand_":
+                R = rot(n.local_matrix())
+                for axis, deg in wt:
+                    k = "xyz".index(axis)
+                    c_, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+                    M = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+                    a, b = [(1, 2), (2, 0), (0, 1)][k]
+                    M[a][a], M[a][b], M[b][a], M[b][b] = c_, -s_, s_, c_
+                    R = mul(R, M)
+                rt.fixed_rot = getattr(rt, "fixed_rot", {})
+                rt.fixed_rot[i] = euler_xyz(R)
+                break
     turn = rv.get("hand_turn")
     if not turn or "LeftHand" not in rt.bi:
         return
@@ -2062,6 +2096,8 @@ def main():
         try:
             kind = mount_kind(ms, bs)
             Retarget.cloth_bind = bool(REVIEW.get(mid, {}).get("cloth_bind"))
+            Retarget.cloth_r4 = bool(REVIEW.get(mid, {}).get("cloth_r4"))
+            Retarget.cape_back = float(os.environ.get("BM_CAPE_BACK", REVIEW.get(mid, {}).get("cape_back", 0.0)))
             if bkind:
                 rt = Retarget(ms, bs, base, BEAST_JOINTS[bkind], (BEAST_ROOT[bkind], "Hips"))
             elif kind:
@@ -2113,19 +2149,32 @@ def main():
                                       "LeftForeArm": (nm_["LeftHand"], [0.2, -1.0, 0.35])})
                 rt.arm_rest_r["RightArm"] = (nm_["RightForeArm"], [-0.3, -1.0, 0.0])
                 rt.arm_rest_r["RightForeArm"] = (nm_["RightHand"], [-0.2, -1.0, 0.35])
+            if rv.get("arm_r_rest") == "left":   # (Heather: her left hand stood at her hair)
+                rt.arm_rest_r = {"LeftArm": (nm_["LeftForeArm"], [0.25, -1.0, 0.0]),
+                                 "LeftForeArm": (nm_["LeftHand"], [0.15, -1.0, 0.35])}
+            if rv.get("arm_r_rest") in ("in", "in_all"):
+                # round 6 (Ilyana, Rafiel: arms close to the body, under the cloak as on the map)
+                ux, fx, fz = [float(v) for v in os.environ.get("BM_ARM_IN", "0.1,0.05,0.3").split(",")]
+                rt.arm_rest_r = {"LeftArm": (nm_["LeftForeArm"], [ux, -1.0, 0.0]),
+                                 "LeftForeArm": (nm_["LeftHand"], [fx, -1.0, fz]),
+                                 "RightArm": (nm_["RightForeArm"], [-ux, -1.0, 0.0]),
+                                 "RightForeArm": (nm_["RightHand"], [-fx, -1.0, fz])}
+            rt.arm_rest_all = rv.get("arm_r_rest") in ("in_all", "left")
         if len(rt.pairs) < a.min_joints:
             print("%s <- %s: skipped (%d joints mapped)" % (mid, bid, len(rt.pairs)))
             continue
         od = os.path.join(a.out, mid)
         os.makedirs(od, exist_ok=True)
         n = 0
-        for name, raw in motions(a.files, mdir).items():
+        # round 6 (Tauroneo: his rigid map arms cannot drive the battle arms, the retargeted pose
+        # looked twisted): battle_motions = no files, the game plays the battle motions instead
+        for name, raw in ([] if rv.get("battle_motions") else motions(a.files, mdir).items()):
             try:
                 anim = gmodel.GAnim(raw)
                 # walk clips: feet on the map footprints (frame(ik=True), _foot_ik)
                 rt.javelin_clip = isinstance(rt, Retarget) and rt.javelin_turned(anim)
                 if getattr(rt, "arm_rest_r", None):
-                    rt.arm_down = None if name.startswith(("move", "walk")) else rt.arm_rest_r
+                    rt.arm_down = None if name.startswith(("move", "walk")) and not getattr(rt, "arm_rest_all", False) else rt.arm_rest_r
                 if rv.get("arm_l_from") and (rv.get("arm_l_all") or name.startswith(("wait", "twait"))):
                     anim = ArmFrom(anim, ms, a.files, rv["arm_l_from"], name)
                 rt.arm_src = None

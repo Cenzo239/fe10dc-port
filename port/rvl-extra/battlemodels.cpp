@@ -247,9 +247,13 @@ bool endsWith(const std::string& s, const char* t) {
    <dir>/<map model>/<motion>.ga, dir = $FE10_BATTLE_MODELS_MOTIONS or
    <user dir>/mods/battle-models/motions (while that mod is on); used unless
    map.battle_models_motions = battle. Missing files fall back to the battle motions. */
+}  // namespace
+FILE* fe10_fopen_utf8(const std::string& path);   /* dvd_rvl.cpp */
+namespace {
 std::string gMotionDir;
 bool readHost(const std::string& path, Bytes& out) {
-    FILE* f = fopen(path.c_str(), "rb");
+    /* (UTF-8 host names: on Windows Fiona's knight1_sp_ｆ never found its motions) */
+    FILE* f = fe10_fopen_utf8(path);
     if (!f) return false;
     fseek(f, 0, SEEK_END);
     long n = ftell(f);

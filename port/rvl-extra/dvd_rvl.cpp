@@ -189,6 +189,8 @@ int32_t lookupHost(const std::string& path) {
 
 /* Shift-JIS game name (FST / FE10AnimData strings) -> host UTF-8 form */
 std::string fe10_dvd_host_name(const std::string& sjis) { return hostName(sjis); }
+/* fopen of a UTF-8 host path (Windows: _wfopen; the battle-models mod's motion folders, Fiona's knight1_sp_\uFF46) */
+FILE* fe10_fopen_utf8(const std::string& path) { return openUtf8Read(path); }
 
 /* The game calls the DVD API from its main thread and from the file loader thread, and the
    battle-models mod replaces entries from whichever thread opens a folder first: the open-file
