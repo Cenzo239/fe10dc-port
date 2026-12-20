@@ -264,14 +264,21 @@ How to start
 
 The game starts in fullscreen. F11 (or Alt+Return) switches between fullscreen and a window.
 
-Everything the game writes (settings, saves, the unpacked disc, mods, logs):
-  %APPDATA%\Radiant Dawn
-It stays when you delete or update the game. Set FE10_USER_DIR to use another folder.
+Where things are
+  Save files: %APPDATA%\Radiant Dawn\nand (backups in save_backups beside it). They stay when
+  you delete or update the game.
+  Everything else (settings, controls, mods, the unpacked disc, logs): the folder "Radiant Dawn
+  Data" next to fe10_host.exe. Put it next to the new fe10_host.exe when you update, or the
+  game asks for your disc and offers to build the mods again. Where the game cannot write
+  there (or the folder is missing) it uses %APPDATA%\Radiant Dawn for this too.
 
 License: see LICENSE (CC0 1.0). The game itself belongs to its owners and is not included.
 '@
     Set-Content -LiteralPath (Join-Path $OutDir "README.txt") -Value ($readme -replace "`r?`n", "`r`n") -Encoding ASCII
 
+    # portable by default (host_main.cpp winDefaultDirs): settings, mods and the game files stay in
+    # this folder next to the game; the saves always go to %APPDATA%\Radiant Dawn\nand
+    New-Item -ItemType Directory -Force -Path (Join-Path $OutDir "Radiant Dawn Data") | Out-Null
     # --- checks: no bytes of the game, no folders of this machine --------------------------------
     $leaf = [regex]::Escape((Split-Path $OutDir -Leaf))
     & $Python -I (Join-Path $Root "tools\port\check_release.py") --dol (Join-Path $Root "orig\RFEE01\sys\main.dol") `

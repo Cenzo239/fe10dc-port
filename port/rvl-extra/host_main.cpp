@@ -198,23 +198,51 @@ static const char* appBundleSetup(void) {
 #endif
 
 #ifdef _WIN32
+/* The user folder: %APPDATA%\Radiant Dawn. Portable mode (as the Linux package and the Path of
+   Radiance port): a folder "Radiant Dawn Data" next to fe10_host.exe (the release zip has one)
+   holds settings, mods and the game files instead, when the program can write there (else the
+   user folder is used, e.g. under Program Files). The saves (nand\, save_backups beside it, the
+   PoR save store) always stay in the user folder: they never travel with, or get lost with, the
+   program folder. */
+static bool winWritable(const std::string& dir) {
+    std::string t = dir + "\\.fe10-write-test";
+    HANDLE h = CreateFileA(t.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(h);
+    return true;
+}
 static void winDefaultDirs(void) {
+    const char* ad = getenv("APPDATA");
+    const std::string home = std::string((ad && *ad) ? ad : ".") + "\\Radiant Dawn";
+    bool portable = false;
+    std::error_code ec;
     if (!getenv("FE10_USER_DIR")) {
-        const char* ad = getenv("APPDATA");
-        std::string base = (ad && *ad) ? std::string(ad) : ".";
-        std::string user = base + "\\Radiant Dawn";
-        std::error_code ec;
-        std::filesystem::create_directories(user, ec);
-        _putenv_s("FE10_USER_DIR", user.c_str());
+        char raw[MAX_PATH];
+        DWORD n = GetModuleFileNameA(nullptr, raw, sizeof raw);
+        if (n > 0 && n < sizeof raw) {
+            std::string exe(raw, n);
+            std::string port = exe.substr(0, exe.find_last_of("\\/")) + "\\Radiant Dawn Data";
+            if (std::filesystem::is_directory(port, ec)) {
+                if (winWritable(port)) {
+                    _putenv_s("FE10_USER_DIR", port.c_str());
+                    portable = true;
+                    fprintf(stderr, "fe10: portable mode: %s (saves stay in %s\\nand)\n", port.c_str(), home.c_str());
+                } else {
+                    fprintf(stderr, "fe10: %s is not writable: using %s\n", port.c_str(), home.c_str());
+                }
+            }
+        }
+    }
+    if (!getenv("FE10_USER_DIR")) {
+        std::filesystem::create_directories(home, ec);
+        _putenv_s("FE10_USER_DIR", home.c_str());
     }
     if (!getenv("FE10_NAND_DIR")) {
         const char* u = getenv("FE10_USER_DIR");
-        if (u && *u) {
-            std::string nand = std::string(u) + "\\nand";
-            std::error_code ec;
-            std::filesystem::create_directories(nand, ec);
-            _putenv_s("FE10_NAND_DIR", nand.c_str());
-        }
+        std::string nand = portable ? home + "\\nand" : std::string(u && *u ? u : ".") + "\\nand";
+        std::filesystem::create_directories(nand, ec);
+        _putenv_s("FE10_NAND_DIR", nand.c_str());
     }
 }
 
