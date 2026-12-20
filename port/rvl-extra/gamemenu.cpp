@@ -591,6 +591,7 @@ int gRepeatAct = -1, gRepeatFrames;
 int gOpenHow;
 float gLastMouseX = -1, gLastMouseY = -1;
 int gAnim;   /* frames since open (fade/slide in) */
+bool gDrawn; /* this frame's menu was drawn (FE10_TRACE_MENU reports frames without it: flicker) */
 
 void go(int page) {
     gStack.push_back(gPage);
@@ -607,11 +608,11 @@ void rowsMain(GRows& r) {
         r.push_back(s);
     };
     sec(1, "Resolution, aspect ratio, anti-aliasing, VSync, battle models on the map.");
-    sec(2, "HD textures per category and the button icons.");
-    sec(3, "Installed mods and their variants (fonts, battle models, ...).");
-    sec(4, "Turbo button and the speed of battles, enemy phases and windows.");
-    sec(5, "Battle animations, instant text, auto-advance, skipping read dialogue.");
-    sec(6, "Danger zone, hidden items, treasure.");
+    sec(2, "Load HD Textures, the texture categories, sharp fonts and button icons.");
+    sec(3, "Battle models settings (generate them here), refined map props and other installed mods.");
+    sec(4, "Turbo button and the speed of battles, enemy phases and the EXP and level-up animation.");
+    sec(5, "Instant text, auto-advance and the danger zone.");
+    sec(6, "Hidden items and treasure.");
     sec(7, "Undo your last actions on the map.");
     sec(8, "How level-ups decide stat gains.");
     sec(9, "Mouse, controller layout and button bindings.");
@@ -743,17 +744,25 @@ struct Layout {
     float sc, rowH, helpY;
 };
 
-void drawAndHandle(bool drawUi) {
+/* input: false = draw only (the frame in which a page was opened or left: the new page is drawn
+   right away, so the menu never misses a frame and does not flicker) */
+void drawAndHandle(bool drawUi, bool input = true) {
     GRows rows;
     kPages[gPage].build(rows);
     if (rows.empty()) rows.push_back(grow_info("(nothing here)"));
     int& sel = gSel[gPage];
     if (sel < 0 || sel >= (int)rows.size() || !selectable(rows[sel])) sel = firstSel(rows);
 
+    ImGuiIO& io = ImGui::GetIO();
+    int oldPage = gPage;
+    /* the page changed by this frame's input: draw the new one in the same frame */
+    auto redraw = [&] {
+        if (fe10_mods_menu_open() && !gClassic) drawAndHandle(drawUi, false);
+    };
+    if (input) {
     /* ---- input: actions with auto-repeat for the directions ---- */
     uint32_t now = fe10_input_actions();
     if (gAnim == 0) gPrev = now;   /* whatever opened the menu is not a press inside it */
-    ImGuiIO& io = ImGui::GetIO();
     bool mouseClick = io.MouseDown[0] || io.MouseReleased[0];
     int dir = 0;
     {
@@ -770,7 +779,6 @@ void drawAndHandle(bool drawUi) {
         if (held < 0) gRepeatAct = -1;
     }
     int oldSel = sel;
-    int oldPage = gPage;
     if (dir == FE10_ACT_UP + 1) sel = step(rows, sel, -1);
     else if (dir == FE10_ACT_DOWN + 1) sel = step(rows, sel, 1);
     else if (dir == FE10_ACT_LEFT + 1 || dir == FE10_ACT_RIGHT + 1) {
@@ -780,7 +788,9 @@ void drawAndHandle(bool drawUi) {
     else if (edge(now, FE10_ACT_CONFIRM) && !mouseClick) activate(rows[sel]);
     if (sel != oldSel) sound("SFX_SYS_CURSOR_WINDOW_MOVE1");
     gPrev = now;
-    if (gPage != oldPage || !fe10_mods_menu_open() || gClassic) return;   /* drawn next frame */
+    if (gPage != oldPage) return redraw();
+    if (!fe10_mods_menu_open() || gClassic) return;
+    }
 
     /* ---- layout ---- */
     ImVec2 ds = io.DisplaySize;
@@ -802,7 +812,7 @@ void drawAndHandle(bool drawUi) {
     float titleY = L.y0 + 24 * u;
     L.rowTop = titleY + gFont.lineH * u * 1.35f + 10 * u;
     float helpSc = u * 0.92f;
-    float helpLines = 2;
+    float helpLines = 3;   /* three lines: the longer help texts (danger zone button, generator) fit */
     L.helpY = L.y1 - 50 * u - helpLines * gFont.lineH * helpSc;
     L.rowBot = L.helpY - 8 * u;
     float labelX = L.x0 + 50 * u, valR = L.x1 - 34 * u;
@@ -845,9 +855,12 @@ void drawAndHandle(bool drawUi) {
     scroll = std::clamp(scroll, 0.f, std::max(0.f, total - area));
 
     /* ---- mouse: hover selects, click activates, arrows step, wheel scrolls ---- */
+    if (input) {
     ImVec2 mp = io.MousePos;
     if (gAnim == 0) gLastMouseX = mp.x, gLastMouseY = mp.y;   /* a resting pointer selects nothing */
-    bool moved = mp.x != gLastMouseX || mp.y != gLastMouseY;
+    /* a pointer that only becomes known (outside the window until now) has not moved */
+    bool known = mp.x > -1e6f && gLastMouseX > -1e6f;
+    bool moved = known && (mp.x != gLastMouseX || mp.y != gLastMouseY);
     gLastMouseX = mp.x, gLastMouseY = mp.y;
     int hover = -1;
     if (mp.x >= L.x0 && mp.x <= L.x1 && mp.y >= L.rowTop && mp.y <= L.rowBot)
@@ -883,9 +896,12 @@ void drawAndHandle(bool drawUi) {
         int ns = step(rows, sel, d);
         if (ns != sel) sel = ns, sound("SFX_SYS_CURSOR_WINDOW_MOVE1");
     }
-    if (!drawUi || gPage != oldPage || !fe10_mods_menu_open() || gClassic) return;
+    if (gPage != oldPage) return redraw();
+    }
+    if (!drawUi || !fe10_mods_menu_open() || gClassic) return;
 
     /* ---- draw ---- */
+    gDrawn = true;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     float fade = std::min(1.f, (gAnim + 1) / 8.f);
     dl->AddRectFilled(ImVec2(0, 0), ds, IM_COL32(0, 0, 0, (int)(110 * fade)));
@@ -1257,7 +1273,10 @@ void fe10_gamemenu_frame(int drawUi) {
     if (!open || gClassic) return;
     if (drawUi && (!gArt.loaded || gArt.sig != texSignature())) loadArt();
     if (!gArt.loaded) return;   /* no ImGui frame yet */
+    gDrawn = false;
     drawAndHandle(drawUi != 0);
+    if (getenv("FE10_TRACE_MENU") && drawUi && !gDrawn && fe10_mods_menu_open() && !gClassic)
+        fprintf(stderr, "fe10-menu: frame %d without the menu (flicker)\n", gAnim);
     if (getenv("FE10_TRACE_MENU")) {
         static int lastPage = -1, lastSel = -1;
         if (gPage != lastPage || gSel[gPage] != lastSel) {

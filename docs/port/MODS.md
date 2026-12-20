@@ -47,7 +47,11 @@ Unknown keys survive a save, so older and newer builds can share the file.
 
 ## Adding texture packs (texpack.cpp, 2026-11-28)
 
-Mod menu "Mods": **Add texture pack...** (osascript Folder/ZIP dialog, then
+Since 2026-12-20 the menu entry is **Textures > Load HD Textures** (modtools.cpp, MOD_MENU.md
+"Rework"): the chosen folder is used in place (`[textures] hd_folder`), nothing is copied. The
+copy installer below remains for `--fe10-install-texpack`.
+
+Formerly mod menu "Mods": **Add texture pack...** (osascript Folder/ZIP dialog, then
 `fe10_texpack_install` on a worker thread: the folder is copied with `cp -cRL` (APFS clone), a
 ZIP extracted with `ditto -x -k`, into `<mods>/<name>/textures/` plus a `mod.ini`; a pack that
 already has `textures/` keeps its layout; nothing is installed without at least one
@@ -239,15 +243,15 @@ Everything defaults to the original behaviour; all switches are live.
 
 | settings.ini | values (default first) | how |
 |---|---|---|
-| `speed.map` | original, fast | the 13 Game Speed readers of the map movers (rE) read the option through `FE10_GAMESPEED` → `fe10_gamespeed()`, which reports "Fast" (2) |
+| `speed.map` | original, fast (not in the menu since 2026-12-20) | the 13 Game Speed readers of the map movers (rE) read the option through `FE10_GAMESPEED` → `fe10_gamespeed()`, which reports "Fast" (2) |
 | `speed.battle` | 1, 1.5, 2, 3 | clock factor (as the turbo key, `fe10_input_set_scene_speed`) while proc `E_BMainSeq2` (script 0x8038224C, the 3D battle scene) runs |
 | `speed.enemy` | 1, 2, 3, 5 | ... for the whole phase of another army (`E_BMapMain` runs and the phase side lbl_803CAB38+0x11 is not the player), its battle scenes and EXP windows included (the higher of the two factors). At 3x and 5x outside battle scenes only every 3rd / 5th frame is drawn (dynamic render skip, `fe10_gfx_set_scene_render_every`, gx_aurora.cpp), so the host draws ~60 frames a second; vsync is off while any scene factor is above 1 |
 | `speed.enemy_button` | off, on (off since 2026-12-14: pressing A out of habit left the enemy phase at 2x or more for good) | during another army's phase each press of Confirm (Wii 2: controller A, Return) steps `speed.enemy` 1 → 2 → 3 → 5 → 1 and saves it, so the next enemy phase runs at the same speed. Presses are read from what the game sees on channel 0 (`fe10_pad_trig_take`, fe10_KPADRead). Ignored while text is on screen, while the EXP bar / level-up runs, while the mod menu is open and for the bot. Badge "Enemy phase Nx" top right during the phase while above 1x, and 2 s after every press |
 | `speed.windows` | 1, 2, 3 | ... while `E_ExpWindow` / `E_GrowSeq` (EXP bar, level-up) run |
-| `battle.anims` | game, map, off | fn_801220A0 replaces the Attack Animations option (before the "at home" and By Unit rules) |
+| `battle.anims` | game, map, off (not in the menu since 2026-12-20) | fn_801220A0 replaces the Attack Animations option (before the "at home" and By Unit rules) |
 | `text.instant` | off, on | fn_80148D44 prints whole pages and fn_80151DE8 skips `[W]` pauses, as Message Speed "Max" |
 | `text.auto` | off, slow, normal, fast | fn_80151AA0 (`[A]` wait) gives its wait proc (fn_801519B8, advances when its counter reaches 1) a timeout: 75/45/20 frames + 5/4/2 frames per character printed on the page |
-| `text.skip_read` | off, on | each conversation text is hashed (FNV-1a 64) when it starts (fn_8014BC80, fn_8014BED4, fn_8014C148) and added to `$FE10_USER_DIR/read_text.bin` when the next text starts or the Talk proc is gone; a text already in the set makes fn_8014D220 act as if the skip button (pad 0x800, Wii 1; see INPUT.md "Game pad bits") was pressed, so the game's own skip runs (flag rules such as `[sd]` still apply) |
+| `text.skip_read` | off, on (not in the menu since 2026-12-20) | each conversation text is hashed (FNV-1a 64) when it starts (fn_8014BC80, fn_8014BED4, fn_8014C148) and added to `$FE10_USER_DIR/read_text.bin` when the next text starts or the Talk proc is gone; a text already in the set makes fn_8014D220 act as if the skip button (pad 0x800, Wii 1; see INPUT.md "Game pad bits") was pressed, so the game's own skip runs (flag rules such as `[sd]` still apply) |
 | `map.danger_zone` | off, on | fn_80117A84 (part of the per-move grid rebuild fn_80114D00) marks the threat area of every enemy unit as if the player had marked each one (unit flag 0x800, the game's own orange-bordered tiles drawn by fn_8013F3D8). Only armies hostile to the player are marked: the game's own filter (fn_8010E41C mode 1) is "hostile to the side whose phase it is", which without this check marked the player's own units during the enemy phase. Like single marks, the zone is hidden during the enemy phase. Switching it calls fn_80114D00 at the next free map cursor of the player phase |
 | `map.danger_color` | yellow (default), green, pink, white, original | colour register 4 of the marked-area pass (rL fn_8013F238, restored after the hidden-items veil in fn_8013F3D8) while the global danger zone is on (`fe10_danger_rgb`). The game draws marked areas in 0xFF6000, nearly the orange of a selected enemy's attack tiles; `original` keeps it. Single marked enemies with the zone off stay orange. Applies at once, no rebuild of the area |
 | `map.battle_models_on_map` | off, on | Prototype, restart needed: chosen map units are drawn with their battle-scene model (zu/) instead of the map model (ymu/); see [BATTLE_MODELS.md](BATTLE_MODELS.md). `map.battle_models_scale` (default 1.8) and `map.battle_models_units` (`<ymu>=<zu>:<weapon pak>,...`) tune it; `map.battle_models_motions` = map (default: map-model motions retargeted by tools/mods/battle_retarget.py, mod folder `battle-models/motions`) or battle; env `FE10_BATTLE_MODELS=0/1`, `FE10_BATTLE_MODELS_SCALE`, `FE10_BATTLE_MODELS_UNITS`, `FE10_BATTLE_MODELS_MOTIONS`; `map.battle_models_weapons` = `<ymu>=<xwp>@<node>[*scale],...` overrides the weapon of the equipped item |

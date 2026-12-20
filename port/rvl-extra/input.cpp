@@ -22,7 +22,7 @@
      dpad = sideways | upright            how screen directions map onto the remote d-pad
      [speed]
      turbo_factor = 3                     2..4 (also 1.5), max = fast forward (muted)
-     turbo_mode = hold | toggle
+     turbo_mode = toggle | hold           (default toggle)
 
    Threads: SDL events arrive on the main thread (fe10_gfx_pump -> fe10_input_event); the game
    thread reads the mask in fe10_KPADRead. One mutex guards the state. While the mod menu is
@@ -324,7 +324,7 @@ void loadBindings() {
     std::string f = fe10_setting("speed.turbo_factor", "3");
     gTurboFactor = f == "max" ? 0.f : (float)atof(f.c_str());
     if (gTurboFactor < 1.f && f != "max") gTurboFactor = 3.f;
-    gTurboToggleMode = strcmp(fe10_setting("speed.turbo_mode", "hold"), "toggle") == 0;
+    gTurboToggleMode = strcmp(fe10_setting("speed.turbo_mode", "toggle"), "hold") != 0;   /* default toggle (2026-12-20) */
     gHoldMs = fe10_setting_int("input.menu_hold", 500);
     if (gHoldMs < 0) gHoldMs = 0;
     gChordIns.clear();
@@ -1099,6 +1099,12 @@ GRow reloading(GRow r) {
 }
 } // namespace
 
+/* the bound inputs of an action as menu text (col 0 keyboard, 1 controller), e.g. for help lines */
+std::string fe10_input_bind_text(int a, int col) {
+    std::lock_guard lk{gMtx};
+    return bindText(a, col);
+}
+
 void fe10_rows_turbo(GRows& r) {
     r.push_back(reloading(grow_choice("Turbo speed", "speed.turbo_factor", {"1.5", "2", "3", "4", "max"},
                                       {"1.5x", "2x", "3x", "4x", "Max"},
@@ -1111,7 +1117,8 @@ void fe10_rows_turbo(GRows& r) {
             if (std::fabs(gTurboFactor - kF[i]) < 0.01f) r.back().cur = i;
     }
     r.push_back(reloading(grow_choice("Turbo button", "speed.turbo_mode", {"hold", "toggle"}, {"Hold", "Toggle"},
-                                      "Hold: turbo while the button is held. Toggle: press once to switch on, again to switch off.")));
+                                      "Hold: turbo while the button is held. Toggle: press once to switch on, again to switch off.",
+                                      "toggle")));
     std::lock_guard lk{gMtx};
     r.push_back(grow_info("Turbo: " + bindText(FE10_ACT_TURBO, 0) + " / controller " + bindText(FE10_ACT_TURBO, 1)));
 }

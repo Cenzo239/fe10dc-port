@@ -237,13 +237,16 @@ if(FE10_HOST)
               rvl-extra/host_main.cpp rvl-extra/nand_host.cpp rvl-extra/heapcheck.cpp rvl-extra/fmt_gs.cpp rvl-extra/game_ps.cpp
               rvl-extra/snd_nw4r.cpp rvl-extra/snd_engine.cpp rvl-extra/snd_archive.cpp rvl-extra/snd_output.cpp rvl-extra/snd_fx.cpp
               rvl-extra/settings.cpp rvl-extra/gameplay.cpp rvl-extra/rewind.cpp rvl-extra/battlemodels.cpp rvl-extra/bmlineup.cpp rvl-extra/heapover.cpp rvl-extra/save_io.cpp rvl-extra/cloud.cpp rvl-extra/crashreport.cpp
-              rvl-extra/gamesetup.cpp rvl-extra/texpack.cpp)
+              rvl-extra/gamesetup.cpp rvl-extra/texpack.cpp
+              rvl-extra/modtools.cpp)
   target_include_directories(fe10_host_rt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_compile_options(fe10_host_rt PRIVATE ${FE10_COMMON} -DTARGET_PC=1 -fno-rtti)
   if(WIN32 OR FE10_LINUX)
     target_link_libraries(fe10_host_rt PRIVATE Zydis)
   endif()
   set(FE10_ICLOUD_CONTAINER "iCloud.local.fe10.host" CACHE STRING "iCloud container of the cloud saves (cloud.cpp)")
+  # modtools.cpp: "Generate Battle Models" runs tools/mods/build_battle_models.py from this checkout
+  set_source_files_properties(rvl-extra/modtools.cpp PROPERTIES COMPILE_DEFINITIONS "FE10_SOURCE_DIR=\"${FE10_ROOT}\"")
   set_source_files_properties(rvl-extra/cloud.cpp PROPERTIES COMPILE_DEFINITIONS "FE10_ICLOUD_CONTAINER=\"${FE10_ICLOUD_CONTAINER}\"")
   if(IOS)
     target_compile_definitions(fe10_host_rt PRIVATE FE10_IOS=1)

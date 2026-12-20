@@ -29,8 +29,8 @@ later Fire Emblem games. Code: `port/rvl-extra/rewind.cpp` (snapshots, restore, 
 [rewind]
 enabled = on          ; default off
 per_chapter = 3       ; 1..10, 0 = unlimited; default 3
-rng = new             ; new (default): repeating an attack can turn out differently
-                      ; same: the RNG goes back too, the same action gives the same result
+rng = same            ; same (default): the RNG goes back too, the same action gives the same result
+                      ; new: repeating an attack can turn out differently
 ```
 
 ## How it works

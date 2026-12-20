@@ -552,7 +552,7 @@ int fe10_rewind_limit(void) {
     int n = fe10_setting_int("rewind.per_chapter", 3);
     return n < 0 ? 0 : n;
 }
-int fe10_rewind_same_rng(void) { return strcmp(fe10_setting("rewind.rng", "new"), "same") == 0; }
+int fe10_rewind_same_rng(void) { return strcmp(fe10_setting("rewind.rng", "same"), "new") != 0; }   /* default keep (2026-12-20) */
 
 void fe10_rewind_map_start(int resume) {
     gResumed = true;

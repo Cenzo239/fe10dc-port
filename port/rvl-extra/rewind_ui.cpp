@@ -349,7 +349,8 @@ void fe10_rows_rewind(GRows& r) {
     n.enabled = on;
     r.push_back(n);
     GRow g = grow_choice("RNG afterwards", "rewind.rng", {"new", "same"}, {"Reroll", "Keep"},
-                         "Reroll: repeating an attack can turn out differently. Keep: the same action gives the same result.");
+                         "Reroll: repeating an attack can turn out differently. Keep: the same action gives the same result.",
+                         "same");
     g.cur = fe10_rewind_same_rng() ? 1 : 0;
     g.enabled = on;
     r.push_back(g);

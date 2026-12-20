@@ -23,7 +23,7 @@ void fe10_rewind_set_notify(void (*fn)(const char* text, int warn));   /* messag
 /* ---- settings.ini [rewind] ---- */
 int fe10_rewind_enabled(void);          /* enabled = on|off (default off) */
 int fe10_rewind_limit(void);            /* per_chapter = 1..10, 0 = unlimited (default 3) */
-int fe10_rewind_same_rng(void);         /* rng = new|same (default new) */
+int fe10_rewind_same_rng(void);         /* rng = same|new (default same: keep) */
 
 /* ---- state (game thread unless noted) ---- */
 void fe10_rewind_frame(void);           /* once per frame: snapshots at the free map cursor */

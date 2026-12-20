@@ -83,6 +83,28 @@ click = Cancel; the gauntlet stays the mouse pointer.
 Button Bindings: Left/Right picks the keyboard or controller column, Confirm waits for the next
 key or button (Esc or 6 s cancels), "Reset all bindings". Restart notes appear as orange rows.
 
+## Rework (2026-12-20)
+
+| Page | Change |
+|---|---|
+| all | Opening or leaving a page no longer skips a frame: `drawAndHandle` used to return after the input that changed the page ("drawn next frame"), so the dark backdrop and window vanished for one frame (visible flicker). Now the new page is drawn in the same frame (`redraw`, input off). `FE10_TRACE_MENU=1` logs "frame N without the menu (flicker)": 8 page changes gave 8 such frames before, 0 now. The help area has three lines (was two, longer texts were cut). |
+| Textures | **Load HD Textures**: the system folder dialog (`modtools.cpp`: osascript "choose folder" / SHBrowseForFolder / desktop portal), the chosen folder is used in place as mod `hd-folder` (`[textures] hd_folder`, priority 5): a Dolphin pack (`tex1_*`, any subfolders) or a mod-style `textures/` folder; nothing is copied. It is checked for `tex1_*.png/.dds` first; "Remove HD textures folder" forgets it. Texture-only mods of the mods folder (the HD pack) are listed here as toggles. **Sharp fonts** (Off / variants, restart) and **Button icons** moved here from Mods. |
+| Mods | Battle models: **Battle Models Settings** (the mod's on/off), below it **Generate Battle Models** (none installed) or **Regenerate Battle Models**: `tools/mods/build_battle_models.py` runs in the background with Python 3 (`modtools.cpp`, progress in the row, log `<user dir>/battle_models.log`), result = the approved final state (bmreview README), restart to use. |
+| Speed | "Units on the map" removed (key `speed.map` still read). "EXP and level-up" renamed **EXP and level-up animation**. Turbo button default **Toggle**. |
+| Text and Battles | "Battle animations" and "Skip read dialogue" removed (keys `battle.anims`, `text.skip_read` still read). **Danger zone** + colour moved here from Map; the help names the in-game button (Wii B tapped alone: the bound controller button and key, default Y / Triangle and E). |
+| Rewind | RNG afterwards default **Keep** (`rewind.rng = same`). |
+| Game Rules | Level-ups "Random" renamed **Random (original)**. |
+
+Battle model generator (`tools/mods/build_battle_models.py --files DISC --mods MODS`): all map
+models from `battle_retarget.py` in N parallel parts (CPU count - 1), then the Black Knight
+(`battle_retarget_bk.py`, `BM_RARM_DOWN=0.5`, line `ja*<size x REVIEW 1.1>^1.9`) and Sanaki
+(`battle_retarget_r1.py`) over them; old motions kept as `motions.bak_regen`. Check 2026-12-20:
+5.5 min on 10 cores, 200 models, every file and `units.txt` identical to the installed motions of
+the Mac app (2026-12-19 sync). The game finds the source folder by `FE10_SOURCE_DIR` (env, then
+`[mods] source_dir`, then the checkout it was built from, then parent folders of the executable).
+Tests: `FE10_BMGEN_ONLY=a,b` limits a run, `FE10_SET_AT="F:textures.hd_folder=PATH"` loads a
+folder like the dialog.
+
 ## Tests (2026-11-22, windowed, HD pack + sharp font, `FAST=0`)
 
 Screenshots: `../private/modmenu_controller/`.
@@ -109,6 +131,6 @@ events), `FE10_TRACE_MENU=1` (page/row changes), `FE10_MENU_PAGE=<title>` (open 
 - Mouse use of the new menu was checked only by code review (hover/click/wheel); no automated
   mouse test.
 - Base / preparation menus have no "Mod Settings" entry (Select+Start works there).
-- The help text area holds two lines; longer help texts are cut.
+- The help text area holds three lines; longer help texts are cut.
 - The game's own Options screen (map menu > Options) is unchanged; mod settings are not merged
   into it.

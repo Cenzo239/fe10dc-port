@@ -408,6 +408,7 @@ void complete(void* p) {
 extern "C" {
 
 void fe10_dvd_set_root(const char* files) { gRoot = files; }
+const char* fe10_dvd_root(void) { return gRoot.c_str(); }   /* the disc files/ folder (modtools.cpp) */
 
 void DVDInit(void) { loadFst(); }
 void DVDSetAutoFatalMessaging(int on) { (void)on; }

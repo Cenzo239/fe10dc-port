@@ -224,6 +224,12 @@ pages):
 | `refined-props` | round barrels, wheels and columns on the maps | ~10 min |
 | `battle-models` | map animations for "Battle models on the map" | ~1 h |
 
+The battle models can also be made from inside the game: mod menu → **Mods** → **Generate Battle
+Models** (or **Regenerate**) runs `tools/mods/build_battle_models.py` from this checkout with
+Python 3 in the background (all CPU cores, 5–60 minutes; the game keeps running, restart it
+afterwards). If the game was moved away from its source folder, set `[mods] source_dir = <checkout>`
+in `settings.ini`.
+
 The script installs Pillow, numpy and cairosvg (Windows: Pillow, numpy, xxhash, resvg_py) into
 `build/venv`.
 
@@ -244,15 +250,15 @@ replacement textures in **Dolphin's format** (`tex1_<w>x<h>_<hash>_<fmt>.png` or
 `tex1_<w>x<h>_<hash>_$_<fmt>` palette wildcards and `_mip<n>` mipmaps), so a Dolphin HD pack for
 *Radiant Dawn* (`RFEE01`) works as it is.
 
-- **In the game:** mod menu → **Mods** → **Add texture pack…**, then choose the pack's folder or
-  `.zip` file. It is copied into the mods folder (on macOS an APFS clone when it is on the same
-  disk, so a big pack costs no extra space) and turned on.
+- **In the game:** mod menu → **Textures** → **Load HD Textures**, then choose the pack's folder
+  (unzip a `.zip` pack first). The folder is used where it is, nothing is copied; **Remove HD
+  textures folder** forgets it again.
 - **By hand:** put the pack folder into the mods folder,
   `~/Library/Application Support/Radiant Dawn/mods/` or `%APPDATA%\Radiant Dawn\mods\` (**Mods** → **Open mods folder** shows it),
   then **Mods** → **Rescan mods folder** or restart. Any layout works: a Dolphin `RFEE01/` folder
   with subfolders, or a mod folder with `textures/portraits|illustrations|fonts|other/` and an
   optional `mod.ini` (name, description, `default = on|off`).
-- **Switching:** each pack is a row on the **Mods** page (on/off); the **Textures** page switches
+- **Switching:** each pack is a row on the **Textures** page (on/off), which also switches
   HD/original per category (portraits, illustrations, fonts, other), and **F2** flips everything
   between HD and original at once to compare.
 
