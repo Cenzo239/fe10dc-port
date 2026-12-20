@@ -1652,6 +1652,25 @@ static void fe10_locale_init(void);
 #ifdef _WIN32
 static HANDLE sMem1Map, sMem2Map;
 extern "C" void fe10_heapover_reserve(void);   /* heapover.cpp */
+/* The game window's fixed regions, held (reserved, no access) from the start of main until
+   fe10_host_init maps them: the first-start setup pages (setupui.cpp) run the GPU and the mod
+   builder before host init, and their allocations took 0x10000000 (HOSTMEM), so the game
+   stopped with "VirtualAlloc HOSTMEM ... failed (err 487)" right after "Build Mods" / "Skip"
+   (2026-12-21). The heap overflow regions are only ever reserved, so they are reserved for good. */
+static void* sHold[6];
+extern "C" void fe10_win_hold(void) {
+    const uint32_t r[6][2] = {{FE10_HOSTMEM_LO, FE10_HOSTMEM_HI}, {FE10_WIDE_LO, FE10_WIDE_HI},
+                              {0x80000000u, FE10_MEM1_HI}, {0xC0000000u, 0xC0000000u + (FE10_MEM1_HI - 0x80000000u)},
+                              {0x90000000u, FE10_MEM2_HI}, {0xD0000000u, 0xD0000000u + (FE10_MEM2_HI - 0x90000000u)}};
+    for (int i = 0; i < 6; i++)
+        sHold[i] = VirtualAlloc((void*)(FE10_WIN_BASE + r[i][0]), r[i][1] - r[i][0], MEM_RESERVE, PAGE_NOACCESS);
+    fe10_win = FE10_WIN_BASE;
+    fe10_heapover_reserve();
+}
+static void winReleaseHold(void) {
+    for (void*& p : sHold)
+        if (p) VirtualFree(p, 0, MEM_RELEASE), p = nullptr;
+}
 static void winAllocRegion(uint32_t lo, uint32_t hi, const char* label) {
     size_t sz = (size_t)(hi - lo);
     void* want = (void*)(fe10_win + lo);
@@ -1831,6 +1850,7 @@ void fe10_host_init(void) {
 #if __has_feature(address_sanitizer)
     VirtualFree((void*)0x80000000ull, 0, MEM_RELEASE);   /* tools/windows/asan_run.py kept the ASan shadow off the window */
 #endif
+    winReleaseHold();   /* the regions fe10_win_hold kept free since main started */
     winAllocRegion(FE10_HOSTMEM_LO, FE10_HOSTMEM_HI, "HOSTMEM");
     winAllocRegion(FE10_WIDE_LO, FE10_WIDE_HI, "WIDE");
     sMem1Map = winMapMirror(0x80000000u, 0xC0000000u, FE10_MEM1_HI - 0x80000000u, "MEM1");

@@ -209,6 +209,11 @@ extern "C" void fe10_heapover_reserve(void) {
    both regions are reserved at start (fe10_host_init) so that no later allocation of the process
    (GPU driver, mod textures) can take them; they are committed on first use. */
 extern "C" void fe10_heapover_reserve(void) {
+    /* called by fe10_win_hold (os_min.cpp) at the very start, before the setup pages' GPU
+       allocations, and again by fe10_host_init: once is enough */
+    static bool sDone;
+    if (sDone) return;
+    sDone = true;
     const uint32_t regions[][2] = {{kLo, kSize}, {kMem2ExtLo, kMem2ExtSize}};
     for (const auto& r : regions) {
         void* p = (void*)(fe10_win + r[0]);

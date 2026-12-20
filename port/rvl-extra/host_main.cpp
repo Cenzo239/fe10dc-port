@@ -85,6 +85,9 @@ extern const char* const fe10_ctor_names[];
 int fe10_game_main(void);
 extern "C" int fe10_crash_dialog_main(int argc, char** argv);   /* crashreport.cpp: the crash alert process */
 extern "C" int fe10_texpack_main(int argc, char** argv);        /* texpack.cpp: install an HD texture pack */
+#ifdef _WIN32
+extern "C" void fe10_win_hold(void);                            /* os_min.cpp */
+#endif
 void fe10_os_run_main(int (*fn)(void));
 void fe10_dvd_set_root(const char* files);
 }
@@ -382,6 +385,7 @@ int main(int argc, char** argv) {
         return fe10_texpack_main(argc, argv);
     }
 #ifdef _WIN32
+    fe10_win_hold();   /* os_min.cpp: keep the game window's regions free during the setup pages */
     winDefaultDirs();
 #elif defined(__linux__)
     linuxDefaultDirs();
