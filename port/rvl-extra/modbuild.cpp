@@ -78,7 +78,7 @@ Step gSteps[] = {
     {"icons", "Controller button icons", "Xbox, PlayStation and Switch glyphs in the button prompts"},
     {"props", "Rounder map props", "Round barrels, wheels and columns on the maps (a few minutes)"},
     {"models", "Battle models on the map",
-     "Units stand and walk on the map with their battle models (3 to 20 minutes, depending on the computer; also later from the mod menu)", false},
+     "Units stand and walk on the map with their battle models (3 to 20 minutes, depending on the computer; also later from the mod menu)"},
 };
 
 std::atomic<bool> gOpen{false};
