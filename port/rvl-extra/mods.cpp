@@ -449,10 +449,10 @@ void dangerMenu(bool& changed) {
 void mapMenu(bool& changed) {
     changed |= onOff("Hidden items", "map.hidden_items",
                      "Marks tiles with buried treasure (not found yet) with a soft golden glow. "
-                     "Spoiler: shows every hidden item in the chapter.");
+                     "Spoiler: shows every hidden item in the chapter.", 1);
     changed |= onOff("Always find treasure", "map.treasure_sure",
                      "A unit that waits on a tile with buried treasure always finds it. In the original game "
-                     "the search is a random roll and can fail.");
+                     "the search is a random roll and can fail.", 1);
 }
 void textMenu(bool& changed) {
     changed |= onOff("Instant text", "text.instant",
@@ -1248,9 +1248,9 @@ void fe10_rows_text(GRows& r) {
 
 void fe10_rows_map(GRows& r) {
     r.push_back(grow_toggle("Hidden items", "map.hidden_items",
-                            "Marks tiles with buried treasure with a soft golden glow. Spoiler: shows every hidden item."));
+                            "Marks tiles with buried treasure with a soft golden glow. Spoiler: shows every hidden item.", 1));
     r.push_back(grow_toggle("Always find treasure", "map.treasure_sure",
-                            "A unit that waits on buried treasure always finds it (normally a random roll)."));
+                            "A unit that waits on buried treasure always finds it (normally a random roll).", 1));
 }
 
 void fe10_rows_rules(GRows& r) {

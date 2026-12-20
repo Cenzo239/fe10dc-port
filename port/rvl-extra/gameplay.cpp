@@ -123,8 +123,8 @@ void refresh() {
         c.dangerRgb = strcmp(dc, "yellow") == 0 ? 0xFFE000u : strcmp(dc, "green") == 0 ? 0x30FF50u
                     : strcmp(dc, "pink") == 0 ? 0xFF40D0u : strcmp(dc, "white") == 0 ? 0xFFFFFFu : 0u;
     }
-    c.hidden = fe10_setting_bool("map.hidden_items", 0);
-    c.sure = fe10_setting_bool("map.treasure_sure", 0);
+    c.hidden = fe10_setting_bool("map.hidden_items", 1);
+    c.sure = fe10_setting_bool("map.treasure_sure", 1);
     c.enemy = factor("speed.enemy", 5.f);
     c.enemyButton = fe10_setting_bool("speed.enemy_button", 0);
     c.battle = factor("speed.battle");

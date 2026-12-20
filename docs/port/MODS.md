@@ -263,7 +263,7 @@ switch tests, e.g. `3000:map.danger_zone=on` from prologue_pp1).
 
 ## Hidden items (2026-11-21)
 
-`map.hidden_items` (off | on, default off; menu "Map" > "Hidden items"). Buried treasures
+`map.hidden_items` (off | on, default on; menu "Map" > "Hidden items"). Buried treasures
 are chapter-script events: kind 4 (area x0,y0,x1,y1,army,flag) whose flag name starts with the
 Shift-JIS text 埋宝 (埋宝１..), body `GetRndTreasure(item, flag)`; they fire only while the flag is
 unset (fn_8009F768). `fe10_hidden_begin()` (gameplay.cpp) walks the event list (fn_800C3BC8,
@@ -280,7 +280,7 @@ Found treasures vanish because the script sets the flag. Spoiler by nature (show
 Digging can fail: GetRndTreasure (startup.cmb) only works for force 0 and succeeds when unit
 field 0xC (UnitGet(u, 0xc)) >= GetRnd(101), or always on a tile with TT kind 0x15; only success
 calls `set(flag)`. A failed dig keeps the flag clear, so the veil stays, as the treasure does.
-`map.treasure_sure` (off | on, default off; menu "Map" > "Always find treasure"): fn_80097DF8
+`map.treasure_sure` (off | on, default on; menu "Map" > "Always find treasure"): fn_80097DF8
 (script GetTT) answers 1 for kind 0x15, which only GetRndTreasure asks, so v3 = rnd and the dig
 always succeeds (the game's own "sure" path; the following ClrTT finds no entry and does nothing).
 Tested 2026-11-21 from ch1_5_pp1 with the bot (Ilyana unit 25: turn 1 to 4,6, turn 2 to 3,3, Wait):
