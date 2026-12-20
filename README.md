@@ -68,7 +68,7 @@ never deletes them:
 - **Mac:** `~/Library/Application Support/Radiant Dawn`
 - **Windows:** `%APPDATA%\Radiant Dawn`
 - **Linux:** `~/.local/share/Radiant Dawn`, or a `Radiant Dawn Data` folder next to the AppImage
-  if you want it portable
+  if you want it portable (your saves still stay in `~/.local/share/Radiant Dawn`)
 
 ## Building it yourself
 

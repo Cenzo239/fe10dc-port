@@ -269,9 +269,13 @@ static void linuxDefaultDirs(void) {
             std::string port = beside.substr(0, sl) + "/Radiant Dawn Data";
             struct stat st;
             if (stat(port.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
-                setenv("FE10_USER_DIR", port.c_str(), 1);
-                portable = true;
-                fprintf(stderr, "fe10: portable mode: %s (saves stay in %s/nand)\n", port.c_str(), home.c_str());
+                if (access(port.c_str(), W_OK | X_OK) == 0) {
+                    setenv("FE10_USER_DIR", port.c_str(), 1);
+                    portable = true;
+                    fprintf(stderr, "fe10: portable mode: %s (saves stay in %s/nand)\n", port.c_str(), home.c_str());
+                } else {   /* e.g. next to an AppImage on a read-only medium: the user folder */
+                    fprintf(stderr, "fe10: %s is not writable: using %s\n", port.c_str(), home.c_str());
+                }
             }
         }
     }

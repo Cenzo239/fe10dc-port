@@ -149,7 +149,8 @@ The game opens the desktop's file chooser for your disc image (or `sys/main.dol`
 disc), extracts an image once to
 `~/.local/share/Radiant Dawn/game` and remembers it. Saves (`nand/`), `settings.ini`, mods, caches
 and crash reports go to `~/.local/share/Radiant Dawn` (`$XDG_DATA_HOME`). Portable mode: a folder
-named `Radiant Dawn Data` next to the AppImage (or the package folder's `usr/bin`) is used instead.
+named `Radiant Dawn Data` next to the AppImage (or the package folder's `usr/bin`) is used instead, except for the saves
+(`nand/`, `save_backups/`): they always stay in `~/.local/share/Radiant Dawn`.
 Copy mods into `<user folder>/mods/`; a folder there replaces a bundled mod of the same name.
 
 ## Enhancement mods (made from your game files)
