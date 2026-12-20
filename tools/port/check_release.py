@@ -10,7 +10,8 @@ only of text (ASCII or Shift-JIS) are counted apart: the decompiled C has the ga
 literals (file names, debug messages) in its source, as every decompilation does; so are
 counting sequences (0, 1, 2, ...), and runs listed in tools/port/release_allow.txt (SHA-1 of
 the run: standard tables of the libraries the port links, see LIB_TABLES; regenerate with
---make-allowlist BINARY on a build with symbols). Files matched by --third-party (unmodified
+--make-allowlist BINARY on a build with symbols; a Windows .exe with --map, its lld-link /MAP
+file). Files matched by --third-party (unmodified
 libraries from Homebrew / python-build-standalone / PyPI wheels, which hold the same standard
 tables, e.g. powers of two or days-per-month, as the GameCube SDK) are reported, not failed.
 Exit code 1 when any other run is found.
@@ -32,6 +33,13 @@ LIB_TABLES = [
     (r'GX2HWFiltConv|GXTex(Mode|Image)[0-9]Ids|GXSetTevOrder.*c2r|xf_texgen.*rowToSrc|STypeForImpl|kDefaultOptions', 'GX register ids / Aurora+Dawn small tables'),
     (r'snd.*(kAttack|kFilterSize|kDbSquare|sinIdx)', 'NW4R sound / AXFX tables that the sound code spells out (lib/ogws, rvl-extra/snd_*.cpp)'),
     (r'_ZL\d+(sPad|sTexMtx|kDef|sX|k2|sProg|sTev|sTexCoord|sTexMap)$', 'small tables that the decompiled C spells out (src/game)'),
+    # Windows (clang-cl, MSVC names from the lld-link map): the same tables, and the float /
+    # double literals of the compiled code (COMDAT constants __real@<bits>, one per literal; the
+    # decompiled functions use the game's constants, so a few lie back to back in the game's
+    # order). Game data tables are never such constants: they come from main.dol at start.
+    (r'(kAttack|kFilterSize|kDbSquare|sinIdx)@.*snd@@', 'NW4R sound / AXFX tables that the sound code spells out (lib/ogws, rvl-extra/snd_*.cpp)'),
+    (r'^\?(sPad|sTexMtx|kDef|sX|k2|sProg|sTev|sTexCoord|sTexMap)@', 'small tables that the decompiled C spells out (src/game)'),
+    (r'^__real@([0-9a-f]{8}|[0-9a-f]{16})$', 'float/double literals of the compiled code (MSVC constant pool)'),
 ]
 
 
@@ -90,24 +98,61 @@ def load_allow():
     return allow
 
 
-def make_allowlist(binp, runs):
-    """every main.dol run inside the LIB_TABLES symbols of a Mach-O / ELF build with symbols"""
+def pe_sections(b):
+    """(VA, size, file offset) of the sections of a PE file (Windows .exe / .dll)"""
+    pe = struct.unpack_from('<I', b, 0x3C)[0]
+    if b[pe:pe + 4] != b'PE\0\0':
+        raise SystemExit('not a PE file')
+    nsec, optsz = struct.unpack_from('<H', b, pe + 6)[0], struct.unpack_from('<H', b, pe + 20)[0]
+    opt = pe + 24
+    base = struct.unpack_from('<Q', b, opt + 24)[0] if struct.unpack_from('<H', b, opt)[0] == 0x20B \
+        else struct.unpack_from('<I', b, opt + 28)[0]
+    segs = []
+    for k in range(nsec):
+        h = opt + optsz + 40 * k
+        vsize, rva, rawsize, rawoff = struct.unpack_from('<IIII', b, h + 8)
+        segs.append((base + rva, min(vsize, rawsize), rawoff))
+    return segs
+
+
+def map_symbols(path):
+    """(VA, name) of a link.exe-style map file (lld-link / link.exe /MAP): the 'Publics by
+    Value' and 'Static symbols' lines, '0002:00001234  name  0000000140123234 f  lib:obj'"""
+    syms = []
+    for l in open(path, errors='replace'):
+        m = re.match(r'\s*[0-9a-fA-F]{4}:[0-9a-fA-F]{8}\s+(\S+)\s+([0-9a-fA-F]{8,16})\b', l)
+        if m:
+            syms.append((int(m.group(2), 16), m.group(1)))
+    return sorted(set(syms))
+
+
+def make_allowlist(binp, runs, mapfile=None):
+    """every main.dol run inside the LIB_TABLES symbols of a build: Mach-O / ELF with symbols
+    (nm), or a PE with the linker's map file (--map). A run is listed only when all its 32 bytes
+    lie in LIB_TABLES symbols (one, or several back to back, e.g. a constant pool), so a run
+    that reaches into any other object is never allowed."""
     b = open(binp, 'rb').read()
     segs = []
-    if sys.platform == 'darwin':
-        out = subprocess.run(['otool', '-l', binp], capture_output=True, text=True).stdout
-        for m in re.finditer(r'sectname \S+\n\s+segname \S+\n\s+addr (0x[0-9a-f]+)\n\s+size (0x[0-9a-f]+)\n\s+offset (\d+)', out):
-            segs.append((int(m.group(1), 16), int(m.group(2), 16), int(m.group(3))))
+    if b[:2] == b'MZ':
+        if not mapfile:
+            raise SystemExit('a PE file has no symbol table: give its linker map with --map (lld-link /MAP)')
+        segs, syms = pe_sections(b), map_symbols(mapfile)
     else:
-        out = subprocess.run(['readelf', '-SW', binp], capture_output=True, text=True).stdout
-        for m in re.finditer(r'\]\s+\S+\s+\S+\s+([0-9a-f]{8,})\s+([0-9a-f]+)\s+([0-9a-f]+)', out):
-            segs.append((int(m.group(1), 16), int(m.group(3), 16), int(m.group(2), 16)))
-    syms = []
-    for l in subprocess.run(['nm', '-n', binp], capture_output=True, text=True).stdout.splitlines():
-        p = l.split()
-        if len(p) == 3:
-            syms.append((int(p[0], 16), p[2]))
-    found = {}
+        if sys.platform == 'darwin':
+            out = subprocess.run(['otool', '-l', binp], capture_output=True, text=True).stdout
+            for m in re.finditer(r'sectname \S+\n\s+segname \S+\n\s+addr (0x[0-9a-f]+)\n\s+size (0x[0-9a-f]+)\n\s+offset (\d+)', out):
+                segs.append((int(m.group(1), 16), int(m.group(2), 16), int(m.group(3))))
+        else:
+            out = subprocess.run(['readelf', '-SW', binp], capture_output=True, text=True).stdout
+            for m in re.finditer(r'\]\s+\S+\s+\S+\s+([0-9a-f]{8,})\s+([0-9a-f]+)\s+([0-9a-f]+)', out):
+                segs.append((int(m.group(1), 16), int(m.group(3), 16), int(m.group(2), 16)))
+        syms = []
+        for l in subprocess.run(['nm', '-n', binp], capture_output=True, text=True).stdout.splitlines():
+            p = l.split()
+            if len(p) == 3:
+                syms.append((int(p[0], 16), p[2]))
+    # file ranges of the LIB_TABLES symbols (a symbol ends where the next begins), merged
+    spans = []
     for k, (va, name) in enumerate(syms):
         what = next((d for rx, d in LIB_TABLES if re.search(rx, name)), None)
         if not what or k + 1 >= len(syms):
@@ -115,11 +160,22 @@ def make_allowlist(binp, runs):
         end = syms[k + 1][0]
         for sva, ssz, soff in segs:
             if sva <= va < sva + ssz:
-                lo, hi = soff + va - sva, soff + min(end, sva + ssz) - sva
-                for i in range(max(lo - RUN + 1, 0), hi):
-                    r = b[i:i + RUN]
-                    if r in runs and not printable(r) and not trivial(r):
-                        found.setdefault(hashlib.sha1(r).hexdigest(), '%s (%s)' % (what, name))
+                spans.append([soff + va - sva, soff + min(end, sva + ssz) - sva, '%s (%s)' % (what, name)])
+    spans.sort()
+    merged = []
+    for lo, hi, what in spans:
+        if merged and lo <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], hi)
+            merged[-1][3].append((lo, what))
+        else:
+            merged.append([lo, hi, what, [(lo, what)]])
+    found = {}
+    for lo, hi, _w, parts in merged:
+        starts = [x for x, _ in parts]
+        for i in range(lo, hi - RUN + 1):
+            r = b[i:i + RUN]
+            if r in runs and not printable(r) and not trivial(r):
+                found.setdefault(hashlib.sha1(r).hexdigest(), parts[max(bisect.bisect_right(starts, i) - 1, 0)][1])
     return found
 
 
@@ -128,6 +184,8 @@ def main():
     ap.add_argument('--dol', default='orig/RFEE01/sys/main.dol')
     ap.add_argument('--make-allowlist', metavar='BINARY',
                     help='print allowlist lines for the library tables (LIB_TABLES) of a build with symbols')
+    ap.add_argument('--map', metavar='MAPFILE',
+                    help='with --make-allowlist on a Windows .exe: its linker map (lld-link /MAP)')
     ap.add_argument('--third-party', action='append', default=[], metavar='REGEX',
                     help='files whose path matches are unmodified third-party libraries (Homebrew '
                          'dylibs, the bundled Python and its wheels): their runs are listed, not failed')
@@ -145,7 +203,7 @@ def main():
                 runs.add(swap(r, w))
     print('main.dol: %d distinct 32-byte runs to look for' % len(runs), file=sys.stderr if a.make_allowlist else sys.stdout)
     if a.make_allowlist:
-        for h, what in sorted(make_allowlist(a.make_allowlist, runs).items(), key=lambda x: (x[1], x[0])):
+        for h, what in sorted(make_allowlist(a.make_allowlist, runs, a.map).items(), key=lambda x: (x[1], x[0])):
             print('%s  %s' % (h, what))
         return 0
     allow = load_allow()

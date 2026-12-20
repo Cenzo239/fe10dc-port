@@ -43,6 +43,15 @@ every file. Counted apart, not failing:
   data-from-disc build with symbols and review what changed. The NW4R dB table `kDbSquare` has
   no symbol (clang puts it in `__ustring`): its runs are listed by hand.
 
+  A run is listed only when all its 32 bytes lie in LIB_TABLES symbols (one, or several back
+  to back), so a run reaching into any other object is never allowed. Windows: the .exe has
+  no symbol table; link with `/MAP` and pass the map,
+  `check_release.py --make-allowlist fe10_host.exe --map fe10_host.map`. The MSVC-name
+  patterns in LIB_TABLES also cover the float/double literal constants (`__real@...`) of the
+  compiled code: the decompiled functions use the game's constants, so a few of them can lie
+  back to back in the game's order. Library tables in Windows layout (Dear ImGui, libpng,
+  FreeType, Aurora's THP decoder, ...) get their own patterns when a Windows build shows them.
+
 Any other run fails the check. Result 2026-12-20 (Mac, arm64): data-from-disc build 0 binary
 runs (227 text, 21 sequences, 317 library-table runs); before (templates with game data) 1,295.
 
