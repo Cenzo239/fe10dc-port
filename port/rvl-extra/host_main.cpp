@@ -135,6 +135,20 @@ static int boot(void) {
     exit(r);
 }
 
+extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir);
+static int gArgc;
+static char** gArgv;
+#ifdef FE10_AURORA
+const char* fe10_setup_run(int argc, char** argv, const char* userDir, const char* exeDir);   /* setupui.cpp */
+#endif
+/* the setup pages in the app's window (setupui.cpp) where the build has graphics */
+static const char* gameSetup(const char* user, const char* exeDir) {
+#ifdef FE10_AURORA
+    return fe10_setup_run(gArgc, gArgv, user, exeDir);
+#else
+    return fe10_game_setup(user, exeDir);
+#endif
+}
 #if defined(__APPLE__) && !defined(FE10_IOS)
 /* Radiant Dawn.app (docs/port/MAC_APP.md, tools/macos/make_app.sh): the executable is
    <app>/Contents/MacOS/fe10_host. The app holds no game data: on the first start
@@ -174,7 +188,7 @@ static const char* appBundleSetup(void) {
     /* mods: <user dir>/mods (tools/macos/make_mods.sh); a bundle with its own mods wins */
     if (!getenv("FE10_MODS_DIR") && isDir(res + "/mods")) setenv("FE10_MODS_DIR", (res + "/mods").c_str(), 1);
     if (isDir(res + "/game/files") && !getenv("FE10_DISC")) files = res + "/game/files";
-    else files = fe10_game_setup(user.c_str(), macos.c_str());
+    else files = gameSetup(user.c_str(), macos.c_str());
     chdir(user.c_str());   /* anything relative lands in the user folder, never the bundle */
     return files.c_str();
 }
@@ -218,7 +232,7 @@ static const char* winGameSetup(void) {
     size_t slash = exeDir.find_last_of("\\/");
     exeDir = slash == std::string::npos ? std::string(".") : exeDir.substr(0, slash);
     std::string user = getenv("FE10_USER_DIR") ? getenv("FE10_USER_DIR") : ".";
-    files = fe10_game_setup(user.c_str(), exeDir.c_str());
+    files = gameSetup(user.c_str(), exeDir.c_str());
     SetCurrentDirectoryA(user.c_str());
     return files.c_str();
 }
@@ -310,13 +324,14 @@ static const char* linuxGameSetup(void) {
     size_t slash = exeDir.rfind('/');
     exeDir = slash == std::string::npos ? std::string(".") : exeDir.substr(0, slash);
     std::string user = getenv("FE10_USER_DIR") ? getenv("FE10_USER_DIR") : ".";
-    files = fe10_game_setup(user.c_str(), exeDir.c_str());
+    files = gameSetup(user.c_str(), exeDir.c_str());
     if (chdir(user.c_str()) != 0) perror("chdir");
     return files.c_str();
 }
 #endif
 
 int main(int argc, char** argv) {
+    gArgc = argc, gArgv = argv;
 #if defined(__linux__)
     /* The game window needs fixed low addresses (0x10000000.., 0x50000000.., 0x80000000..). With
        address randomisation the kernel puts the brk heap anywhere up to 1 GB after the executable

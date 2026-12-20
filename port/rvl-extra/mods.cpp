@@ -35,6 +35,7 @@
    Hotkeys (main thread, SDL): F1 opens/closes the menu, F2 flips all texture categories between
    hd and original (A/B comparison). */
 #include "fe10/mods.h"
+#include "fe10/setup.h"
 #include "fe10/input.h"
 #include "fe10/rewind.h"
 #include "fe10/gamemenu.h"
@@ -775,6 +776,7 @@ void menu() {
                 if (!gGenStatus.empty()) ImGui::TextDisabled("%s", gGenStatus.c_str());
                 else if (!can && gGenState != 1) ImGui::TextDisabled("%s", why);
             }
+            if (ImGui::Button("Build Mods from Disc...")) fe10_modbuild_show();
             if (ImGui::Button("Rescan mods folder")) {
                 rescanMods();
                 changed = true;
@@ -949,13 +951,26 @@ void fe10_mods_frame(void) {
     fe10_gamemenu_frame(ui);
     applyGraphics();
     if (ui) menu();
+    if (ui) fe10_modbuild_frame();   /* "Build Mods from Disc..." window (modbuild.cpp) */
     if (ui) turboBadge();
     if (ui) crashBadge();
     if (ui) fe10_touch_draw();   /* touch overlay (touch.cpp), above the game and the menu */
     if (gDirty.exchange(false)) apply();
 }
-int fe10_mods_menu_open(void) { return gMenu.load(); }
+int fe10_mods_menu_open(void) { return gMenu.load() || fe10_modbuild_open(); }
 void fe10_mods_menu_toggle(void) { gMenu = !gMenu.load(); }
+}
+
+/* modbuild.cpp: the HD texture folder chosen on the setup page or in its window ("" = none) */
+void fe10_mods_hd_folder_set(const char* path) {
+    if (path && *path && gInit) {
+        loadHdFolder(path);
+        return;
+    }
+    fe10_setting_set("textures.hd_folder", path ? path : "");
+    if (path && *path) fe10_setting_set((std::string("mods.") + kHdFolder).c_str(), "on");
+    fe10_settings_save();
+    if (gInit) rescanMods();
 }
 
 /* ---------------- game-style menu (gamemenu.cpp): pages owned by the mod layer ---------------- */
@@ -1187,6 +1202,10 @@ void fe10_rows_mods(GRows& r) {
         any = true;
     }
     if (!any) r.push_back(grow_info("No mods in " + gModsDir));
+    r.push_back(grow_action("Build Mods from Disc", [] {
+        fe10_modbuild_show();
+        fe10_menu_sound("SFX_SYS_SELECT1");
+    }, "Makes the sharp font, button icons, rounder map props and battle models from your game files."));
     r.push_back(grow_action("Open mods folder", [] {
         fe10_texpack_open_mods_dir();
         fe10_menu_sound("SFX_SYS_SELECT1");

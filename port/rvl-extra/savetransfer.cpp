@@ -1338,3 +1338,6 @@ extern "C" void fe10_saves_frame(void) {
     }
     if (j.kind != Job::None) doJob(j);
 }
+
+/* modbuild.cpp "Restart Now": the same program again */
+extern "C" void fe10_restart_game(void) { restart(); }

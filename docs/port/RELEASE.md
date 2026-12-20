@@ -48,3 +48,53 @@ runs (227 text, 21 sequences, 317 library-table runs); before (templates with ga
 
 Not in a release either: the mods made from the player's disc (sharp font, button icons,
 refined props, battle models), the HD texture pack, the Wii SD key, a local app icon.
+
+## First start (all platforms)
+
+`port/rvl-extra/setupui.cpp` shows the first-start pages in the game's window, before the game
+starts, in the same look on Mac, Windows and Linux (the Path of Radiance port's pages):
+
+1. **Your game disc**: Choose Disc Image... (.wbfs, .iso, .rvz, .wia, .ciso, .gcz) or Choose
+   Extracted Folder... (Dolphin's Extract Entire Disc). The checks of `gamesetup.cpp` run on
+   it (RFEE01 revision 1, SHA-1 of main.dol).
+2. **Unpacking your disc**: an image is unpacked with the bundled dtk into `<user folder>/game`
+   with a progress bar (bytes written against the 3.02 GB of the disc's files); Cancel stops
+   dtk and removes the half-written folder.
+3. **Mods from your disc** (`port/rvl-extra/modbuild.cpp`): sharp font, controller button
+   icons, rounder map props (default on), battle models on the map (default off, up to an
+   hour), optionally an HD texture pack folder (used in place). Build Mods runs the bundled mod
+   builder (`tools/mods/build_all.py`) with a progress row per mod, writes them to
+   `<user folder>/mods` and starts the game; Skip starts it without. `mods.setup=done` in
+   settings.ini keeps the page from coming back. The mod menu has **Build Mods from Disc...**
+   for later.
+
+Test hooks: `FE10_SETUP_PICK=<path>` instead of the file dialog, `FE10_SETUP_AUTO=disc,build`
+(also folder, hd, skip, cancel, go, again) presses buttons after `FE10_SETUP_AUTO_DELAY` frames
+(300), `FE10_NO_MODS_SETUP=1` skips the mods page. `FE10_DISC` and the other automated-run
+variables keep the old path without pages.
+
+The mod builder is found next to the program: `Contents/Resources/modbuilder` (Mac),
+`$APPDIR/usr/share/radiant-dawn/modbuilder` (AppImage), `<exe dir>/modbuilder` (Windows, Linux
+folder) or a checkout's `tools/mods/build_all.py` (developer builds; `FE10_MODBUILDER`,
+`FE10_MODBUILDER_PY` override). Its layout: `python/` (python-build-standalone CPython 3.11 with
+Pillow and numpy in site-packages), `tools/mods`, `tools/mods/button_icons`, `tools/formats`,
+`glyphs/` (Kenney input prompts, CC0, pre-rendered to PNG by
+`tools/mods/button_icons/prerender.py`: no SVG renderer is needed on the player's machine),
+the prebuilt XXH64 helper next to `texkeys.py` (`libxxh64.dylib` / `.so` / `xxh64.dll`). The
+scripts run with `-B -E -s -X utf8` (no `-I`: build_all.py imports its sibling scripts).
+
+## macOS package
+
+```sh
+tools/port/host_build.sh --aurora deps/aurora        # data-from-disc build (no FE10_DATA_EMBED)
+tools/macos/make_app.sh -r                           # dist/Radiant Dawn.app + dist/ferd-macOS-arm64.dmg
+```
+
+`-r` refuses a build without data-from-disc ops or with embedded data, strips the debug map
+(`strip -S`), bundles the mod builder (pinned python-build-standalone 3.11.16 20260901 with its
+SHA-256, Pillow 13.0.0, numpy 2.4.6; or `FE10_RELEASE_PYTHON` / `FE10_RELEASE_SITE`), removes
+`__pycache__`, pip and console scripts, signs every Mach-O ad hoc, runs `check_release.py`
+(Frameworks dylibs, the bundled Python and dtk counted as third party) and
+`check_paths.py` (no folder of the build machine, its home or the CMake dependency folders in
+any file) and makes the DMG (app + Applications link). The glyph pre-render needs a Python with
+cairosvg on the build machine (`build/venv`, `brew install cairo`).

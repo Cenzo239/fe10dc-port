@@ -28,6 +28,8 @@
 
 #include "fe10/mods.h"
 #include "fe10/input.h"
+#include "fe10/setup.h"
+#include <SDL3/SDL_video.h>
 
 #include <atomic>
 #ifdef _WIN32
@@ -246,10 +248,81 @@ static void drawsBlockingForFast() {
     static const bool fast = [] { const char* f = getenv("FE10_FAST"); return f && atoi(f) > 0; }();
     if (fast) AuroraSetDrawsBlocking(true);
 }
+static void imguiInit(const AuroraWindowSize*) { fe10ui::initFonts(); }   /* setupui.cpp */
+static bool gSetupWindow;   /* the window was opened for the setup pages (fe10_gfx_setup_open) */
+static void gameConfig(AuroraConfig& cfg);
+/* setupui.cpp: the window for the pages before the game (960x640, never fullscreen) */
+int fe10_gfx_setup_open(int argc, char** argv) {
+    if (gActive) return 1;
+    AuroraConfig cfg{};
+    gameConfig(cfg);
+    cfg.startFullscreen = false;
+    cfg.windowWidth = 960;
+    cfg.windowHeight = 640;
+    aurora_initialize(argc, argv, &cfg);
+    if (SDL_Window* w = aurora_get_window()) {
+        SDL_SetWindowTitle(w, "Radiant Dawn");
+        SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    }
+    gActive = true;
+    gSetupWindow = true;
+    return 1;
+}
+/* one frame of a setup page; 0 = the window was closed */
+int fe10_gfx_setup_frame(void (*draw)(void)) {
+    if (!gActive) return 0;
+    std::lock_guard lk{gGfx};
+    for (const AuroraEvent* ev = aurora_update(); ev && ev->type != AURORA_NONE; ++ev)
+        if (ev->type == AURORA_EXIT) return 0;
+    if (!gInFrame) gInFrame = aurora_begin_frame();   /* none while minimised */
+    if (!gInFrame) return 1;
+    draw();
+    aurora_end_frame();
+    gInFrame = aurora_begin_frame();
+    return 1;
+}
 int fe10_gfx_init(int argc, char** argv) {
     if (getenv("FE10_HEADLESS")) return 0;
     fe10_on_dcflush = onFlush;
+    if (gSetupWindow) {
+        /* after the setup pages: the window becomes the game's (size, fullscreen setting) */
+        gSetupWindow = false;
+        if (SDL_Window* w = aurora_get_window()) {
+            SDL_SetWindowSize(w, 1280, 960);
+            SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+            if (fe10_setting_bool("graphics.fullscreen", 1)) SDL_SetWindowFullscreen(w, true);
+        }
+        fe10_mods_init();
+        fe10_input_init();
+        fe10_touch_init();
+        VISetWindowTitle("Fire Emblem: Radiant Dawn (fe10_host)");
+        std::lock_guard lk{gGfx};
+        aurora_update();
+        if (!gInFrame) gInFrame = aurora_begin_frame();
+        if (gInFrame) drawsBlockingForFast();
+        return 1;
+    }
     AuroraConfig cfg{};
+    gameConfig(cfg);
+    aurora_initialize(argc, argv, &cfg);
+#if defined(FE10_IOS)
+    /* phone/tablet screens are wider than 4:3: keep the game's aspect (pillarbox; the touch
+       overlay sits on the side bars) instead of stretching it (docs/port/IOS.md) */
+    AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
+#endif
+    fe10_mods_init();
+    fe10_input_init();
+    fe10_touch_init();
+    VISetWindowTitle("Fire Emblem: Radiant Dawn (fe10_host)");
+    gActive = true;
+    std::lock_guard lk{gGfx};
+    aurora_update();
+    gInFrame = aurora_begin_frame();
+    if (gInFrame) drawsBlockingForFast();
+    return 1;
+}
+static void gameConfig(AuroraConfig& cfg) {
+    cfg.imGuiInitCallback = imguiInit;
     cfg.appName = "FE10";
     cfg.logCallback = &logCb;
     /* Negative: let SDL place the window. The zero default puts the client area at the
@@ -291,22 +364,6 @@ int fe10_gfx_init(int argc, char** argv) {
         cfg.vsync = false;
         fprintf(stderr, "fe10: offscreen %ux%u\n", w, h);
     }
-    aurora_initialize(argc, argv, &cfg);
-#if defined(FE10_IOS)
-    /* phone/tablet screens are wider than 4:3: keep the game's aspect (pillarbox; the touch
-       overlay sits on the side bars) instead of stretching it (docs/port/IOS.md) */
-    AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
-#endif
-    fe10_mods_init();
-    fe10_input_init();
-    fe10_touch_init();
-    VISetWindowTitle("Fire Emblem: Radiant Dawn (fe10_host)");
-    gActive = true;
-    std::lock_guard lk{gGfx};
-    aurora_update();
-    gInFrame = aurora_begin_frame();
-    if (gInFrame) drawsBlockingForFast();
-    return 1;
 }
 int fe10_gfx_active(void) { return gActive; }
 

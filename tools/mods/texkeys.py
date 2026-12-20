@@ -44,6 +44,14 @@ CI = {0x8: "CI4", 0x9: "CI8", 0xA: "CI14X2"}
 
 
 def _xxh_lib():
+    # a release package (docs/port/RELEASE.md): the helper is prebuilt next to this script
+    for name in ("libxxh64.dylib", "libxxh64.so", "xxh64.dll"):
+        if os.path.exists(os.path.join(HERE, name)):
+            out = os.path.join(HERE, name)
+            lib = ctypes.CDLL(out)
+            lib.fe10_xxh64.restype = ctypes.c_ulonglong
+            lib.fe10_xxh64.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+            return lib
     out = os.path.join(ROOT, "build", "mods", "libxxh64.dylib")
     if not os.path.exists(out):
         cands = [os.environ.get("FE10_XXHASH_DIR", ""),
