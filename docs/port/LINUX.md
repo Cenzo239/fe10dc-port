@@ -69,7 +69,8 @@ Linux x86-64 can map addresses below 4 GB, so the port uses the Windows layout
 - SHA-1 of `main.dol`: `fe10/sha1.h` (no crypto library). AES for Wii `data.bin` import: OpenSSL's
   libcrypto, loaded with `dlopen` when needed.
 - Folders: `$XDG_DATA_HOME/Radiant Dawn` (default `~/.local/share/Radiant Dawn`); portable mode with a
-  `Radiant Dawn Data` folder next to the AppImage / executable; `FE10_USER_DIR` wins.
+  `Radiant Dawn Data` folder next to the AppImage / executable (settings, mods, game files; the saves
+  stay in the user folder's `nand/`); `FE10_USER_DIR` wins.
 - Cloud saves (iCloud) are off on Linux.
 
 ## Packaging (`tools/linux/package.sh`)

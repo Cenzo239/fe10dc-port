@@ -1,7 +1,8 @@
 #!/bin/sh
 # AppRun of the Radiant Dawn AppImage / package folder (tools/linux/package.sh).
 # Saves, settings, mods and the extracted game go to ~/.local/share/Radiant Dawn
-# ($XDG_DATA_HOME), or to a folder "Radiant Dawn Data" next to the AppImage (portable mode).
+# ($XDG_DATA_HOME); with a folder "Radiant Dawn Data" next to the AppImage (portable mode) all but
+# the saves go there (saves always stay in the user folder).
 HERE="$(dirname "$(readlink -f "$0")")"
 export FE10_DTK="$HERE/usr/libexec/radiant-dawn/dtk"
 export FE10_BUNDLED_MODS="$HERE/usr/share/radiant-dawn/mods"

@@ -246,9 +246,17 @@ static void mkdirs(const std::string& p) {
     std::filesystem::create_directories(p, ec);
 }
 static void linuxDefaultDirs(void) {
+    /* the user folder: $XDG_DATA_HOME/Radiant Dawn (default ~/.local/share/Radiant Dawn) */
+    std::string base;
+    const char* x = getenv("XDG_DATA_HOME");
+    if (x && *x == '/') base = x;
+    else base = std::string(getenv("HOME") ? getenv("HOME") : ".") + "/.local/share";
+    const std::string home = base + "/Radiant Dawn";
+    bool portable = false;
     if (!getenv("FE10_USER_DIR")) {
         /* portable mode: a folder "Radiant Dawn Data" next to the AppImage (or next to fe10_host)
-           holds saves, settings and mods instead of the user folder */
+           holds settings, mods and the game files instead of the user folder. The saves stay in
+           the user folder (below), so they never travel with (or get lost with) the program. */
         std::string beside;
         if (const char* ai = getenv("APPIMAGE"); ai && *ai) beside = ai;
         else {
@@ -262,26 +270,21 @@ static void linuxDefaultDirs(void) {
             struct stat st;
             if (stat(port.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
                 setenv("FE10_USER_DIR", port.c_str(), 1);
-                fprintf(stderr, "fe10: portable mode: %s\n", port.c_str());
+                portable = true;
+                fprintf(stderr, "fe10: portable mode: %s (saves stay in %s/nand)\n", port.c_str(), home.c_str());
             }
         }
     }
     if (!getenv("FE10_USER_DIR")) {
-        std::string base;
-        const char* x = getenv("XDG_DATA_HOME");
-        if (x && *x == '/') base = x;
-        else base = std::string(getenv("HOME") ? getenv("HOME") : ".") + "/.local/share";
-        std::string user = base + "/Radiant Dawn";
-        mkdirs(user);
-        setenv("FE10_USER_DIR", user.c_str(), 1);
+        mkdirs(home);
+        setenv("FE10_USER_DIR", home.c_str(), 1);
     }
     if (!getenv("FE10_NAND_DIR")) {
+        /* saves (and save_backups beside nand/): always the user folder, also in portable mode */
         const char* u = getenv("FE10_USER_DIR");
-        if (u && *u) {
-            std::string nand = std::string(u) + "/nand";
-            mkdirs(nand);
-            setenv("FE10_NAND_DIR", nand.c_str(), 1);
-        }
+        std::string nand = portable ? home + "/nand" : std::string(u ? u : ".") + "/nand";
+        mkdirs(nand);
+        setenv("FE10_NAND_DIR", nand.c_str(), 1);
     }
 }
 /* Mods that come with the program (AppImage: $APPDIR/usr/share/radiant-dawn/mods, set in

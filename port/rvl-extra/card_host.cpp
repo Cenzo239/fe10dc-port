@@ -190,7 +190,17 @@ int clearCount(const std::vector<uint8_t>& gci) {
     return n;
 }
 
-std::string storeDir() { return std::string(fe10_user_dir()) + "/por_save"; }
+/* beside the saves (nand/), which stay in the user folder also in Linux portable mode */
+std::string storeDir() {
+    const char* n = getenv("FE10_NAND_DIR");
+    if (n && *n) {
+        std::string d = n;
+        while (d.size() > 1 && (d.back() == '/' || d.back() == '\\')) d.pop_back();
+        size_t sl = d.find_last_of("/\\");
+        if (sl != std::string::npos) return d.substr(0, sl) + "/por_save";
+    }
+    return std::string(fe10_user_dir()) + "/por_save";
+}
 std::string storePath() { return storeDir() + "/01-GFEE-FIREEMBLEM8J.gci"; }
 
 /* the card */
