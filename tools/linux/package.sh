@@ -2,7 +2,7 @@
 # Puts the built game into a self-contained folder and, with --appimage, one AppImage file
 # (docs/port/LINUX.md "Packaging").
 #
-#   tools/linux/package.sh [-o OUTPUT_DIR] [--appimage] [--mods DIR] [--icon PNG]
+#   tools/linux/package.sh [-o OUTPUT_DIR] [--appimage] [--mods DIR] [--icon PNG] [--release]
 #
 #   OUTPUT_DIR/Radiant Dawn/           AppDir: AppRun, usr/bin/fe10_host, usr/lib (bundled libraries),
 #                                      usr/libexec/radiant-dawn/dtk, usr/share/radiant-dawn/mods,
@@ -14,6 +14,10 @@
 #             icons, battle models, round props). Big ones (the HD texture pack) stay in the user's
 #             mods folder; a folder of the same name there replaces the bundled one.
 # --icon PNG: the icon (default: tools/macos/make_icon.py draws one; no game artwork).
+# --release:  for a package that leaves this machine: refuses --mods (mods are made from the
+#             player's disc) and fails if any packaged file names this checkout or $HOME
+#             ($FE10_HOST_HOME in the build container)
+#             (fe10_host is always stripped of debug info and its build-tree RUNPATH).
 #
 # The package holds fe10_host, whose data tables were generated from YOUR main.dol: it is for your
 # own use only. Do not share it (README.md "Bring your own game").
@@ -26,12 +30,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 OUT="$ROOT/dist"
 APPIMAGE=0
+RELEASE=0
 MODS=""
 ICON=""
 while (( $# )); do
   case "$1" in
     -o) OUT="$(realpath -m "$2")"; shift ;;
     --appimage) APPIMAGE=1 ;;
+    --release) RELEASE=1 ;;
     --mods) MODS="$(realpath -m "$2")"; shift ;;
     --icon) ICON="$(realpath -m "$2")"; shift ;;
     -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
@@ -40,15 +46,24 @@ while (( $# )); do
   shift
 done
 EXE="$(realpath -m "${FE10_EXE:-$ROOT/build/port-gfx/fe10_host}")"
+# FE10_LIB_PATH: where ldd finds libraries the build made itself (a build without RUNPATH)
+[[ -n "${FE10_LIB_PATH:-}" ]] && export LD_LIBRARY_PATH="$(realpath -m "$FE10_LIB_PATH")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 DTK="$ROOT/build/tools/dtk"
 [[ -x "$EXE" ]] || { echo "error: $EXE missing: run tools/linux/build.sh first" >&2; exit 1; }
 [[ -x "$DTK" ]] || { echo "error: $DTK missing (python3 configure.py && ninja build/tools/dtk)" >&2; exit 1; }
+(( RELEASE )) && [[ -n "$MODS" ]] && { echo "error: --release packages no mods (they are made from the player's disc)" >&2; exit 2; }
 
 A="$OUT/Radiant Dawn"
 rm -rf "$A"
 mkdir -p "$A/usr/bin" "$A/usr/lib" "$A/usr/libexec/radiant-dawn" "$A/usr/share/radiant-dawn/mods" \
          "$A/usr/share/applications" "$A/usr/share/icons/hicolor/256x256/apps"
 cp "$EXE" "$A/usr/bin/fe10_host"
+# no DWARF (it names every source path of this machine) and no RUNPATH into the build tree
+strip --strip-debug "$A/usr/bin/fe10_host"
+if readelf -d "$A/usr/bin/fe10_host" | grep -qE 'R(UN)?PATH'; then
+  if command -v patchelf >/dev/null; then patchelf --remove-rpath "$A/usr/bin/fe10_host"
+  else echo "note: fe10_host has a RUNPATH into the build tree (install patchelf to remove it)"; fi
+fi
 cp "$DTK" "$A/usr/libexec/radiant-dawn/dtk"
 cp "$ROOT/LICENSE" "$A/usr/share/radiant-dawn/LICENSE"
 cp "$ROOT/tools/linux/THIRD_PARTY.txt" "$A/usr/share/radiant-dawn/THIRD_PARTY.txt"
@@ -111,6 +126,22 @@ cp "$A/radiant-dawn.desktop" "$A/usr/share/applications/radiant-dawn.desktop"
 cp "$ROOT/tools/linux/AppRun" "$A/AppRun"
 chmod 755 "$A/AppRun" "$A/usr/bin/fe10_host" "$A/usr/libexec/radiant-dawn/dtk"
 echo "== folder: $A (start ./AppRun)"
+
+# a release must not name this machine: the checkout path or the home folder
+if (( RELEASE )); then
+  leaks=0
+  for pat in "$ROOT" "${FE10_HOST_HOME:-$HOME}/"; do
+    while IFS= read -r -d '' f; do
+      if grep -qaF -- "$pat" "$f"; then
+        echo "error: $f contains \"$pat\":" >&2
+        strings -a "$f" | grep -F -- "$pat" | head -5 | sed 's/^/         /' >&2
+        leaks=1
+      fi
+    done < <(find "$A" -type f -print0)
+  done
+  (( leaks )) && { echo "error: local paths in the package (see above)" >&2; exit 1; }
+  echo "   path check: no local paths"
+fi
 
 if (( APPIMAGE )); then
   TOOL="$ROOT/build/tools/appimagetool-x86_64.AppImage"
