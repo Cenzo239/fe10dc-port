@@ -14,8 +14,8 @@ font     sharp-font: the game fonts redrawn at 4x with --latin / --jp (macOS def
          and Hiragino Sans; elsewhere fonts the package ships, modbuilder/fonts)
 icons    button-icons: Xbox / PlayStation / Switch glyphs (Kenney Input Prompts, CC0; --glyphs
          is the Kenney folder, with .svg or the pre-rendered .png next to each .svg)
-props    refined-props: round barrels, wheels and columns on the maps (about 10 minutes)
-models   battle-models: the map animations for "Battle models on the map" (up to an hour)
+props    refined-props: round barrels, wheels and columns on the maps (a few minutes, one core)
+models   battle-models: the map animations for "Battle models on the map" (uses every core but one: 144 s on 16 cores, about 24 CPU minutes)
 
 Progress for the app on stdout, one line each:
     STEP <id> <title>            a step starts

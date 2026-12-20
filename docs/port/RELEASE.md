@@ -70,8 +70,8 @@ starts, in the same look on Mac, Windows and Linux (the Path of Radiance port's 
    with a progress bar (bytes written against the 3.02 GB of the disc's files); Cancel stops
    dtk and removes the half-written folder.
 3. **Mods from your disc** (`port/rvl-extra/modbuild.cpp`): sharp font, controller button
-   icons, rounder map props (default on), battle models on the map (default off, up to an
-   hour), optionally an HD texture pack folder (used in place). Build Mods runs the bundled mod
+   icons, rounder map props (default on), battle models on the map (default off; about 24 CPU
+   minutes spread over all cores but one, 144 s on a 16-core M3 Max), optionally an HD texture pack folder (used in place). Build Mods runs the bundled mod
    builder (`tools/mods/build_all.py`) with a progress row per mod, writes them to
    `<user folder>/mods` and starts the game; Skip starts it without. `mods.setup=done` in
    settings.ini keeps the page from coming back. The mod menu has **Build Mods from Disc...**
