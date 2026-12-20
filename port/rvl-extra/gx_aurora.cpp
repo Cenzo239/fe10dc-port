@@ -957,7 +957,9 @@ s32 fe10_KPADRead(s32 chan, KPADStatus* samples, s32 count) {
     if (chan == 0 && count > 0) {
         static u32 sPrev;
         u32 m = fe10_input_port_buttons();
-        if ((m || sPrev) && n <= 0) {
+        short cx, cy;
+        int cm;
+        if ((m || sPrev || fe10_input_camera(&cx, &cy, &cm)) && n <= 0) {   /* the pad reader runs only on a sample */
             memset(samples, 0, sizeof(KPADStatus));
             n = 1;
         }

@@ -38,6 +38,9 @@ enum {
     FE10_ACT_MENU, FE10_ACT_TEXFLIP, FE10_ACT_FULLSCREEN,
     FE10_ACT_REWIND,    /* rewind overlay (rewind_ui.cpp) */
     FE10_ACT_NEXT_UNIT, /* free map cursor: jump to the next unit that has not moved */
+    FE10_ACT_CAM_LEFT, FE10_ACT_CAM_RIGHT, FE10_ACT_CAM_UP, FE10_ACT_CAM_DOWN,   /* map camera: the
+                           game's second stick (Wii B + d-pad on the remote), analogue on a stick */
+    FE10_ACT_CAM_MODE,  /* map camera mode (Wii B + A on the remote) */
     FE10_ACT_COUNT
 };
 
@@ -45,6 +48,9 @@ enum {
 uint32_t fe10_input_port_buttons(void); /* Wii buttons held through port sources right now
                                            (keyboard, mouse, controllers, touch); 0 while the
                                            mod menu is open */
+int fe10_input_camera(short* x, short* y, int* mode); /* game thread, after fe10_input_port_buttons:
+                                           second-stick value (-127..127, y up) and camera-mode
+                                           button for the pad readers (rJ fn_8007CC1C); 0 = idle */
 int fe10_input_virtual_remote(void);    /* 1: report a connected Wii Remote on channel 0 even
                                            without a controller (port input layer / touch) */
 int fe10_input_layer(void);             /* 1: the port layer replaces Aurora's own mapping */

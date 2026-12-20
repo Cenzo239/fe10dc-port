@@ -80,9 +80,10 @@ game reads rotated) and the bindings belong in settings.ini next to the other sw
 - Defaults: keyboard arrows/WASD, Space/Return/left click = confirm, Escape/Backspace/right
   click = cancel, Q = Wii A, E = Wii B, P = +, M = -, H = Home, Tab = turbo, F1 = menu,
   F2 = texture flip, F11 or Cmd+F/Cmd+Return = fullscreen, R = rewind (docs/port/REWIND.md),
+  J/L/I/K = map camera turn/tilt, U = camera mode,
   mouse wheel = up/down.
   Controller (Xbox names): stick/d-pad = directions, A = confirm, B = cancel, X = Wii A,
-  Y = Wii B, Menu = +, View = -, RB = turbo, LB = rewind, Xbox button or View+Menu held 0.5 s = mod menu (chord buttons never reach the game,
+  Y = Wii B, Menu = +, View = -, RB = turbo, LB = rewind, right stick = map camera, R3 = camera mode, Xbox button or View+Menu held 0.5 s = mod menu (chord buttons never reach the game,
   [MOD_MENU.md](MOD_MENU.md)).
 - **Map shortcuts** (free map cursor only, hook in rC2 fn_80052B64): `Next unit` (RT, key N;
   action `next_unit`) feeds the game's own B+2 jump to the next unit that has not moved (game
@@ -93,6 +94,16 @@ game reads rotated) and the bindings belong in settings.ini next to the other sw
   `FE10_VPAD=xbox FE10_VPAD_PRESS="3000:righttrigger:6;3600:north:8"` from prologue_pp1.
   Wii->game pad bits on the free cursor: 2 -> 0x400, 1 -> 0x800, A -> 0x10 (map menu),
   + -> 0x4000, - -> 0x100, B+2 -> 0x1000, B+1 -> 0x2000, B+d-pad -> 0x2000000, Home -> 0x10000.
+- **Map camera** (2026-12-20): the original turns and tilts the map camera with the pad's second
+  stick: B + d-pad on the sideways remote (rJ fn_8007CC1C writes pad axis[2]/[3]), the right stick
+  on the Classic Controller; B + A (raw 0x40) switches the camera mode. Camera updates rH
+  fn_80131628 (smooth) / fn_80131828 (45-degree snaps with sounds). Port actions `cam_left
+  cam_right cam_up cam_down cam_mode` (controller right stick / R3, keys J L I K / U) are written
+  into axis[2]/[3] and raw 0x40 at the end of both remote readers (`PORT_CAMERA`,
+  fe10_input_camera): analogue on a stick, no Wii B needed, so Y + direction (E + arrows) still
+  works as before and the Y tap (danger zone) is not triggered. Test: `FE10_VPAD=xbox
+  FE10_VPAD_PRESS="3000:rightx+:30;3300:rightx-:30;3800:righty+:80;4100:rightstick:6"` from
+  prologue_pp1 (map ~2700).
 - With the layer on, `fe10_KPADRead` clears Aurora's button bits and ORs the port mask into
   channel 0; `fe10_PADRead` reports no GameCube pads (Aurora would present every controller as
   one too). `fe10_WPADProbe` reports a connected remote.

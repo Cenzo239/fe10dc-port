@@ -32,6 +32,7 @@
 #include "fe10/mods.h"
 #include "fe10/gamemenu.h"
 
+#include <algorithm>
 #include <imgui.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
@@ -86,6 +87,11 @@ const ActionInfo kActs[FE10_ACT_COUNT] = {
     {"fullscreen", "Fullscreen", "F11", ""},
     {"rewind", "Rewind", "R", "leftshoulder"},
     {"next_unit", "Next unit (map)", "N", "righttrigger"},
+    {"cam_left", "Camera left", "J", "rightx-"},
+    {"cam_right", "Camera right", "L", "rightx+"},
+    {"cam_up", "Camera up", "I", "righty-"},
+    {"cam_down", "Camera down", "K", "righty+"},
+    {"cam_mode", "Camera mode", "U", "rightstick"},
 };
 
 /* one physical input */
@@ -474,6 +480,7 @@ void evaluate() {
     {
         bool b = gHeld[FE10_ACT_WII_B];
         bool other = gHeld[FE10_ACT_NEXT_UNIT];
+        for (int a = FE10_ACT_CAM_LEFT; a <= FE10_ACT_CAM_MODE; a++) other |= gHeld[a];
         for (int a = 0; a < FE10_ACT_TURBO; a++)
             if (a != FE10_ACT_WII_B && gHeld[a]) other = true;
         bool blocked = menu || fe10_rewind_overlay_open();
@@ -854,7 +861,49 @@ uint32_t fe10_input_actions(void) {
     return m;
 }
 
+/* map camera (fe10_input_camera): how far a camera action is pushed, 0..1. A single stick axis
+   binding gives its own deflection (from a small dead zone on), anything else 1 while held. */
+namespace {
+std::atomic<int> gCamX{0}, gCamY{0}, gCamMode{0};
+float camAmount(int a) {
+    float best = 0.f;
+    for (int col = 0; col < 2; col++)
+        for (const Chord& c : gBind[a][col]) {
+            if (c.size() == 1 && c[0].kind == In::PadAxis && c[0].dir != 0) {
+                const In& in = c[0];
+                if (in.code < 0 || in.code >= SDL_GAMEPAD_AXIS_COUNT) continue;
+                for (auto& [id, p] : gPads) {
+                    float v = p.axis[in.code] * (float)in.dir;
+                    if (v > 0.2f) best = std::max(best, std::min(1.f, (v - 0.2f) / 0.6f));
+                }
+                continue;
+            }
+            bool all = !c.empty();
+            for (const In& in : c) all &= inHeld(in);
+            if (all) best = 1.f;
+        }
+    return best;
+}
+void updateCamera(uint32_t act, uint32_t blocked) {   /* gMtx held */
+    if (gCapAction >= 0) return;
+    auto amt = [&](int a) { return (blocked & (1u << a)) ? 0.f : camAmount(a); };
+    float x = amt(FE10_ACT_CAM_RIGHT) - amt(FE10_ACT_CAM_LEFT);
+    float y = amt(FE10_ACT_CAM_UP) - amt(FE10_ACT_CAM_DOWN);
+    gCamX = (int)(x * 127.f);
+    gCamY = (int)(y * 127.f);
+    gCamMode = (act >> FE10_ACT_CAM_MODE) & 1;
+}
+}
+
+int fe10_input_camera(short* x, short* y, int* mode) {
+    *x = (short)gCamX.load();
+    *y = (short)gCamY.load();
+    *mode = gCamMode.load();
+    return *x || *y || *mode;
+}
+
 uint32_t fe10_input_port_buttons(void) {
+    gCamX = 0, gCamY = 0, gCamMode = 0;
     uint32_t m = fe10_touch_buttons();
     /* nothing while the mod menu is open, and nothing until every button that was held when it
        closed is released (the Cancel / Confirm that closed it must not reach the game) */
@@ -882,7 +931,9 @@ uint32_t fe10_input_port_buttons(void) {
     uint32_t act = fe10_input_actions();
     {
         std::lock_guard lk{gMtx};
-        act &= ~chordBlocked();
+        const uint32_t blocked = chordBlocked();
+        act &= ~blocked;
+        updateCamera(act, blocked);
     }
     if (fe10_filemenu_active()) act &= ~(1u << FE10_ACT_MINUS);   /* opens the mod menu there (gamemenu.cpp) */
     bool up, down, left, right;
