@@ -80,10 +80,10 @@ game reads rotated) and the bindings belong in settings.ini next to the other sw
 - Defaults: keyboard arrows/WASD, Space/Return/left click = confirm, Escape/Backspace/right
   click = cancel, Q = Wii A, E = Wii B, P = +, M = -, H = Home, Tab = turbo, F1 = menu,
   F2 = texture flip, F11 or Cmd+F/Cmd+Return = fullscreen, R = rewind (docs/port/REWIND.md),
-  J/L/I/K = map camera turn/tilt, U = camera mode,
+  J/L/I/K = map camera turn/tilt, U = camera mode, T = unit status,
   mouse wheel = up/down.
   Controller (Xbox names): stick/d-pad = directions, A = confirm, B = cancel, X = Wii A,
-  Y = Wii B, Menu = +, View = -, RB = turbo, LB = rewind, right stick = map camera, R3 = camera mode, Xbox button or View+Menu held 0.5 s = mod menu (chord buttons never reach the game,
+  Y = Wii B, Menu = +, View = -, RB = turbo, LB = rewind, right stick = map camera, R3 = camera mode, LT = unit status, Xbox button or View+Menu held 0.5 s = mod menu (chord buttons never reach the game,
   [MOD_MENU.md](MOD_MENU.md)).
 - **Map shortcuts** (free map cursor only, hook in rC2 fn_80052B64): `Next unit` (RT, key N;
   action `next_unit`) feeds the game's own B+2 jump to the next unit that has not moved (game
@@ -104,6 +104,12 @@ game reads rotated) and the bindings belong in settings.ini next to the other sw
   works as before and the Y tap (danger zone) is not triggered. Test: `FE10_VPAD=xbox
   FE10_VPAD_PRESS="3000:rightx+:30;3300:rightx-:30;3800:righty+:80;4100:rightstick:6"` from
   prologue_pp1 (map ~2700).
+- **Unit status in one press** (2026-12-20): action `status` (LT, key T) holds the game's own
+  Wii B + 1 (status of the unit under the map cursor, friend or enemy; Help in menus that offer
+  B + 1). The map help bar (rF fn_801912E0) then shows the trigger cell `#P048` (Classic ZL,
+  drawn as LT / L2 / ZL by the button-icons mod) in place of "B + 1" while `pad.status` is
+  `lefttrigger` (fe10_input_status_glyph). Test: `FE10_VPAD_PRESS="3000:lefttrigger:8"` from
+  prologue_pp1 -> Micaiah's status screen.
 - With the layer on, `fe10_KPADRead` clears Aurora's button bits and ORs the port mask into
   channel 0; `fe10_PADRead` reports no GameCube pads (Aurora would present every controller as
   one too). `fe10_WPADProbe` reports a connected remote.

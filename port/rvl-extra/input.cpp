@@ -92,6 +92,7 @@ const ActionInfo kActs[FE10_ACT_COUNT] = {
     {"cam_up", "Camera up", "I", "righty-"},
     {"cam_down", "Camera down", "K", "righty+"},
     {"cam_mode", "Camera mode", "U", "rightstick"},
+    {"status", "Unit status", "T", "lefttrigger"},
 };
 
 /* one physical input */
@@ -480,7 +481,7 @@ void evaluate() {
     {
         bool b = gHeld[FE10_ACT_WII_B];
         bool other = gHeld[FE10_ACT_NEXT_UNIT];
-        for (int a = FE10_ACT_CAM_LEFT; a <= FE10_ACT_CAM_MODE; a++) other |= gHeld[a];
+        for (int a = FE10_ACT_CAM_LEFT; a <= FE10_ACT_STATUS; a++) other |= gHeld[a];
         for (int a = 0; a < FE10_ACT_TURBO; a++)
             if (a != FE10_ACT_WII_B && gHeld[a]) other = true;
         bool blocked = menu || fe10_rewind_overlay_open();
@@ -957,7 +958,21 @@ uint32_t fe10_input_port_buttons(void) {
     };
     for (auto& b : btns)
         if (act & (1u << b.a)) m |= b.b;
+    /* Unit status (LT): the game's own B + 1 (status of the unit under the map cursor, help in
+       menus); with B held the 1 is not a cancel */
+    if (act & (1u << FE10_ACT_STATUS)) m |= FE10_BTN_B | FE10_BTN_1;
     return m;
+}
+
+/* help bar (rF fn_801912E0): the Status action's button in place of the game's "B + 1" while it
+   has a controller binding. Cell 0x48 of window/icon.cms = the Classic Controller's ZL, which the
+   button-icons mod draws as LT / L2 / ZL (tools/mods/button_icons/mapping.tsv, role lt). */
+const char* fe10_input_status_glyph(void) {
+    std::lock_guard lk{gMtx};
+    if (!gLayer) return nullptr;
+    for (const Chord& c : gBind[FE10_ACT_STATUS][1])
+        if (c.size() == 1 && c[0].kind == In::PadAxis && c[0].code == SDL_GAMEPAD_AXIS_LEFT_TRIGGER) return "#P048";
+    return nullptr;
 }
 
 int fe10_input_virtual_remote(void) { return gLayer || fe10_touch_enabled(); }

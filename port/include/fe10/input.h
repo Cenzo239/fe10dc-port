@@ -41,6 +41,7 @@ enum {
     FE10_ACT_CAM_LEFT, FE10_ACT_CAM_RIGHT, FE10_ACT_CAM_UP, FE10_ACT_CAM_DOWN,   /* map camera: the
                            game's second stick (Wii B + d-pad on the remote), analogue on a stick */
     FE10_ACT_CAM_MODE,  /* map camera mode (Wii B + A on the remote) */
+    FE10_ACT_STATUS,    /* unit status / help in one press: the game's Wii B + 1 */
     FE10_ACT_COUNT
 };
 
@@ -51,6 +52,8 @@ uint32_t fe10_input_port_buttons(void); /* Wii buttons held through port sources
 int fe10_input_camera(short* x, short* y, int* mode); /* game thread, after fe10_input_port_buttons:
                                            second-stick value (-127..127, y up) and camera-mode
                                            button for the pad readers (rJ fn_8007CC1C); 0 = idle */
+const char* fe10_input_status_glyph(void); /* help bar cell for the Status action's controller
+                                           button ("#P048" = trigger cell), 0 = keep the game's B+1 */
 int fe10_input_virtual_remote(void);    /* 1: report a connected Wii Remote on channel 0 even
                                            without a controller (port input layer / touch) */
 int fe10_input_layer(void);             /* 1: the port layer replaces Aurora's own mapping */
