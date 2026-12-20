@@ -60,6 +60,7 @@ void* fe10_alloc(size_t size, size_t align); /* zeroed memory inside the window 
 void fe10_stub_called(const char* name);   /* abort-on-call stubs (generated) */
 void fe10_stub_inert(const char* name);    /* log-once stubs of SDK groups not needed to boot */
 void fe10_set_files_root(const char* dir); /* dvd_folder.cpp */
+void fe10_data_from_disc(const char* files); /* os_min.cpp: game data bytes from <files>/../sys/main.dol */
 void fe10_irq_post(void (*fn)(void*), void* arg); /* os_rvl.cpp: run fn(arg) as an interrupt handler */
 uint32_t fe10_fn2wii(const void* fn);      /* handle table: host function -> Wii address (0: none) */
 void* fe10_wii2fn(uint32_t wii);           /* Wii function address -> host function (NULL: none) */

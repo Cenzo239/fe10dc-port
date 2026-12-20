@@ -14,6 +14,9 @@ undefined is resolved here:
 
 Output goes to build/ only (game data must not be committed).
 
+Host mode leaves main.dol's bytes out of the templates: copy ops read them from the player's
+main.dol at start (docs/port/RELEASE.md; FE10_DATA_EMBED=1 keeps them in, never for a release).
+
 Data objects are emitted by kind:
   bss/sbss           zero array, twice the Wii size (host types may widen pointers)
   no relocations     the original big-endian bytes (code must byte-swap on access)
@@ -401,6 +404,7 @@ WIDE_BASE, WIDE_END = 0x84000000, 0x88000000
 # disc read; FE10_STUB_STRICT=1 makes them abort too). OS, DVD, ARC, NAND, MEM, runtime,
 # MSL and game functions still abort.
 INERT_RE = re.compile(r'(?i)/(gx|card|pad|wpad|kpad|si|ai|ax|axfx|dsp|mtx|tpl|thp|hbm|homebuttonMiniLib|snd|wud|bte|nwc24|vi|sc|db|ut)/')
+DATA_EMBED = os.environ.get('FE10_DATA_EMBED', '') not in ('', '0')
 SAME_SIZE_KINDS = ('raw-dol', 'string', 'bytes', 'float', 'double', 'u32', 'u16', 'script', 'wii')
 
 
@@ -1011,6 +1015,8 @@ class HostGen:
             for off in native:
                 blob[off:off + 4] = blob[off:off + 4][::-1]
             for off, (t, add) in e['relocs'].items():
+                if off in e.get('zero_relocs', ()):
+                    continue      # read from main.dol at start (from_disc)
                 v = int(self.win32(t, add), 0)
                 blob[off:off + 4] = struct.pack('<I', v)
             note = ', leading process script: %d word(s) native-endian' % len(native) if native else ''
@@ -1019,7 +1025,9 @@ class HostGen:
         if k == 'script':
             vals = []
             for i in range(0, size, 4):
-                if i in e['relocs']:
+                if i in e['relocs'] and i in e.get('zero_relocs', ()):
+                    vals.append('0')      # read from main.dol at start (from_disc)
+                elif i in e['relocs']:
                     vals.append(self.win32(*e['relocs'][i]))
                 else:
                     vals.append('0x%X' % struct.unpack('>I', bytes(e['blob'][i:i + 4]))[0])
@@ -1079,6 +1087,91 @@ class HostGen:
             else:
                 h += len(m[1])
         return (h + 7) & ~7 if any(m[0] == 'p' for m in e['members']) else h
+
+    def dol_pieces(self, n):
+        """pieces of object n's host image that are main.dol bytes: [(host offset, Wii offset,
+        length, swap width)] (swap 1: as on disc; 2/4/8: host byte order of that unit)"""
+        e = self.objs[n]
+        k, size, rel = e['kind'], e['size'], e.get('relocs') or {}
+        if k in ('raw-dol', 'string', 'bytes'):
+            return [(0, 0, size, 1)]
+        if k in ('u32', 'float'):
+            return [(0, 0, size, 4)]
+        if k == 'u16':
+            return [(0, 0, size, 2)]
+        if k == 'double':
+            return [(0, 0, size, 8)]
+        if k == 'script':
+            return [(i, i, 4, 4) for i in range(0, size - 3, 4)]
+        if k == 'wii':
+            native = set(proc_script_prefix(bytearray(e['blob']), rel))
+            out, i = [], 0
+            while i < size:
+                if i in rel or i in native:
+                    out.append((i, i, 4, 4))
+                    i += 4
+                else:
+                    j = i
+                    while j < size and j not in rel and j not in native:
+                        j += 1
+                    out.append((i, i, j - i, 1))
+                    i = j
+            return out
+        if k == 'mixed':
+            return [(ho, wo, ln, 1) for (wo, ln, ho), m in zip(e['segs'], e['members']) if m[0] == 'b']
+        return []
+
+    def from_disc(self, place):
+        """data from disc (docs/port/RELEASE.md): every template byte that main.dol holds is
+        zeroed here and read from the player's main.dol at start instead. Returns the copy ops
+        (window address, Wii address, length, swap width), merged where contiguous; a byte is
+        only taken when main.dol at the object's address really holds it (checked per unit)."""
+        ops, kept = [], 0
+        for n in sorted(self.objs, key=lambda n: place[n]):
+            e = self.objs[n]
+            a = self.addr_of(n)
+            if a is None or e['kind'] == 'bss' or 'blob' not in e:
+                continue
+            blob = bytearray(e['blob'])
+            rel = e.get('relocs') or {}
+            zrel = set()
+            for ho, wo, ln, w in self.dol_pieces(n):
+                d = self.rd(a + wo, ln)
+                if not d or len(d) != ln:
+                    continue
+                u = 0
+                while u + w <= ln:
+                    cur = blob[wo + u:wo + u + w]
+                    if (wo + u) in rel and w == 4:
+                        # pointer word emitted as its window address (script / wii kinds): the
+                        # same value as on disc for objects at their Wii address and functions
+                        cur = struct.pack('>I', int(self.win32(*rel[wo + u]), 0))
+                    if cur == d[u:u + w]:
+                        if (wo + u) in rel:
+                            zrel.add(wo + u)
+                        if any(cur):      # zero units stay zero in the template
+                            win, wii = place[n] + ho + u, a + wo + u
+                            if ops and ops[-1][3] == w and ops[-1][0] + ops[-1][2] == win and ops[-1][1] + ops[-1][2] == wii:
+                                ops[-1][2] += w
+                            else:
+                                ops.append([win, wii, w, w])
+                            blob[wo + u:wo + u + w] = bytes(w)
+                    else:
+                        kept += w
+                    u += w
+            e['blob'] = blob
+            e['zero_relocs'] = zrel
+            if e['kind'] == 'mixed':
+                e['members'] = [('b', bytes(blob[m[2]:m[2] + len(m[1])]), m[2]) if m[0] == 'b' else m
+                                for m in e['members']]
+        h = 0xcbf29ce484222325
+        for win, wii, ln, w in ops:
+            for c in self.rd(wii, ln):
+                h = ((h ^ c) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF
+        self.dol_hash = h
+        if kept:
+            self.warns.append('data from disc: %d template byte(s) differ from main.dol and stay in the program' % kept)
+        return [tuple(o) for o in ops]
 
     def vthunk(self, e):
         return 'fe10_vptmf_%X_%X' % (e['voff'], e['vpo'])
@@ -1207,6 +1300,11 @@ class HostGen:
         if wide > WIDE_END:
             raise SystemExit('gen_data: widened statics overflow the region')
         self.place = place
+        # release: the game's bytes are read from the player's main.dol at start
+        # (docs/port/RELEASE.md); FE10_DATA_EMBED=1 keeps them in the templates
+        self.place = place
+        self.dol_hash = 0
+        self.dol_ops = [] if DATA_EMBED else self.from_disc(place)
         bodies = [self.body(n) for n in sorted(self.objs)]
         self.place = place
         with open(out_data, 'w') as f:
@@ -1237,6 +1335,14 @@ class HostGen:
                 if self.objs[n]['kind'] != 'bss':
                     f.write('  { 0x%08X, sizeof(fe10_img_%s), &fe10_img_%s },\n' % (place[n], self.cname(n), self.cname(n)))
             f.write('  { 0, 0, 0 } };\n')
+            # data from disc: copy ops main.dol -> window, applied by fe10_data_from_disc
+            # (os_min.cpp) right after the templates; hash = FNV-1a 64 of the bytes they read
+            f.write('struct fe10_dol_op { unsigned win, wii, len, swap; };\n'
+                    'const struct fe10_dol_op fe10_dol_ops[] = {\n')
+            for op in self.dol_ops:
+                f.write('  { 0x%08X, 0x%08X, 0x%X, %d },\n' % op)
+            f.write('  { 0, 0, 0, 0 } };\nconst unsigned fe10_dol_nops = %d;\n' % len(self.dol_ops))
+            f.write('const unsigned long long fe10_dol_ops_hash = 0x%016XULL;\n' % self.dol_hash)
             # P4: Wii data address -> window placement (pooled base+offset accesses that cross
             # into the next object: fe10_pool, port/rvl-extra/os_min.cpp)
             rows = []
@@ -1277,7 +1383,8 @@ class HostGen:
             f.write('void (*const fe10_ctors[])(void) = { %s };\n' % ', '.join([self.cname(c) for c in ctors] + ['0']))
             f.write('const char* const fe10_ctor_names[] = { %s };\n' % ', '.join(['"%s"' % c for c in ctors] + ['0']))
         self.stubs -= self.defined
-        self.stubs -= {'fe10_data_table', 'fe10_data_count'}   # emitted into host_data.c above
+        self.stubs -= {'fe10_data_table', 'fe10_data_count', 'fe10_dol_ops', 'fe10_dol_nops',
+                       'fe10_dol_ops_hash'}   # emitted into host_data.c above
         # SDK memory-mapped globals (OS low memory, hardware registers; common symbols in the
         # SDK objects compiled for the host): absolute symbols at their window address
         self.mmio = {}

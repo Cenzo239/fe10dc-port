@@ -18,6 +18,7 @@
 #include <new>
 #include <mutex>
 #include <string>
+#include <vector>
 #include <unordered_map>
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -1638,6 +1639,13 @@ struct fe10_fn_ent { unsigned wii; void* fn; };
 __attribute__((weak)) extern const struct fe10_win_image fe10_win_images[] = {{0, 0, 0}};
 __attribute__((weak)) extern const struct fe10_fn_ent fe10_fn_table[] = {{0, 0}};
 __attribute__((weak)) extern const unsigned fe10_fn_count = 0;
+/* data from disc (docs/port/RELEASE.md): the generator leaves the game's own bytes out of the
+   templates; these ops copy them from the player's main.dol into the window, in host byte
+   order of `swap` (1: as on disc) */
+struct fe10_dol_op { unsigned win, wii, len, swap; };
+__attribute__((weak)) extern const struct fe10_dol_op fe10_dol_ops[] = {{0, 0, 0, 0}};
+__attribute__((weak)) extern const unsigned fe10_dol_nops = 0;
+__attribute__((weak)) extern const unsigned long long fe10_dol_ops_hash = 0;
 static struct fe10_fn_ent* sFnByHost;   /* fe10_fn_table sorted by host address */
 
 static void fe10_locale_init(void);
@@ -1742,6 +1750,76 @@ static void mirror(uint32_t from, uint32_t to, uint32_t size) {
 }
 #endif
 static void wr32(uint32_t a, uint32_t v) { *(uint32_t*)(fe10_win + a) = v; }
+
+/* FE10_DUMP_DATA=F: write every static data object as the game sees it at start (window bytes
+   of each template, in fe10_win_images order) to F: compares a data-from-disc build with an
+   FE10_DATA_EMBED=1 build */
+static void dumpData() {
+    const char* out = getenv("FE10_DUMP_DATA");
+    if (!out) return;
+    FILE* f = fopen(out, "wb");
+    if (!f) return;
+    for (const fe10_win_image* im = fe10_win_images; im->size; im++) {
+        uint32_t hdr[2] = {im->addr, im->size};
+        fwrite(hdr, sizeof hdr, 1, f);
+        fwrite(FE10_WII(im->addr), 1, im->size, f);
+    }
+    fclose(f);
+}
+
+extern "C" void fe10_data_from_disc(const char* files) {
+    if (!fe10_dol_nops) { dumpData(); return; }   /* FE10_DATA_EMBED=1 build: the templates hold everything */
+    std::string path = std::string(files ? files : ".");
+    while (path.size() > 1 && (path.back() == '/' || path.back() == '\\')) path.pop_back();
+    size_t cut = path.find_last_of("/\\");
+    path = (cut == std::string::npos ? std::string(".") : path.substr(0, cut)) + "/sys/main.dol";
+    FILE* f = fopen(path.c_str(), "rb");
+    std::vector<uint8_t> d;
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        long n = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        if (n > 0x100) {
+            d.resize((size_t)n);
+            if (fread(d.data(), 1, d.size(), f) != d.size()) d.clear();
+        }
+        fclose(f);
+    }
+    auto be32 = [&](size_t o) { return (uint32_t)d[o] << 24 | (uint32_t)d[o + 1] << 16 | (uint32_t)d[o + 2] << 8 | d[o + 3]; };
+    auto fileOff = [&](uint32_t a, uint32_t len) -> long {
+        for (int i = 0; i < 18; i++) {
+            uint32_t off = be32(i * 4), addr = be32(72 + i * 4), sz = be32(144 + i * 4);
+            if (sz && a >= addr && a + len <= addr + sz && (size_t)off + (a - addr) + len <= d.size())
+                return (long)off + (long)(a - addr);
+        }
+        return -1;
+    };
+    /* check first: every op inside main.dol and the hash of the bytes it reads as at build time */
+    unsigned long long h = 0xcbf29ce484222325ull;
+    bool ok = !d.empty();
+    for (unsigned i = 0; ok && i < fe10_dol_nops; i++) {
+        const fe10_dol_op& op = fe10_dol_ops[i];
+        long o = fileOff(op.wii, op.len);
+        if (o < 0) { ok = false; break; }
+        for (unsigned k = 0; k < op.len; k++) h = (h ^ d[(size_t)o + k]) * 0x100000001b3ull;
+    }
+    if (!ok || h != fe10_dol_ops_hash) {
+        fprintf(stderr, "fe10: %s: %s. The game needs main.dol of Fire Emblem: Radiant Dawn (US, RFEE01, "
+                        "revision 1) to start.\n", path.c_str(), d.empty() ? "cannot read it" : "not the expected main.dol");
+        exit(2);
+    }
+    for (unsigned i = 0; i < fe10_dol_nops; i++) {
+        const fe10_dol_op& op = fe10_dol_ops[i];
+        const uint8_t* src = d.data() + fileOff(op.wii, op.len);
+        uint8_t* dst = (uint8_t*)FE10_WII(op.win);
+        unsigned w = op.swap ? op.swap : 1;
+        for (unsigned k = 0; k + w <= op.len; k += w)
+            for (unsigned b = 0; b < w; b++) dst[k + b] = src[k + w - 1 - b];
+    }
+    if (getenv("FE10_TRACE_INIT"))
+        fprintf(stderr, "fe10: %u data ops from %s\n", fe10_dol_nops, path.c_str());
+    dumpData();
+}
 
 /* The 4 GB window at FE10_WIN_BASE (docs/port/P3_BOOT.md 1): reserved with a hint (never
    MAP_FIXED, which could replace an existing mapping) and checked. Regions committed: host
