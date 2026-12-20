@@ -469,3 +469,5 @@ fb4a6ae51e0ee8e104778491190b009eba700597  NW4R envelope dB table kDbSquare (rvl-
 fc1c2286e8e50504f43c2ba97b8d4eeebeb7184c  NW4R envelope dB table kDbSquare (rvl-extra/snd_engine.cpp; clang puts it in __ustring, no symbol)
 fdcfc7904fe877794ee658176312bbfcc967f326  NW4R envelope dB table kDbSquare (rvl-extra/snd_engine.cpp; clang puts it in __ustring, no symbol)
 feaf77317a984fec6decc20ef7c6cf5a8d903701  NW4R envelope dB table kDbSquare (rvl-extra/snd_engine.cpp; clang puts it in __ustring, no symbol)
+2d0da72d8f190da5e237657bb8592af556a8db30  Linux x86-64: sIc {9, 11, 10, 16, 17, 18, 22, ...} of src/game/rO_80065D64/fn_800739A4.cpp (clang merges it into an unnamed .rodata constant, no symbol), after 4 zero bytes
+93f3579bda6f6f701ec4ff4f380500d8569c96ae  Linux x86-64: NW4R kFilterSize (rvl-extra/snd_*.cpp) with the 2 zero bytes before it (its alignment there differs from the Mac build)
