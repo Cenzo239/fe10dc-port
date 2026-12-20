@@ -389,11 +389,3 @@ extern "C" int fe10_nand_backup(const char* why, char* out, int size) {
     return ok ? 1 : 0;
 }
 
-/* GameCube memory card (the game looks for Path of Radiance data in slot A to carry it over):
-   no card is attached on the host. */
-extern "C" int fe10_CARDProbeEx(int chan, int* memSize, int* sectorSize) {
-    (void)chan;
-    if (memSize) *memSize = 0;
-    if (sectorSize) *sectorSize = 0;
-    return -3;   /* CARD_RESULT_NOCARD */
-}

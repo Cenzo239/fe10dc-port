@@ -1259,6 +1259,12 @@ void fe10_gamemenu_frame(int drawUi) {
         static uint32_t sPrevMinus;
         static int sPending = -1;
         uint32_t m = fe10_input_actions() & (1u << FE10_ACT_MINUS);
+        static const char* sOpenAt = getenv("FE10_MENU_OPEN_AT");   /* tests: open the menu at this call */
+        static int sCalls;
+        if (sOpenAt && *sOpenAt && ++sCalls == atoi(sOpenAt) && !open) {
+            fprintf(stderr, "fe10-menu: FE10_MENU_OPEN_AT\n");
+            fe10_mods_menu_toggle();
+        }
         if (m && !sPrevMinus) sPending = 0;
         if (sPending >= 0) {
             if (open || !fe10_filemenu_active() || fe10_input_chord_active()) sPending = -1;

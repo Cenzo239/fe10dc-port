@@ -25,7 +25,9 @@
      FE10_SAVES_ANSWER=from,to    import choice: from = source slot 1..6 or 0 = all, to = slot 1..6
      FE10_SAVES_AT=F:cmd[;F:cmd]  at frame F run "export_all:PATH", "export:SLOT:PATH",
                                   "import:PATH:FROM:TO" (FROM 0 = all) directly
-     FE10_SAVES_NO_RESTART=1      after an import print "fe10-saves: restart" and exit(0) */
+     FE10_SAVES_NO_RESTART=1      after an import print "fe10-saves: restart" and exit(0)
+                                  also "por_import:PATH", "ask_por_import", "por_remove": the Path of
+                                  Radiance save (card_host.cpp, docs/port/POR_TRANSFER.md) */
 #include "fe10/gamemenu.h"
 #include "fe10/mods.h"
 
@@ -90,6 +92,10 @@
 extern "C" const char* fe10_nand_data_dir(void);              /* nand_host.cpp */
 extern "C" int fe10_nand_busy(void);
 extern "C" int fe10_nand_backup(const char* why, char* out, int size);
+extern "C" int fe10_por_import(const char* src, char* msg, int size);   /* card_host.cpp */
+extern "C" int fe10_por_info(char* text, int size);
+extern "C" int fe10_por_probe(const char* path);
+extern "C" int fe10_por_remove(void);
 #ifndef _WIN32
 extern char** environ;
 #endif
@@ -1025,6 +1031,10 @@ void doJob(const Job& j) {
     setStatus(r);
 }
 
+void importPor(const std::string& p, const std::string& from);
+void askPorImport();
+void porRemove();
+
 /* FE10_SAVES_AT=F:cmd;... */
 void testCommands(int frame) {
     static const char* e = getenv("FE10_SAVES_AT");
@@ -1056,6 +1066,9 @@ void testCommands(int frame) {
         else if (field(0) == "ask_export") askExportSlot(atoi(field(1).c_str()) - 1);
         else if (field(0) == "ask_import") askImport();
         else if (field(0) == "ask_import_dolphin") askImport(dolphinDat());
+        else if (field(0) == "por_import") { importPor(cmd.substr(11), "test"); continue; }
+        else if (field(0) == "ask_por_import") askPorImport();
+        else if (field(0) == "por_remove") { porRemove(); continue; }
         fprintf(stderr, "fe10-saves: test command at frame %d: %s\n", frame, cmd.c_str());
         doJob(j);
     }
@@ -1084,6 +1097,113 @@ void openInFinder(const std::string& p) {
 #endif
 }
 std::string backupsDir() { return dirOf(dirOf(dirOf(dirOf(dirOf(localDir()))))) + "/save_backups"; }
+
+/* ---- Path of Radiance save (card_host.cpp): the GameCube memory card the game reads at a new game */
+struct PorSource {
+    std::string label, path;
+};
+/* Path of Radiance saves found on this computer: the PoR port's memory card folder and Dolphin's
+   memory card A (GCI folder or raw image) */
+std::vector<PorSource> porSources() {
+    std::vector<PorSource> out;
+    auto add = [&](const std::string& label, const std::string& p) {
+        if (!p.empty() && fe10_por_probe(p.c_str())) out.push_back({label, p});
+    };
+#if defined(_WIN32)
+    const char* a = getenv("APPDATA");
+    const char* u = getenv("USERPROFILE");
+    std::string ad = a ? a : "", up = u ? u : "";
+    add("Path of Radiance port", ad + "\\FE9Port\\card_a");
+    for (const std::string& d : {ad + "\\Dolphin Emulator", up + "\\Documents\\Dolphin Emulator"}) {
+        add("Dolphin memory card A", d + "\\GC\\USA\\Card A");
+        add("Dolphin memory card A", d + "\\GC\\MemoryCardA.USA.raw");
+    }
+#else
+    const char* h = getenv("HOME");
+    std::string home = h ? h : "";
+#if defined(__linux__)
+    const char* x = getenv("XDG_DATA_HOME");
+    std::string data = x && *x == '/' ? std::string(x) : home + "/.local/share";
+    add("Path of Radiance port", data + "/FE9Port/card_a");
+    for (const std::string& d : {data + "/dolphin-emu", home + "/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu",
+                                 home + "/.dolphin-emu"}) {
+        add("Dolphin memory card A", d + "/GC/USA/Card A");
+        add("Dolphin memory card A", d + "/GC/MemoryCardA.USA.raw");
+    }
+#else
+    std::string as = home + "/Library/Application Support";
+    add("Path of Radiance port", as + "/FE9Port/card_a");
+    add("Path of Radiance port", as + "/Fire Emblem Path of Radiance/card_a");
+    add("Dolphin memory card A", as + "/Dolphin/GC/USA/Card A");
+    add("Dolphin memory card A", as + "/Dolphin/GC/MemoryCardA.USA.raw");
+#endif
+#endif
+    /* one row per kind (the first one found) */
+    std::vector<PorSource> uniq;
+    for (const PorSource& s : out)
+        if (std::none_of(uniq.begin(), uniq.end(), [&](const PorSource& t) { return t.label == s.label; })) uniq.push_back(s);
+    return uniq;
+}
+
+/* the page is built every frame: look at the files at most every 2 seconds */
+struct PorCache {
+    time_t at = 0;
+    std::string line;
+    std::vector<PorSource> found;
+    bool have = false;
+} gPor;
+std::string porLineNow();
+void porRefresh(bool force = false) {
+    time_t now = time(nullptr);
+    if (!force && gPor.at && now - gPor.at < 2) return;
+    gPor.at = now;
+    gPor.line = porLineNow();
+    char t[128];
+    gPor.have = fe10_por_info(t, sizeof t) != 0;
+    gPor.found = porSources();
+}
+
+/* the imported save, as one line for the page */
+std::string porLineNow() {
+    char t[128];
+    int r = fe10_por_info(t, sizeof t);
+    if (!r) return "No Path of Radiance save imported.";
+    std::string l = std::string("Path of Radiance save imported") + (t[0] ? std::string(" (saved ") + t + ")" : std::string());
+    return l + (r == 2 ? ", but it has no clear data (finish Path of Radiance and save the clear data first)."
+                       : ": at a New Game the game offers its clear data.");
+}
+
+void importPor(const std::string& p, const std::string& from) {
+    char msg[512];
+    if (int r = fe10_por_import(p.c_str(), msg, sizeof msg)) {
+        std::string s = "Path of Radiance save imported from " + from +
+                        (r == 2 ? ". It has no clear data yet: the game only offers clear data (a finished game)."
+                                : ". Start a New Game: the game asks whether to load its clear data.");
+        setStatus(s);
+        gPor.at = 0;
+        fprintf(stderr, "fe10-saves: PoR save imported from %s (%s)\n", p.c_str(), msg);
+    } else {
+        setStatus("!Path of Radiance save not imported: " + std::string(msg) + ".");
+        fprintf(stderr, "fe10-saves: PoR import of %s failed: %s\n", p.c_str(), msg);
+        if (!getenv("FE10_SAVES_PICK")) alert("Import Path of Radiance save", std::string("Not imported: ") + msg + ".", "OK", nullptr);
+    }
+}
+void askPorImport() {
+    dialogThread([] {
+        std::string p = pickFile(false, "Choose a Path of Radiance (GameCube) save: a .gci file (Dolphin export, "
+                                        "Dolphin's GCI folder or the Path of Radiance port's card_a folder) or a "
+                                        "memory card image (.raw)");
+        if (!p.empty()) importPor(p, baseOf(p));
+    });
+}
+void porImportFrom(const PorSource& s) {
+    dialogThread([s] { importPor(s.path, s.label); });
+}
+void porRemove() {
+    fe10_por_remove();
+    gPor.at = 0;
+    setStatus("Path of Radiance save removed: new games start without it.");
+}
 } // namespace
 
 /* ------------------------------------------------------------------ menu */
@@ -1122,6 +1242,27 @@ void fe10_rows_saves(GRows& r) {
         d.enabled = !gBusy;
         r.push_back(d);
     }
+    porRefresh();
+    r.push_back(grow_info("Path of Radiance (GameCube) clear data:"));
+    GRow pl = grow_info(gPor.line);
+    pl.wrap = true;
+    r.push_back(pl);
+    GRow pi = grow_action("Import Path of Radiance Save...", [] { askPorImport(); },
+                          "A Path of Radiance save (.gci from Dolphin or the Path of Radiance port, or a memory card "
+                          "image .raw). It acts as the GameCube memory card in slot A: at a New Game the game offers to "
+                          "load its clear data (stronger allies, Path of Radiance supports in the library).");
+    pi.enabled = !gBusy;
+    r.push_back(pi);
+    for (const PorSource& src : gPor.found) {
+        GRow f = grow_action("Import from " + src.label, [src] { porImportFrom(src); },
+                             "The Path of Radiance save found at " + src.path + ".");
+        f.enabled = !gBusy;
+        r.push_back(f);
+    }
+    if (gPor.have)
+        r.push_back(grow_action("Remove Path of Radiance Save", [] { porRemove(); },
+                                "New games start without Path of Radiance data (as with no memory card). "
+                                "Games that already loaded it keep it."));
     r.push_back(grow_action("Show Backups in " FE10_FILE_MANAGER, [] { openInFinder(backupsDir()); },
                             "Copies of your saves: made at every start, before saving (every 10 minutes) and before every import."));
     r.push_back(grow_action("Show Save Folder in " FE10_FILE_MANAGER, [] { openInFinder(localDir()); },
@@ -1162,6 +1303,24 @@ void fe10_saves_menu(void) {
         ImGui::PopID();
     }
     ImGui::EndDisabled();
+    porRefresh();
+    ImGui::SeparatorText("Path of Radiance (GameCube)");
+    ImGui::TextWrapped("%s", gPor.line.c_str());
+    ImGui::BeginDisabled(gBusy);
+    if (ImGui::Button("Import Path of Radiance save...")) askPorImport();
+    for (size_t i = 0; i < gPor.found.size(); i++) {
+        ImGui::SameLine();
+        ImGui::PushID((int)i + 100);
+        if (ImGui::Button(("Import from " + gPor.found[i].label).c_str())) porImportFrom(gPor.found[i]);
+        ImGui::PopID();
+    }
+    if (gPor.have) {
+        ImGui::SameLine();
+        if (ImGui::Button("Remove")) porRemove();
+    }
+    ImGui::EndDisabled();
+    ImGui::TextDisabled("Used as the memory card in slot A: start a New Game and the game asks whether to load the clear data.");
+    ImGui::Separator();
     if (ImGui::Button("Show backups in " FE10_FILE_MANAGER)) openInFinder(backupsDir());
     ImGui::SameLine();
     if (ImGui::Button("Show save folder")) openInFinder(localDir());
