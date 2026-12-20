@@ -240,7 +240,9 @@ Fonts for the "Sharp font" mod the game builds from your disc:
 '@ -replace "`r?`n", "`r`n")
     # bytecode written by any Python run above holds this machine's folders: the player's Python writes its own
     Get-ChildItem -LiteralPath $mb -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
-    Get-ChildItem -LiteralPath $mb -Recurse -File -Include *.pyc | Remove-Item -Force
+    # (-Filter, not -Include: Windows PowerShell ignores -Include with -LiteralPath and removes every file)
+    Get-ChildItem -LiteralPath $mb -Recurse -File -Filter *.pyc | Remove-Item -Force
+    if (-not (Test-Path -LiteralPath $pyb)) { throw "the bundled Python is gone after the cleanup" }
 
     $readme = @'
 Radiant Dawn (native PC port, Windows x64)

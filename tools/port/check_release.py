@@ -225,6 +225,7 @@ def make_allowlist_objs(binp, runs, objdir):
         if r in runs and not printable(r) and not trivial(r):
             cand.setdefault(r, i)
     where = {}
+    secs = []
     for d, _ds, fs in os.walk(objdir):
         for f in fs:
             if not f.endswith(('.obj', '.o')):
@@ -232,14 +233,35 @@ def make_allowlist_objs(binp, runs, objdir):
             p = os.path.join(d, f)
             rel = os.path.relpath(p, objdir)
             for sec in coff_rdata(p):
+                secs.append((rel, sec))
                 for r in cand:
                     if r in sec:
                         where.setdefault(r, []).append(rel)
+    # a run across two objects' .rdata laid back to back by the linker: its head is the end of
+    # one object's .rdata (then up to 15 zero bytes of alignment), its tail the start of another's
+    allowed = load_allow()
+    for r in cand:
+        if r in where or hashlib.sha1(r).hexdigest() in allowed:
+            continue
+        for k in range(1, RUN):
+            head, tail = r[:k], r[k:]
+            t = [o for o, s in secs if s.startswith(tail) and not OBJ_EXCLUDE.search(o)]
+            if not t:
+                continue
+            if head == b'\0' * k and k < 16:
+                where[r] = t        # alignment padding, then the start of an object's .rdata
+                break
+            a = [o for o, s in secs if not OBJ_EXCLUDE.search(o) and
+                 any(s.endswith(head[:k - z]) and head[k - z:] == b'\0' * z for z in range(0, min(16, k)))]
+            if a:   # name the side that holds most of the run first; a short piece matches many objects
+                a, t = (a if len(a) <= 3 else []), (t if len(t) <= 3 else [])
+                where[r] = (a + t if k >= RUN - k else t + a) or ['(short pieces of several objects)']
+                break
     found = {}
     for r, objs in where.items():
         if any(OBJ_EXCLUDE.search(o) for o in objs):
             continue
-        src = sorted(set(re.sub(r'^.*?[\\/](src|rvl-extra|lib|_deps|deps|aurora)[\\/]', r'\1/', o).replace('\\', '/') for o in objs))
+        src = list(dict.fromkeys(re.sub(r'^.*?[\\/](src|rvl-extra|lib|_deps|deps|aurora)[\\/]', r'\1/', o).replace('\\', '/') for o in objs))
         found[hashlib.sha1(r).hexdigest()] = 'compiled constants in .rdata (Windows): %s%s' % (
             ', '.join(src[:3]), ' +%d' % (len(src) - 3) if len(src) > 3 else '')
     return found

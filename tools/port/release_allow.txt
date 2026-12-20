@@ -471,3 +471,64 @@ fdcfc7904fe877794ee658176312bbfcc967f326  NW4R envelope dB table kDbSquare (rvl-
 feaf77317a984fec6decc20ef7c6cf5a8d903701  NW4R envelope dB table kDbSquare (rvl-extra/snd_engine.cpp; clang puts it in __ustring, no symbol)
 2d0da72d8f190da5e237657bb8592af556a8db30  Linux x86-64: sIc {9, 11, 10, 16, 17, 18, 22, ...} of src/game/rO_80065D64/fn_800739A4.cpp (clang merges it into an unnamed .rodata constant, no symbol), after 4 zero bytes
 93f3579bda6f6f701ec4ff4f380500d8569c96ae  Linux x86-64: NW4R kFilterSize (rvl-extra/snd_*.cpp) with the 2 zero bytes before it (its alignment there differs from the Mac build)
+
+# Windows x64 (llvm-mingw + lld, 2026-12-21): check_release.py --make-allowlist build/port-gfx/fe10_host.exe
+#   --map build/port-gfx/fe10_host.map --objs build/port-gfx (literal pools and source tables in the plain .rdata of
+#   compiled objects, no symbols there; reviewed by hand: float constants and small tables the C source spells out)
+a6a2bbadb06005684d9d225c3d29251ae096318a  compiled constants in .rdata (Windows): _deps/imgui-src/imgui_draw.cpp.obj, _deps/png-build/CMakeFiles/png_shared.dir/png.c.obj, rvl-extra/os_min.cpp.obj +3
+41f909b1f099adcf5e6a0fc6a35c43a32591ed05  compiled constants in .rdata (Windows): _deps/imgui-src/imgui_draw.cpp.obj, src/game/rF_8017F400/equiv/fn_80182B48.cpp.obj, src/game/rF_8017F400/wip/fn_80182B48.cpp.obj +1
+be5f05031c16c4612320ce2ad342d12486a2c06c  compiled constants in .rdata (Windows): _deps/imgui-src/imgui_draw.cpp.obj, src/game/rF_8017F400/equiv/fn_80182B48.cpp.obj, src/game/rF_8017F400/wip/fn_80182B48.cpp.obj +1
+4e6c6876d52f49561aaf85c19d9e694406dc0b87  compiled constants in .rdata (Windows): hostgen/sel/0569_fn_801BE4E4.cpp.obj, src/game/rF_8017F400/fn_801BE4E4.cpp.obj
+6632c2cee901278cdcfa928b78e5a759d628a333  compiled constants in .rdata (Windows): hostgen/sel/0569_fn_801BE4E4.cpp.obj, src/game/rF_8017F400/fn_801BE4E4.cpp.obj
+9b58452a98e872307b1c1831cac69211a19fb833  compiled constants in .rdata (Windows): hostgen/sel/0569_fn_801BE4E4.cpp.obj, src/game/rF_8017F400/fn_801BE4E4.cpp.obj
+a01598ff03c9cb103da73dd5540dd4391b6ceac9  compiled constants in .rdata (Windows): hostgen/sel/0569_fn_801BE4E4.cpp.obj, src/game/rF_8017F400/fn_801BE4E4.cpp.obj
+a40f33f17d2d7e6eaeafd5735461b0098de5a325  compiled constants in .rdata (Windows): hostgen/sel/0569_fn_801BE4E4.cpp.obj, src/game/rF_8017F400/fn_801BE4E4.cpp.obj
+c00c0dafaf7e60b861b20660c6c9df4e5c5d6a90  compiled constants in .rdata (Windows): hostgen/sel/0569_fn_801BE4E4.cpp.obj, src/game/rF_8017F400/fn_801BE4E4.cpp.obj
+d00b7ff0324de4da2a4d1d39532f7b8880a1ba45  compiled constants in .rdata (Windows): hostgen/sel/0569_fn_801BE4E4.cpp.obj, src/game/rF_8017F400/fn_801BE4E4.cpp.obj
+d0134da7bc5cbab7d21f8a9e7b4851052a941d8a  compiled constants in .rdata (Windows): hostgen/sel/0569_fn_801BE4E4.cpp.obj, src/game/rF_8017F400/fn_801BE4E4.cpp.obj
+e0a4b75fd0e45579e6862aa27fa910afd2bf62c5  compiled constants in .rdata (Windows): hostgen/sel/0569_fn_801BE4E4.cpp.obj, src/game/rF_8017F400/fn_801BE4E4.cpp.obj
+ef357454530dfac4f265443a3e21794200ec7992  compiled constants in .rdata (Windows): hostgen/sel/0569_fn_801BE4E4.cpp.obj, src/game/rF_8017F400/fn_801BE4E4.cpp.obj
+1179b3f2eb17ddb0aed21531143e3b7b1dffb339  compiled constants in .rdata (Windows): lib/dolphin/thp/THPDec.cpp.obj
+7fefef6fd19a84278743ca2cd3b74b199bc6a2f8  compiled constants in .rdata (Windows): lib/dolphin/thp/THPDec.cpp.obj
+c568f4decf0418fc23607c541f7560c509858cb5  compiled constants in .rdata (Windows): lib/dolphin/thp/THPDec.cpp.obj
+e43d50d613a86ff4e87dd9a1c13d1469361e4563  compiled constants in .rdata (Windows): rvl-extra/snd_engine.cpp.obj
+41261e9a4a5ad25d9bd1c53c110a2939347fdb6e  compiled constants in .rdata (Windows): rvl-extra/snd_engine.cpp.obj, src/game/rS_8023FD30/equiv/fn_8024CF54.cpp.obj, src/game/rS_8023FD30/wip/fn_8024CF54_r16.cpp.obj +1
+c6c90161c75e3f1c44a36cf08c7eef1f87f75ef3  compiled constants in .rdata (Windows): rvl-extra/snd_engine.cpp.obj, src/game/rS_8023FD30/equiv/fn_8024CF54.cpp.obj, src/game/rS_8023FD30/wip/fn_8024CF54_r16.cpp.obj +1
+93f3579bda6f6f701ec4ff4f380500d8569c96ae  compiled constants in .rdata (Windows): rvl-extra/snd_fx.cpp.obj
+1a78036a3520524e24952dae91047e7fb67fe877  compiled constants in .rdata (Windows): src/cff/cff.c.obj, src/psnames/psnames.c.obj
+2550a0876a3d48535163efa8f26e53547146a497  compiled constants in .rdata (Windows): src/cff/cff.c.obj, src/psnames/psnames.c.obj
+64d092dce9867c11baf8a017c068612614a553cb  compiled constants in .rdata (Windows): src/cff/cff.c.obj, src/psnames/psnames.c.obj
+74359e33b86fa97bab1ae16ca3ec34497a794785  compiled constants in .rdata (Windows): src/cff/cff.c.obj, src/psnames/psnames.c.obj
+7ee73f6c1858428d08793c41c095b2d5ab2e6c75  compiled constants in .rdata (Windows): src/cff/cff.c.obj, src/psnames/psnames.c.obj
+9cbf45bca65d0b10533a7ccdff16bfb93bb93147  compiled constants in .rdata (Windows): src/cff/cff.c.obj, src/psnames/psnames.c.obj
+b8fed91cd5b0f3f9d96305515bdf4758a102f6c3  compiled constants in .rdata (Windows): src/cff/cff.c.obj, src/psnames/psnames.c.obj
+e5185458a206377714f803c553ae0b02c909e629  compiled constants in .rdata (Windows): src/cff/cff.c.obj, src/psnames/psnames.c.obj
+fe1a1ebba92d895479c728ff0140a081c8ef77cf  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_801855C8.cpp.obj
+0f3e86f36d16aee5fec608c13894debe973a944d  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_801A4068.cpp.obj
+44badd89132b171dba1cd2e9d00b956f5cb9ff16  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_801A4068.cpp.obj
+53a9750976ae26ebe25204e9fe2b597f41a2a87a  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_801A4068.cpp.obj
+5fcabf178aabd8c53e597feeb989cb461e80b75a  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_801A4068.cpp.obj
+9b36a867d5bc43ea49e37834b9f3c74f5fcd5c1d  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_801A4068.cpp.obj
+23c9bf9978190cbe376c2c363843867bc87b4469  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_801ADED4.cpp.obj
+a85b43109bff38c47fe3df436fa785e321d6486f  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_801ADED4.cpp.obj
+32aa3c9375c140734c9cb15ed61ac442338175d1  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_801BCB08.cpp.obj
+909c8d612d1b83392d6d7b9420d544874678cc6e  compiled constants in .rdata (Windows): src/game/rH_80112B48/equiv/fn_8011D580.cpp.obj, src/game/rH_80112B48/wip/r14_fn_8011D580.cpp.obj
+bfc8e5e989cb936da10bb1d8263290bfb4ad5bee  compiled constants in .rdata (Windows): src/game/rH_80112B48/equiv/fn_8011D580.cpp.obj, src/game/rH_80112B48/wip/r14_fn_8011D580.cpp.obj
+ec69255735d4129182bd47a2d97d564054566291  compiled constants in .rdata (Windows): src/game/rH_80112B48/equiv/fn_8011D580.cpp.obj, src/game/rH_80112B48/wip/r14_fn_8011D580.cpp.obj
+3bf7a3dfd4755e96794c7b687b5d4c69efcbcf6d  compiled constants in .rdata (Windows): src/game/rM_8014C9F8/equiv/fn_80158354.cpp.obj
+1eb8513b42410fb8f0bc05c6b01663d886f271fc  compiled constants in .rdata (Windows): src/game/rN_8025EEF0/equiv/fn_8026D73C.cpp.obj, src/game/rN_8025EEF0/wip/fn_8026D73C.cpp.obj
+ad98d31909f806958d83d0246c2c9628b0aee75b  compiled constants in .rdata (Windows): src/game/rN_8025EEF0/equiv/fn_8026D73C.cpp.obj, src/game/rN_8025EEF0/wip/fn_8026D73C.cpp.obj
+c1a160f16bfe66bd8bdab0ef4e1db530571442cd  compiled constants in .rdata (Windows): src/game/rN_8025EEF0/equiv/fn_8026D73C.cpp.obj, src/game/rN_8025EEF0/wip/fn_8026D73C.cpp.obj
+8d420f35ffbcb653a8366bb415552a5943c2366d  compiled constants in .rdata (Windows): src/game/rN_8025EEF0/equiv/fn_802818FC.cpp.obj, src/game/rN_8025EEF0/wip/fn_802818FC.cpp.obj
+2e663e20da906b3c1df92c731b345622b268fe8f  compiled constants in .rdata (Windows): src/game/rN_8025EEF0/fn_802758B0.cpp.obj
+81ed939d2bc9fa187941772dfcbec84706b33128  compiled constants in .rdata (Windows): src/game/rN_8025EEF0/fn_802758B0.cpp.obj
+9f6ad2d697e1bdbc3a7f172de5a21cc61deae247  compiled constants in .rdata (Windows): src/game/rN_8025EEF0/fn_8027DF84.cpp.obj
+1b364cbd6d5b527b8aae7b76914dcedf4612193f  compiled constants in .rdata (Windows): src/game/rN_8025EEF0/fn_802845C8.cpp.obj
+26fc1c8cf87f683af93bb0944bf6c7f1af8ef5e1  compiled constants in .rdata (Windows): src/game/rN_8025EEF0/fn_802845C8.cpp.obj
+4e0bd08a8ab87049115032b6748a92d47a041972  compiled constants in .rdata (Windows): src/game/rN_8025EEF0/fn_802845C8.cpp.obj
+66e4ea6d95b3eed59cf57446d97773c0b01fa6bc  compiled constants in .rdata (Windows): src/game/rN_8025EEF0/fn_802845C8.cpp.obj
+6f93a8200b726857357bf591d5b8157db4ac5ed2  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_801855C8.cpp.obj
+b40e42104768ccfcf27044912e4fdcfd4fc8a8d1  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_801855C8.cpp.obj
+10545dfddf91ddf27e88382ae2b69a0fbb9dfaa8  compiled constants in .rdata (Windows): src/game/rF_8017F400/fn_80186FA4.cpp.obj
+9e8d0c33a3d4f84b2129f0ffde44e822dd2cee4c  compiled constants in .rdata (Windows): src/game/rF_8017F400/wip/fn_801A2588.cpp.obj, hostgen/sel/0606_fn_801A2588.cpp.obj
+509c3be07aa7099d58d58de6c2fdd7f8483ebacd  compiled constants in .rdata (Windows): src/game/rM_8014C9F8/equiv/fn_80158354.cpp.obj
