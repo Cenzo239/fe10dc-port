@@ -15,6 +15,14 @@ disc image), LICENSE, THIRD_PARTY.txt and README.txt. It never contains game dat
                         instead of 55 and does not carry the build paths of this machine
 .PARAMETER IncludeMods  also copy build\mods-out\* to mods-optional\. Those mods are generated from the
                         user's own game files and must not be shared; leave this off for anything you distribute.
+.PARAMETER Release      a package that can be shared (docs/port/RELEASE.md): refuses a build with embedded game
+                        data and -IncludeMods; bundles the mod builder in modbuilder\ (pinned python-build-standalone
+                        CPython 3.11 with Pillow and numpy, the builder scripts, pre-rendered button glyphs, xxh64.dll,
+                        free fonts for the sharp font); runs check_release.py and check_paths.py over the folder and
+                        writes dist\ferd-windows-x86_64.zip. Downloads (pinned, SHA-256 checked) stay in build\release-dl.
+.PARAMETER Python       Python for check_release.py, check_paths.py and the glyph pre-render (default: python)
+.PARAMETER GlyphPython  Python with cairosvg or resvg_py for prerender.py (default: -Python with resvg_py installed
+                        into build\release-dl\glyph-site by pip)
 #>
 param(
     [string]$BuildDir = "build\port-gfx",
@@ -22,7 +30,10 @@ param(
     [string]$DtkExe = "build\tools\dtk.exe",
     [string]$LlvmBin = "",
     [switch]$IncludeMods,
-    [switch]$NoVcRuntime
+    [switch]$NoVcRuntime,
+    [switch]$Release,
+    [string]$Python = "python",
+    [string]$GlyphPython = ""
 )
 $ErrorActionPreference = "Stop"
 
@@ -39,6 +50,17 @@ $exe = Join-Path $BuildDir "fe10_host.exe"
 if (-not (Test-Path -LiteralPath $exe)) { throw "fe10_host.exe not found in $BuildDir (build it first with tools\windows\build.ps1)" }
 if (-not (Test-Path -LiteralPath $DtkExe)) { throw "dtk.exe not found at $DtkExe (build it first with tools\windows\build.ps1)" }
 
+if ($Release) {
+    if ($IncludeMods) { throw "-IncludeMods: mods are made from the game, never part of a release" }
+    $hd = Join-Path $BuildDir "hostgen\host_data.c"
+    if (-not (Test-Path -LiteralPath $hd)) { throw "$hd not found" }
+    $nops = Select-String -LiteralPath $hd -Pattern 'fe10_dol_nops = (\d+);' | Select-Object -First 1
+    if (-not $nops -or [int]$nops.Matches[0].Groups[1].Value -eq 0) {
+        throw "$exe has no data-from-disc ops (built with FE10_DATA_EMBED=1?): never release it"
+    }
+    # a clean folder: nothing of an earlier (own-use) package may end up in the zip
+    if (Test-Path -LiteralPath $OutDir) { Remove-Item -LiteralPath $OutDir -Recurse -Force }
+}
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $strip = if ($LlvmBin) { Join-Path $LlvmBin "llvm-strip.exe" } else { (Get-Command llvm-strip.exe -ErrorAction SilentlyContinue).Source }
 if (-not $strip -or -not (Test-Path -LiteralPath $strip)) { throw "llvm-strip.exe not found: pass -LlvmBin <llvm-mingw\bin>" }
@@ -100,6 +122,167 @@ if ($IncludeMods) {
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
     Copy-Item -Path (Join-Path $modsOut "*") -Destination $dst -Recurse -Force
     Write-Warning "mods-optional holds data generated from your game files: do not redistribute this folder."
+}
+
+if ($Release) {
+    $DlDir = Join-Path $Root "build\release-dl"
+    New-Item -ItemType Directory -Force -Path $DlDir | Out-Null
+    # pinned inputs: name, SHA-256, URL (python-build-standalone 20260901 as on the Mac; SHA256SUMS of that release)
+    $Pins = @{
+        python = "cpython-3.11.16+20260901-x86_64-pc-windows-msvc-install_only.tar.gz",
+            "6be524fa6752af802146a4adc7d098565425b0b1c166e19a5a7a4c8cccb86bf6",
+            "https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.11.16%2B20260901-x86_64-pc-windows-msvc-install_only.tar.gz"
+        latin = "pagella.zip", "e16078d19860d68a54bcaedc00e35c2a81b396cdc36842700f1d556f89cf8ef2",
+            "https://www.gust.org.pl/projects/e-foundry/tex-gyre/pagella/qpl2_501otf.zip"
+        latinLicense = "latin-LICENSE.txt", "5eb61bb836bb1845ef668717cb15b382e997748ce2629e4388cc5e4c3fa4e433",
+            "https://www.gust.org.pl/projects/e-foundry/licenses/GUST-FONT-LICENSE.txt"
+        jp = "jp.otf", "dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073",
+            "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/SubsetOTF/JP/NotoSansJP-Regular.otf"
+        jpLicense = "jp-LICENSE.txt", "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+            "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/LICENSE"
+    }
+    $PipPkgs = "pillow==13.0.0", "numpy==2.4.6"
+    function Get-Pinned([string]$what) {
+        $name, $sha, $url = $Pins[$what]
+        $f = Join-Path $DlDir $name
+        if (-not (Test-Path -LiteralPath $f)) {
+            & "$env:SystemRoot\System32\curl.exe" -fsSL --retry 3 -o "$f.part" $url
+            if ($LASTEXITCODE) { throw "download failed: $url" }
+            Move-Item -LiteralPath "$f.part" -Destination $f
+        }
+        if ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $sha) { throw "SHA-256 of $f differs from the pinned one" }
+        $f
+    }
+    $tar = "$env:SystemRoot\System32\tar.exe"   # bsdtar: .tar.gz and .zip
+    function Expand-To([string]$archive, [string]$dir) {
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        & $tar -xf $archive -C $dir
+        if ($LASTEXITCODE) { throw "cannot unpack $archive" }
+    }
+    $env:PYTHONDONTWRITEBYTECODE = "1"
+
+    # --- the mod builder (modbuild.cpp: modbuilder\ next to fe10_host.exe, python\python.exe) ---
+    $mb = Join-Path $OutDir "modbuilder"
+    Expand-To (Get-Pinned python) $mb                       # -> modbuilder\python
+    $pyb = Join-Path $mb "python\python.exe"
+    & $pyb -I -c "import sys; assert sys.version_info[:2] == (3, 11)"
+    if ($LASTEXITCODE) { throw "no CPython 3.11 at $pyb" }
+    $site = Join-Path $mb "python\Lib\site-packages"
+    & $pyb -I -m pip install -q --disable-pip-version-check --no-cache-dir --only-binary=:all: --target $site @PipPkgs
+    if ($LASTEXITCODE) { throw "pip install of $PipPkgs failed" }
+    foreach ($p in "include", "libs", "tcl", "Scripts", "Lib\test", "Lib\idlelib", "Lib\tkinter", "Lib\turtledemo",
+                   "Lib\lib2to3", "Lib\ensurepip") {
+        $q = Join-Path $mb "python\$p"
+        if (Test-Path -LiteralPath $q) { Remove-Item -LiteralPath $q -Recurse -Force }
+    }
+    Get-ChildItem -LiteralPath (Join-Path $mb "python\DLLs") -Filter "_tkinter*" -ErrorAction SilentlyContinue | Remove-Item -Force
+    Get-ChildItem -LiteralPath (Join-Path $mb "python\DLLs") -Filter "t*8*.dll" -ErrorAction SilentlyContinue | Remove-Item -Force
+    # pip (and its console scripts with this machine's path) is not needed by the player
+    Get-ChildItem -LiteralPath $site -Directory | Where-Object { $_.Name -eq "pip" -or $_.Name -like "pip-*.dist-info" -or $_.Name -eq "bin" } |
+        Remove-Item -Recurse -Force
+    Get-ChildItem -LiteralPath (Join-Path $mb "python\Lib\site-packages") -Directory | Where-Object { $_.Name -like "setuptools*" -or $_.Name -like "_distutils_hack" -or $_.Name -like "pkg_resources" } |
+        Remove-Item -Recurse -Force
+    Get-ChildItem -LiteralPath $site -Filter "distutils-precedence.pth" | Remove-Item -Force
+    & $pyb -I -c "import sys, PIL, PIL.Image, PIL.ImageFont, numpy; print('mod builder Python', sys.version.split()[0], 'Pillow', PIL.__version__, 'numpy', numpy.__version__)"
+    if ($LASTEXITCODE) { throw "the bundled Python cannot import Pillow / numpy" }
+
+    # scripts: everything build_all.py runs (tools/mods, its button_icons and the format readers)
+    $tm = Join-Path $mb "tools\mods"; $tb = Join-Path $tm "button_icons"; $tf = Join-Path $mb "tools\formats"
+    New-Item -ItemType Directory -Force -Path $tb, $tf, (Join-Path $mb "fonts") | Out-Null
+    Copy-Item -Path (Join-Path $Root "tools\mods\*.py"), (Join-Path $Root "tools\mods\*.json") -Destination $tm
+    foreach ($n in "build_button_icons.py", "mapping.tsv", "styles.tsv", "LICENSE.txt", "README.md") {
+        Copy-Item -LiteralPath (Join-Path $Root "tools\mods\button_icons\$n") -Destination $tb
+    }
+    Copy-Item -LiteralPath (Join-Path $Root "tools\mods\button_icons\glyphs") -Destination (Join-Path $tb "glyphs") -Recurse
+    Copy-Item -Path (Join-Path $Root "tools\formats\*.py") -Destination $tf
+    # button glyphs (Kenney Input Prompts, CC0) pre-rendered to PNG: no SVG renderer on the player's PC
+    Copy-Item -LiteralPath (Join-Path $Root "tools\mods\button_icons\kenney") -Destination (Join-Path $mb "glyphs") -Recurse
+    $gpy = $GlyphPython
+    $oldPP = $env:PYTHONPATH
+    if (-not $gpy) {
+        $gsite = Join-Path $DlDir "glyph-site"
+        if (-not (Test-Path -LiteralPath (Join-Path $gsite "resvg_py"))) {
+            & $Python -m pip install -q --disable-pip-version-check --target $gsite resvg_py pillow
+            if ($LASTEXITCODE) { throw "pip install resvg_py failed (or pass -GlyphPython)" }
+        }
+        $gpy = $Python
+        $env:PYTHONPATH = $gsite
+    }
+    & $gpy (Join-Path $Root "tools\mods\button_icons\prerender.py") (Join-Path $mb "glyphs") (Join-Path $tb "glyphs")
+    $rc = $LASTEXITCODE
+    $env:PYTHONPATH = $oldPP
+    if ($rc) { throw "glyphs not pre-rendered (needs a Python with cairosvg or resvg_py)" }
+
+    # texkeys.py's XXH64 helper, prebuilt (the player needs no compiler)
+    $llvmDir = if ($LlvmBin) { $LlvmBin } else { Split-Path $strip -Parent }
+    $clang = Join-Path $llvmDir "clang.exe"
+    $cache = Get-Content -LiteralPath (Join-Path $BuildDir "CMakeCache.txt")
+    $xxh = @(@($cache | Select-String '^FETCHCONTENT_SOURCE_DIR_XXHASH:PATH=(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }) +
+        @(Get-ChildItem -LiteralPath (Join-Path $BuildDir "_deps") -Recurse -Depth 3 -Filter xxhash.h -ErrorAction SilentlyContinue | ForEach-Object { $_.DirectoryName })) |
+        Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ "xxhash.h")) } | Select-Object -First 1
+    if (-not $xxh) { throw "no xxhash.h in the dependencies of the build" }
+    $tmp = Join-Path $Root "build\release-tmp"
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    [IO.File]::WriteAllText("$tmp\xxh64.c", "#define XXH_INLINE_ALL`n#include `"xxhash.h`"`n" +
+        "__declspec(dllexport) unsigned long long fe10_xxh64(const void* p, unsigned long n) { return XXH64(p, n, 0); }`n")
+    & $clang -O2 -shared -s -I $xxh -o (Join-Path $tm "xxh64.dll") "$tmp\xxh64.c"
+    if ($LASTEXITCODE) { throw "xxh64.dll failed" }
+    Remove-Item -LiteralPath $tmp -Recurse -Force
+
+    # vector fonts for the sharp font (outside macOS the package ships them)
+    Expand-To (Get-Pinned latin) (Join-Path $DlDir "pagella")
+    Copy-Item -LiteralPath (Join-Path $DlDir "pagella\qpl2_501otf\texgyrepagella-regular.otf") -Destination (Join-Path $mb "fonts\latin.otf")
+    foreach ($n in "latinLicense", "jp", "jpLicense") { Copy-Item -LiteralPath (Get-Pinned $n) -Destination (Join-Path $mb "fonts") }
+    Set-Content -LiteralPath (Join-Path $mb "fonts\README.txt") -Encoding ASCII -Value (@'
+Fonts for the "Sharp font" mod the game builds from your disc:
+  latin.otf  TeX Gyre Pagella Regular 2.501 (GUST e-foundry), GUST Font License: latin-LICENSE.txt
+  jp.otf     Noto Sans JP Regular (Noto CJK Sans 2.004, Adobe/Google), SIL Open Font License 1.1: jp-LICENSE.txt
+'@ -replace "`r?`n", "`r`n")
+    # bytecode written by any Python run above holds this machine's folders: the player's Python writes its own
+    Get-ChildItem -LiteralPath $mb -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+    Get-ChildItem -LiteralPath $mb -Recurse -File -Include *.pyc | Remove-Item -Force
+
+    $readme = @'
+Radiant Dawn (native PC port, Windows x64)
+==========================================
+
+This folder does NOT contain the game. You need your own copy of Fire Emblem: Radiant Dawn
+(Wii, USA, RFEE01, revision 1) as a disc image (.wbfs, .iso, .rvz, ...) or an extracted disc
+folder. The game's data is read from it; this package holds none of it.
+
+How to start
+  1. Run fe10_host.exe. Windows may warn about an unknown publisher (the program is not
+     signed): More info > Run anyway.
+  2. On the first start the game asks for your disc and unpacks it (about 3 GB).
+  3. Then it offers to build mods from your disc: a sharp font, Xbox / PlayStation / Switch
+     button icons, rounder map props and battle models on the map, and takes an HD texture
+     pack folder (Dolphin format). Skip starts the game without them. The mod menu (F1)
+     has "Build Mods from Disc..." for later.
+  Later starts go straight to the game.
+
+The game starts in fullscreen. F11 (or Alt+Return) switches between fullscreen and a window.
+
+Everything the game writes (settings, saves, the unpacked disc, mods, logs):
+  %APPDATA%\Radiant Dawn
+It stays when you delete or update the game. Set FE10_USER_DIR to use another folder.
+
+License: see LICENSE (CC0 1.0). The game itself belongs to its owners and is not included.
+'@
+    Set-Content -LiteralPath (Join-Path $OutDir "README.txt") -Value ($readme -replace "`r?`n", "`r`n") -Encoding ASCII
+
+    # --- checks: no bytes of the game, no folders of this machine --------------------------------
+    $leaf = [regex]::Escape((Split-Path $OutDir -Leaf))
+    & $Python -I (Join-Path $Root "tools\port\check_release.py") --dol (Join-Path $Root "orig\RFEE01\sys\main.dol") `
+        --third-party "[\\/]$leaf[\\/][^\\/]+\.dll$" --third-party "[\\/]modbuilder[\\/]python[\\/]" --third-party "[\\/]$leaf[\\/]dtk\.exe$" $OutDir
+    if ($LASTEXITCODE) { throw "check_release.py found game data in ${OutDir}: not packaged" }
+    $dep = @($cache | Select-String '^FETCHCONTENT_SOURCE_DIR_[A-Z_]*:PATH=(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Where-Object { $_ })
+    & $Python -I (Join-Path $Root "tools\port\check_paths.py") $OutDir $Root $env:USERPROFILE $llvmDir @dep
+    if ($LASTEXITCODE) { throw "paths of this machine in ${OutDir}: not packaged" }
+    $z = Join-Path (Split-Path $OutDir -Parent) "ferd-windows-x86_64.zip"
+    if (Test-Path -LiteralPath $z) { Remove-Item -LiteralPath $z -Force }
+    & $tar -a -c -f $z -C (Split-Path $OutDir -Parent) (Split-Path $OutDir -Leaf)
+    if ($LASTEXITCODE) { throw "writing the zip failed" }
+    Write-Host ("zip: {0} ({1:N1} MB)`nSHA-256: {2}" -f $z, ((Get-Item -LiteralPath $z).Length / 1MB), (Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash.ToLower())
 }
 
 Write-Host "Staged $OutDir"

@@ -179,6 +179,72 @@ def make_allowlist(binp, runs, mapfile=None):
     return found
 
 
+# objects of the data generator: what they hold is (residual) game data, never allowed by --objs
+OBJ_EXCLUDE = re.compile(r'(^|[\\/])hostgen[\\/](?!sel[\\/])|host_data|dol_data', re.I)
+
+
+def coff_rdata(path):
+    """the raw bytes of every read-only data section (.rdata, .rdata$<name> except the
+    .refptr / .rdata$zzz pointer stubs) of a COFF object (regular or /bigobj), or []"""
+    b = open(path, 'rb').read()
+    if len(b) < 20:
+        return []
+    if b[:4] == b'\0\0\xff\xff' and len(b) >= 56:      # ANON_OBJECT_HEADER_BIGOBJ
+        nsec, symptr, nsym = struct.unpack_from('<III', b, 44)
+        shdr, symsz = 56, 20
+    else:
+        nsec, _t, symptr, nsym, optsz = struct.unpack_from('<HIIIH', b, 2)
+        shdr, symsz = 20 + optsz, 18
+    strtab = symptr + nsym * symsz
+    out = []
+    for k in range(nsec):
+        h = shdr + 40 * k
+        if h + 40 > len(b):
+            return []
+        name = b[h:h + 8].rstrip(b'\0')
+        if name.startswith(b'/') and name[1:].isdigit():
+            o = strtab + int(name[1:])
+            name = b[o:b.find(b'\0', o)]
+        name = name.decode('latin-1')
+        size, ptr = struct.unpack_from('<II', b, h + 16)
+        if (name == '.rdata' or name.startswith('.rdata$')) and '.refptr.' not in name and ptr and size:
+            out.append(b[ptr:ptr + size])
+    return out
+
+
+def make_allowlist_objs(binp, runs, objdir):
+    """Windows (llvm-mingw): the compiler puts each object's literal pool (float / double / int
+    constants of the compiled code) into that object's plain .rdata without symbols, so
+    LIB_TABLES cannot name it. Here a main.dol run of the binary is listed when it lies, all 32
+    bytes, inside the .rdata of a compiled object of the build (src/game, the port's runtime or
+    a library) and in no object of the data generator (hostgen host_data: residual game data)."""
+    b = open(binp, 'rb').read()
+    cand = {}
+    for i in range(len(b) - RUN + 1):
+        r = b[i:i + RUN]
+        if r in runs and not printable(r) and not trivial(r):
+            cand.setdefault(r, i)
+    where = {}
+    for d, _ds, fs in os.walk(objdir):
+        for f in fs:
+            if not f.endswith(('.obj', '.o')):
+                continue
+            p = os.path.join(d, f)
+            rel = os.path.relpath(p, objdir)
+            for sec in coff_rdata(p):
+                for r in cand:
+                    if r in sec:
+                        where.setdefault(r, []).append(rel)
+    found = {}
+    for r, objs in where.items():
+        if any(OBJ_EXCLUDE.search(o) for o in objs):
+            continue
+        src = sorted(set(re.sub(r'^.*?[\\/](src|rvl-extra|lib|_deps|deps|aurora)[\\/]', r'\1/', o).replace('\\', '/') for o in objs))
+        found[hashlib.sha1(r).hexdigest()] = 'compiled constants in .rdata (Windows): %s%s' % (
+            ', '.join(src[:3]), ' +%d' % (len(src) - 3) if len(src) > 3 else '')
+    return found
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--dol', default='orig/RFEE01/sys/main.dol')
@@ -186,6 +252,9 @@ def main():
                     help='print allowlist lines for the library tables (LIB_TABLES) of a build with symbols')
     ap.add_argument('--map', metavar='MAPFILE',
                     help='with --make-allowlist on a Windows .exe: its linker map (lld-link /MAP)')
+    ap.add_argument('--objs', metavar='BUILDDIR',
+                    help='with --make-allowlist on a Windows (llvm-mingw) .exe: list the runs that lie in the '
+                         '.rdata of a compiled object under BUILDDIR (literal pools have no symbols there)')
     ap.add_argument('--third-party', action='append', default=[], metavar='REGEX',
                     help='files whose path matches are unmodified third-party libraries (Homebrew '
                          'dylibs, the bundled Python and its wheels): their runs are listed, not failed')
@@ -203,7 +272,11 @@ def main():
                 runs.add(swap(r, w))
     print('main.dol: %d distinct 32-byte runs to look for' % len(runs), file=sys.stderr if a.make_allowlist else sys.stdout)
     if a.make_allowlist:
-        for h, what in sorted(make_allowlist(a.make_allowlist, runs, a.map).items(), key=lambda x: (x[1], x[0])):
+        found = make_allowlist(a.make_allowlist, runs, a.map) if (a.map or not a.objs) else {}
+        if a.objs:
+            for h, what in make_allowlist_objs(a.make_allowlist, runs, a.objs).items():
+                found.setdefault(h, what)
+        for h, what in sorted(found.items(), key=lambda x: (x[1], x[0])):
             print('%s  %s' % (h, what))
         return 0
     allow = load_allow()
