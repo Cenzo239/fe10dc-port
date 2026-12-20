@@ -6,7 +6,7 @@ new game to the prologue map, prologue (10 turns), 1-1 to the start of 1-5, 2-1;
 pack, battle models and button icons: prologue and 1-1 onward. Not yet tested by hand with a window,
 controller and sound, and no `ppcdiff` / `vtest` run yet.
 
-Build: `tools/linux/build.sh DISC` (README.md "Linux"). Package: `tools/linux/package.sh [--appimage] [--mods DIR]`.
+Build: `tools/linux/build.sh DISC` ([BUILDING.md](BUILDING.md) "Linux"). Package: `tools/linux/package.sh [--appimage] [--mods DIR]`.
 
 ## Design: the Windows memory model on ELF
 
