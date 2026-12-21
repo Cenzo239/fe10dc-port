@@ -23,6 +23,10 @@
  * return 0). Diagnostics: FE10_SKIP_INIT=1 skips __init_cpp, FE10_TRACE_INIT=1 prints
  * each clang initialiser.
  */
+#if defined(_WIN32)
+#include <io.h>
+#endif
+#include <stdio.h>
 #include <filesystem>
 #include <stdio.h>
 #include <stdlib.h>
@@ -368,7 +372,23 @@ static const char* linuxGameSetup(void) {
 }
 #endif
 
+#if defined(_WIN32)
+/* The game is a GUI program (no console window). Started without redirected output it has no
+   standard streams: stderr has no descriptor and the log tee (crashreport.cpp, last_run.log) would
+   stay empty. Open NUL as 0, 1 and 2. Redirected output (scripts, tests) stays as it is. */
+static void openStdStreams() {
+    FILE* const f[3] = {stdin, stdout, stderr};
+    if (_fileno(f[2]) >= 0) return;
+    for (int i = 0; i < 3; i++)
+        if (_fileno(f[i]) < 0) _close(i);
+    for (int i = 0; i < 3; i++)
+        if (_fileno(f[i]) < 0) (void)freopen("NUL", i ? "w" : "r", f[i]);
+}
+#endif
 int main(int argc, char** argv) {
+#if defined(_WIN32)
+    openStdStreams();
+#endif
     gArgc = argc, gArgv = argv;
 #if defined(__linux__)
     /* The game window needs fixed low addresses (0x10000000.., 0x50000000.., 0x80000000..). With

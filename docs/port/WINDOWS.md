@@ -53,6 +53,9 @@ Key cross-platform source adjustments:
 ### 3.2 Memory Model (`FE10_WIN_BASE = 0`, Fixed Image Base `0x40000000`)
 Unlike macOS ARM64 (where `__PAGEZERO` occupies the low 4 GB and forces `FE10_WIN_BASE = 0x500000000000`), Windows x64 allows mapping addresses directly below 4 GB:
 - **`FE10_WIN_BASE = 0ull`** (`port/include/fe10/host.h`), so every 32-bit Wii address is literally its host virtual address.
+- **No console window** (2026-12-21): `fe10_host.exe` is a GUI program (`-mwindows`); `host_main.cpp` opens the missing
+  standard streams on NUL so that the log tee works. In a terminal, redirect to see messages (`2> log.txt`), and note that
+  PowerShell does not wait for a GUI program unless its output is piped.
 - **`fe10_host.exe` is linked at fixed image base `0x40000000`** (inside the unused gap between `HOSTMEM_HI = 0x30000000` and `MEM1_LO = 0x80000000`):
   - Every Wii region sits well within x86-64's ±2 GB `REL32` range from `.text`.
   - PE/COFF `IMAGE_SYM_ABSOLUTE` symbols (`uint32_t` value) hold the exact 32-bit Wii addresses directly with zero linker workarounds.

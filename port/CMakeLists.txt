@@ -411,6 +411,7 @@ if(FE10_HOST)
   endif()
   if(WIN32)
     target_link_options(fe10_host PRIVATE
+      -mwindows   # no console window; host_main.cpp opens the missing standard streams
       "@${HGEN}/objects.txt"
       -Wl,--image-base,0x40000000 -Wl,--disable-dynamicbase -Wl,--disable-high-entropy-va)
   elseif(FE10_LINUX)

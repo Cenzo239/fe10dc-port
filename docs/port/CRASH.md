@@ -35,7 +35,8 @@ accesses (a loop over garbage) end the game with a fatal report.
   (copy of the saves) and `settings.ini`.
 
 Interactive runs also write the whole log to `$FE10_USER_DIR/last_run.log` (log tee: stderr
-goes through a pipe to the terminal, a ring buffer and that file; capped at 64 MB).
+goes through a pipe to the terminal, a ring buffer and that file; capped at 64 MB). Windows: the program has no console
+window (linked with `-mwindows`); without redirected output `last_run.log` is where its messages are.
 
 No emergency save of the running state: running game code (the suspend-save writer) inside a
 fault handler on possibly corrupt state would risk overwriting a good save with a broken one.
