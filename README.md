@@ -92,7 +92,6 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
 
 ## Known issues
 
-- Mac: closing the window while a map is running can crash on exit (the game state is fine).
 - Movies play at their original resolution.
 - A few rarely used code paths are not fully decompiled yet; if one is hit, the crash window says
   what happened and where the report is.
