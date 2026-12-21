@@ -13,7 +13,7 @@ screenshot tooling).
 | anywhere (title, map, cutscenes, movies) | hold **Select+Start** (Wii −/+; Xbox View+Menu, PlayStation Share/Options) for 0.5 s; again to close |
 | anywhere | F1 / the controller's guide button (as before) |
 | title file menu (and the chapter-end save menus) | the game's help bar shows "⊖ Mod Settings"; **Minus** (pad Select, key M) opens the menu |
-| map menu (player phase) | entry **Mod Settings** between Battle Save / Rewind and End |
+| map menu (player phase) | entry **Mod Settings** between Battle Save / Rewind / Restart and End |
 
 The game's file menu has six fixed entries filling the screen (Resume Chapter … Extras, six
 window slots in its 0x4F0-byte state at `lbl_804CB934`) and the US version has no options menu on

@@ -91,7 +91,7 @@ hashes and the restore writes them back after reading the stream.
 `+0x10`, chapter = GameData `+0x10`). A battle map that appears without a suspend having been
 resumed counts as a fresh chapter start and sets the count to 0; `fn_80044588` (resume) calls
 `fe10_rewind_map_start(1)`, which keeps it. So reloading a Battle Save does not give uses back;
-restarting the chapter from its start save does reset them (as a new attempt). Snapshots
+restarting the chapter from its start save or with Restart (RESTART.md) does reset them (as a new attempt). Snapshots
 themselves are not saved: after loading a Battle Save the list starts again at that point.
 
 **Map menu entry.** The map menu definition `lbl_804CB160` points at the 0-terminated entry list

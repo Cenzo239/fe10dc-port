@@ -54,6 +54,9 @@
      rewind STEPS [TIMEOUT] wait for the free map cursor, then rewind STEPS snapshots (rewind.cpp)
      rewindinfo             print the rewind snapshots and uses
      rewindopen             press the rewind button (overlay, rewind_ui.cpp)
+     restart POINT [TIMEOUT]  wait for the free map cursor, then restart the chapter (0 preparations, 1 base,
+                            2 chapter start; restart.cpp)
+     restartinfo            print which restart points this chapter has
      door|instdoor|chest X Y  open a door (animated / instant) or a chest at X,Y (scenery tests)
      statedump PATH [LABEL] write the game memory for the state oracle (statedump.cpp,
                             docs/port/ORACLE.md)
@@ -67,6 +70,7 @@
    lbl_804CB810 (unit table, 0x3F0 bytes per unit: +0xEC person, +0xF4 team (side at +8),
    +0x102/+0x103 x/y, +0x10C flags, +0x114 hp). */
 #include "fe10/rewind.h"
+#include "fe10/restart.h"
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -1361,6 +1365,21 @@ void step() {
         next();
     } else if (c.op == "rewindopen") {   /* rewindopen: as the rewind button (opens the overlay) */
         fe10_rewind_request();
+        next();
+    } else if (c.op == "restartopen") {   /* restartopen: as the map menu entry Restart (opens the window) */
+        fe10_restart_request();
+        next();
+    } else if (c.op == "restart") {   /* restart POINT [TIMEOUT] */
+        if (fe10_restart_ready()) {
+            fprintf(stderr, "fe10-bot: restart %lld: %s (frame %d)\n", c.a, fe10_restart_go((int)c.a) ? "ok" : "refused", gFrame);
+            next();
+        } else if (gStepFrames > (c.b > 0 ? c.b : 6000)) {
+            fprintf(stderr, "fe10-bot: restart timeout (frame %d)\n", gFrame);
+            next();
+        }
+    } else if (c.op == "restartinfo") {
+        fprintf(stderr, "fe10-bot: restart ready %d, preparations %d, base %d, chapter start %d (frame %d)\n", fe10_restart_ready(),
+                fe10_restart_have(0), fe10_restart_have(1), fe10_restart_have(2), gFrame);
         next();
     } else if (c.op == "rewindinfo") {
         fprintf(stderr, "fe10-bot: rewind ready %d, uses %d/%d, map mode %d, %d snapshots:", fe10_rewind_ready(), fe10_rewind_uses(),

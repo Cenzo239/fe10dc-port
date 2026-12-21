@@ -27,6 +27,7 @@ int fe10_rewind_same_rng(void);         /* rng = same|new (default same: keep) *
 
 /* ---- state (game thread unless noted) ---- */
 void fe10_rewind_frame(void);           /* once per frame: snapshots at the free map cursor */
+int fe10_map_free_cursor(void);         /* 1: as above, also with rewind off (restart.cpp) */
 int fe10_rewind_ready(void);            /* 1: the player phase waits on the free cursor now */
 int fe10_rewind_count(void);            /* snapshots in the ring (the newest = current state) */
 const char* fe10_rewind_label(int i);   /* "Turn 2 · Edward attacked Bandit" (0 = oldest) */
