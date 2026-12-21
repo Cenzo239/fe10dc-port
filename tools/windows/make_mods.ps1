@@ -181,6 +181,8 @@ if (Want "font") {
             Run-Py (Join-Path $Root "tools\mods\font_build.py") (Join-Path $Files "Fonts\$f.cms") (Join-Path $T $v[0]) $JP --latin $v[1]
         }
     }
+    # the Ancient Language script (fe_font): traced from the game's own glyphs
+    Run-Py (Join-Path $Root "tools\mods\font_trace.py") (Join-Path $Files "Fonts") (Join-Path $T "Regular") (Join-Path $T "Bold")
     Write-Lf (Join-Path $T "mod.ini") @"
 [mod]
 name = Sharp Font

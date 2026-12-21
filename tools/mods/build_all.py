@@ -11,7 +11,8 @@ FILES    the files/ folder of the extracted disc the game uses
 MODSDIR  the mods folder; each mod is written to a folder next to its final one and moved in
          place when it is complete, so a cancelled build leaves the old mod as it was
 font     sharp-font: the game fonts redrawn at 4x with --latin / --jp (macOS default: Palatino
-         and Hiragino Sans; elsewhere fonts the package ships, modbuilder/fonts)
+         and Hiragino Sans; elsewhere fonts the package ships, modbuilder/fonts); the Ancient
+         Language script is traced from the game's own glyphs at 8x (font_trace.py)
 icons    button-icons: Xbox / PlayStation / Switch glyphs (Kenney Input Prompts, CC0; --glyphs
          is the Kenney folder, with .svg or the pre-rendered .png next to each .svg)
 props    refined-props: round barrels, wheels and columns on the maps (a few minutes, one core)
@@ -99,8 +100,10 @@ def build_font(files, out, a):
     fb = os.path.join(HERE, 'font_build.py')
     jobs = [(var, font, f) for var, font in (('Regular', reg), ('Bold', bold)) for f in FONT_FILES]
     for k, (var, font, f) in enumerate(jobs):
-        say('PROGRESS font %d %d' % (k, len(jobs)))
+        say('PROGRESS font %d %d' % (k, len(jobs) + 1))
         run([fb, os.path.join(files, 'Fonts', f + '.cms'), os.path.join(out, var), jp, '--latin', font])
+    say('PROGRESS font %d %d' % (len(jobs), len(jobs) + 1))
+    run([os.path.join(HERE, 'font_trace.py'), os.path.join(files, 'Fonts'), os.path.join(out, 'Regular'), os.path.join(out, 'Bold')])
     name = os.path.splitext(os.path.basename(reg.split('#')[0]))[0]
     for suffix in ('-regular', '_regular', ' regular', '-Regular', '_Regular', ' Regular'):
         if name.endswith(suffix):

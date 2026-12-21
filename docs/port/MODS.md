@@ -357,11 +357,23 @@ builds `build/mods/sharp-font` with `mod.ini` `variants = Palatino, Palatino Bol
 `<mod>/<variant>/files|textures`, setting `[mods] sharp-font.variant`; the menu shows the
 variants as radio buttons (`labels = ...` in mod.ini can rename them); the font files switch
 at the next start). Replaced: alpha, ruby,
-system, talk, bigkana (+ `_w` 16:9 variants). Kept original: fe_font (decorative script
-initials/swashes) and debug. Installed as a symlink
+system, talk, bigkana (+ `_w` 16:9 variants), and fe_font by tracing (next section). Kept
+original: debug. Installed as a symlink
 `~/Library/Application Support/fe10_host/mods/sharp-font`, next to `hd-textures`
 (9,543 of 12,732 keys at install time). Only system.cms is verified in game so far (file
 menu); talk.cms needs a dialogue scene.
+
+### Ancient Language script (2026-12-22)
+
+`fe_font` / `fe_font_w` hold the invented script of the Ancient Language (Micaiah, the herons,
+Volug, ...): message text after the code `#F01` is drawn with it, letter by letter from the
+English text. No vector font has these shapes, so `tools/mods/font_trace.py FILES/Fonts OUTDIR...`
+traces the game's own glyphs: the two files are two samplings of the same outlines (a pixel of
+`_w` is 21/16 as wide), and for each of the 71 glyphs one smooth shape is fitted that gives both
+pictures when reduced to their pixels (rms coverage error at most 0.09, a warning above 0.10).
+It writes one 8x sheet per font as a texture replacement; the font files, and with them all
+metrics, stay the original ones. Every sharp-font builder runs it for both variants (about 15 s).
+Quick look in game: save `prologue_pp1`, Micaiah attacks the bandit ("O light, gather").
 
 ## Icon category (2026-12-09)
 
