@@ -49,8 +49,30 @@ ffmpeg -ss 12:34.5 -i my-video.mkv -t 148 -an -pix_fmt yuv420p \
 The movies are in `files/Movie/` of the extracted disc. ffmpeg and most players open the `.thp`
 files, which is the easy way to find the exact start.
 
-`gop` and `gop_no_g` (title), `chapter` and `chapter_n` (chapter cards), `s1`, `s3`, `s4`, `s6`, `s6_2`,
-`s7`, `s8`, `s9`, `c01`, `c07`, `c08_12`, `c13`, `c14`, `yokoku2`, `yokoku3`, `yokoku4`.
+All movies have 29.97 pictures per second.
+
+| Name | Seconds | Shows |
+|---|---|---|
+| `gop_no_g` | 189.9 | title movie |
+| `gop` | 220.3 | longer version of the title movie |
+| `s1` | 148.3 | prologue intro |
+| `s3` | 154.1 | crowd, gallows, Ike |
+| `s4` | 194.3 | laguz army in the fog |
+| `s6` | 105.4 | two laguz in the snow |
+| `s6_2` | 79.9 | Ike in the battle in the snow |
+| `s7` | 31.4 | Ike with the golden sword |
+| `s8` | 155.5 | blue fire bird, Ike |
+| `s9` | 128.4 | lights, petrified people, tower |
+| `c01` | 30.1 | orb, veil, woman lying (no sound) |
+| `c07` | 5.1 | soldiers against dragons |
+| `c08_12` | 17.7 | Ike's duel with a black knight |
+| `c13` | 21.9 | dragon, collapsing tower |
+| `c14` | 6.0 | woman lying, close-up |
+| `chapter`, `chapter_n` | 8.0 | background of the chapter card |
+| `yokoku2`, `yokoku3` | 23.5 | previews of Part 2 and Part 3 |
+| `yokoku4` | 30.0 | preview "Still to Come" |
+
+In fast forward the replacement picture can fall behind the sound; at normal speed it does not.
 
 ## How it works
 
