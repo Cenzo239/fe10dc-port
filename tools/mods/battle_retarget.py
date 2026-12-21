@@ -2009,6 +2009,16 @@ def build_mapping(files):
     for d, src in event_sources(an, files, out).items():
         if d in out and src in out and src != d:
             out[d]["src"] = src
+    # the goddess's army (Part IV and the endgame) is gold: "_sei" on the map, "_s" in the battle
+    # data (PID_APOSTLE*), generals one texture per weapon (armU_ssw/_ssp/_sax)
+    for p in out.values():
+        for t in p["tex"]:
+            if t.endswith("_sei"):
+                stem = re.sub(r"_[a-z]$", "", p["tex"][t])   # knilU_b (the unit's first army) -> knilU
+                gold = [s for s in (stem + "_s", stem + "_ssw")
+                        if os.path.exists(os.path.join(files, "zu", p["zu"], s + ".tpl"))]
+                if gold:
+                    p["tex"][t] = gold[0]
     for d in KEEP_MAP:
         out.pop(d, None)
     return out
