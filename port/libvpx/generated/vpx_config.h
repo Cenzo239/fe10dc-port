@@ -41,7 +41,11 @@
 #define HAVE_LSX 0
 #define HAVE_LASX 0
 #define HAVE_VPX_PORTS 1
+#ifdef _WIN32   /* by hand: libvpx's own Win32 threads; pthread.h would need libwinpthread-1.dll */
+#define HAVE_PTHREAD_H 0
+#else
 #define HAVE_PTHREAD_H 1
+#endif
 #define HAVE_UNISTD_H 1
 #define CONFIG_DEPENDENCY_TRACKING 1
 #define CONFIG_EXTERNAL_BUILD 0

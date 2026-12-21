@@ -7,7 +7,8 @@
 #   configure --target=generic-gnu --disable-examples --disable-tools --disable-docs
 #     --disable-unit-tests --disable-vp8-encoder --disable-vp9-encoder --enable-multithread
 #     --disable-webm-io --disable-libyuv --disable-postproc --disable-vp9-postproc
-# (then `make` for the *_rtcd.h files). Redo it, and the source list, when the tag changes.
+# (then `make` for the *_rtcd.h files), except for HAVE_PTHREAD_H, which is 0 on Windows (vpx_config.h).
+# Redo it, and the source list, when the tag changes.
 include(FetchContent)
 FetchContent_Declare(libvpx
   GIT_REPOSITORY https://github.com/webmproject/libvpx.git

@@ -277,14 +277,18 @@ public:
     }
     /* n sample pairs (right first) for THP frame `frame`; false = keep the original */
     bool fill(int frame, double fps, int16_t* out, unsigned n, unsigned rate) {
-        /* the frames' samples follow each other without gaps; a frame count that does not fit any
-           more is a loop */
-        const double t = frame / fps;
-        if (std::fabs(pos / (double)rate - t) > 0.05) pos = (int64_t)std::llround(t * rate);
-        const int64_t from = pos;
-        pos += n;
+        /* pos: 48 kHz position of the next sample. The frames' samples follow each other without
+           gaps, but they are not exactly 1/fps long together (gop, gop_no_g: 0.09 % more, 0.17 s at
+           the end), so the reading speed follows the frame's time a little (at most 0.5 %, not
+           audible). A frame far away from the position is a loop */
+        const double want = frame / fps * kRate;
+        if (std::fabs(pos - want) > 0.05 * kRate) pos = want;
+        const double span = (double)n * kRate / rate;
+        const double step = (span + std::clamp((want - pos) * 0.02, -0.005 * span, 0.005 * span)) / n;
+        const double from = pos;
+        pos += step * n;
         prepare(rate);
-        const int64_t last = (from + n) * kRate / rate + kTaps;   /* input needed */
+        const int64_t last = (int64_t)pos + kTaps;   /* input needed */
         std::unique_lock<std::mutex> l(mu);
         cv.wait_for(l, std::chrono::duration<double>(kFirstWait),
                     [&] { return none || ended || quit || (int64_t)pcm.size() / 2 >= last; });
@@ -292,17 +296,21 @@ public:
         if (none || (!ended && have < last)) return false;
         /* a track that ends a little early is silent to the end, a short file gives way to the
            original (as its picture does) */
-        if (from * kRate / rate > have + kRate / 2) return false;
+        if (from > (double)(have + kRate / 2)) return false;
         for (unsigned i = 0; i < n; i++) {
-            const int64_t num = (from + i) * kRate;
-            const int64_t base = num / rate;
-            const float* k = &kernel[(size_t)(num % rate / step) * kTaps];
+            const double at = from + step * i;
+            const int64_t base = (int64_t)at;
+            const double phase = (at - (double)base) * kPhases;
+            const int row = (int)phase;
+            const float mix = (float)(phase - row);
+            const float* k = &kernel[(size_t)row * kTaps];
             float a = 0, b = 0;
             for (int j = 0; j < kTaps; j++) {
                 const int64_t s = base - kTaps / 2 + 1 + j;
                 if (s < 0 || s >= have) continue;
-                a += k[j] * pcm[(size_t)s * 2];
-                b += k[j] * pcm[(size_t)s * 2 + 1];
+                const float c = k[j] + (k[j + kTaps] - k[j]) * mix;
+                a += c * pcm[(size_t)s * 2];
+                b += c * pcm[(size_t)s * 2 + 1];
             }
             out[i * 2] = clamp16(b);
             out[i * 2 + 1] = clamp16(a);
@@ -312,24 +320,21 @@ public:
 
 private:
     static constexpr int64_t kRate = 48000;
-    static constexpr int kTaps = 48;
+    static constexpr int kTaps = 48, kPhases = 256;
     static constexpr size_t kMaxPairs = (size_t)kRate * 60 * 15;
     static int16_t clamp16(float v) { return (int16_t)std::lround(std::clamp(v, -32768.0f, 32767.0f)); }
-    /* windowed-sinc interpolation 48 kHz -> rate, one set of coefficients per phase */
+    /* windowed-sinc interpolation 48 kHz -> rate: coefficients for kPhases positions between two
+       samples (and the next sample itself), interpolated in between */
     void prepare(unsigned rate) {
         if (rate == kernelRate) return;
         kernelRate = rate;
-        unsigned a = (unsigned)kRate, b = rate;
-        while (b) std::swap(a %= b, b);
-        step = a;
-        const unsigned phases = rate / step;
         const double cut = std::min(1.0, (double)rate / kRate) * 0.94, pi = 3.14159265358979323846;
-        kernel.assign((size_t)phases * kTaps, 0);
-        for (unsigned p = 0; p < phases; p++) {
+        kernel.assign((size_t)(kPhases + 1) * kTaps, 0);
+        for (int p = 0; p <= kPhases; p++) {
             double sum = 0;
             float* k = &kernel[(size_t)p * kTaps];
             for (int j = 0; j < kTaps; j++) {
-                const double x = j - (kTaps / 2 - 1) - (double)p / phases, w = x / (kTaps / 2);
+                const double x = j - (kTaps / 2 - 1) - (double)p / kPhases, w = x / (kTaps / 2);
                 const double sinc = x == 0 ? cut : std::sin(pi * cut * x) / (pi * x);
                 const double win = std::fabs(w) >= 1 ? 0 : 0.42 + 0.5 * std::cos(pi * w) + 0.08 * std::cos(2 * pi * w);
                 k[j] = (float)(sinc * win);
@@ -433,8 +438,8 @@ private:
     std::vector<int16_t> pcm;   /* left, right */
     bool quit = false, none = false, ended = false;
     /* game thread only */
-    int64_t pos = 0;
-    unsigned kernelRate = 0, step = 1;
+    double pos = 0;
+    unsigned kernelRate = 0;
     std::vector<float> kernel;
     std::thread th;
 };
