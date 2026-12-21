@@ -15,33 +15,35 @@ Radiant Dawn* (US version, `RFEE01`, revision 1) as a `.wbfs`, `.iso` or `.rvz` 
 extracted disc folder. On the first start the game asks for it and unpacks it once into its own
 folder. Other regions and revisions are not supported.
 
-A build makes data tables from your own disc, so keep what you build to yourself and don't share
-it, the game files or mods made from them.
+The downloads contain no game data either: the game reads it from your disc files at every start.
+Don't share the game files, or mods and local builds made from them.
 
 Not affiliated with Nintendo or Intelligent Systems. *Fire Emblem* is a trademark of Nintendo.
 
 ## Getting it
 
-There are no ready-made downloads yet: you build the game from this repository with one script.
-It needs your disc image, a few developer tools and an internet connection the first time.
+Grab the latest version from the [Releases](../../releases) page:
 
 | | |
 |---|---|
-| **Mac** (Apple Silicon) | `tools/macos/build.sh <disc>` makes `dist/Radiant Dawn.app`. Drag it to Applications. |
-| **Linux** (x86-64) | `tools/linux/build.sh <disc>`, then `tools/linux/package.sh --appimage` makes `dist/Radiant_Dawn-x86_64.AppImage`. |
-| **Windows** (x64) | `tools\windows\build.ps1 -Disc <disc> …`, then `tools\windows\package.ps1` makes the folder `dist\Radiant Dawn\`; start `fe10_host.exe`. |
+| **Mac** (Apple Silicon, macOS 13 or later) | `ferd-macOS-arm64.dmg`: drag *Radiant Dawn* to Applications. The first start is blocked because the app isn't signed by Apple: *System Settings* > *Privacy & Security* > *Open Anyway*. |
+| **Windows** (x64) | `ferd-windows-x86_64.zip`: unzip it and run `fe10_host.exe`. On an "unknown publisher" warning: *More info* > *Run anyway*. |
+| **Linux** (x86-64, Vulkan, Ubuntu 24.04 or newer) | `ferd-linux-x86_64.AppImage`: `chmod +x`, then start it. |
 
-The tools each platform needs and every step in detail are in
-[docs/port/BUILDING.md](docs/port/BUILDING.md).
+To build it yourself instead, see [below](#building-it-yourself).
 
-On the first start you pick your disc. After that you can build the extras that come from your
-own disc (sharper font, controller button icons, rounder map props, battle models on the map) and
-point the game to an HD texture pack if you have one. **F11** switches between window and
+On the first start you pick your disc. The game then offers to build a few extras from it (sharper
+font, controller button icons, rounder map props, battle models on the map). They are all ticked;
+untick what you don't want, or skip the page. You can also point the game to an HD texture pack if
+you have one. **F11** switches between window and
 fullscreen.
 
 ## What's new compared to the original
 
-Everything is optional and off by default; with it all off, the game plays like the original.
+Everything is optional and can be switched in the mod menu. A few things are on from the start:
+the extras you built on the first start, mouse control, marked hidden items, always finding buried
+treasure, and Hard mode without a Normal clear. With everything off, the game plays like the
+original.
 Open the mod menu with **F1**, by holding **Select+Start** (Xbox View+Menu, PlayStation
 Create/Options), or from **Mod Settings** in the map menu.
 
@@ -72,7 +74,16 @@ never deletes them:
 
 ## Building it yourself
 
-Everything is in [docs/port/BUILDING.md](docs/port/BUILDING.md): requirements, the build on
+One script per platform builds the game from this repository. It needs your disc image, a few
+developer tools and an internet connection the first time:
+
+| | |
+|---|---|
+| **Mac** | `tools/macos/build.sh <disc>` makes `dist/Radiant Dawn.app`. |
+| **Linux** | `tools/linux/build.sh <disc>`, then `tools/linux/package.sh --appimage` makes `dist/Radiant_Dawn-x86_64.AppImage`. |
+| **Windows** | `tools\windows\build.ps1 -Disc <disc> …`, then `tools\windows\package.ps1` makes the folder `dist\Radiant Dawn\`; start `fe10_host.exe`. |
+
+Everything else is in [docs/port/BUILDING.md](docs/port/BUILDING.md): requirements, the build on
 each platform, the enhancement mods and HD texture packs. Platform notes:
 [docs/port/MAC_APP.md](docs/port/MAC_APP.md), [docs/port/LINUX.md](docs/port/LINUX.md),
 [docs/port/WINDOWS.md](docs/port/WINDOWS.md).
