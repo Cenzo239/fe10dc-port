@@ -165,7 +165,9 @@ Skips, read from the code, not tested in game:
   (a choice over a list); on its line, beside it, the chase goes left/right. A press that does
   not move the gauntlet (end of a list, a number prompt) stops the chase, swallows that click and
   turns later clicks into plain Confirm until the gauntlet moves. The title screen and dialogs
-  without a gauntlet: a click is Confirm. Base menu, base submenus, Buy/Quit, the preparation
+  without a gauntlet: a click is Confirm. Exception: the new-game difficulty window (rF
+  `fn_80194D58`) has its own hook: hover moves the frame to Easy / Normal / Hard, a click selects
+  the choice under the mouse and then confirms it. Base menu, base submenus, Buy/Quit, the preparation
   menu are rK menus (above).
 - **Target selection** (Attack, staves, Trade partner: an action picked, UnitCmdState
   `lbl_803CA870+0x0C` != 0 with the range flag 0x400): the cursor goes only onto tiles with a

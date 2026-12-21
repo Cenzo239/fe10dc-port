@@ -30,6 +30,7 @@
 #include "fe10/input.h"
 #include "fe10/setup.h"
 #include <SDL3/SDL_video.h>
+#include <filesystem>
 
 #include <atomic>
 #ifdef _WIN32
@@ -333,6 +334,33 @@ static void gameConfig(AuroraConfig& cfg) {
     if (const char* d = getenv("FE10_TEX_DUMP")) {
         cfg.cachePath = d;
         cfg.allowTextureDumps = true;
+    }
+    /* Aurora's own files (imgui.ini: mod menu window size; input.json: controller mappings) go
+       to the user folder (FE10_USER_DIR, "Radiant Dawn"; host_main.cpp sets it on every
+       platform) instead of SDL's pref path "FE10". Older builds wrote them there: copy them
+       over once, the old folder stays as it is. */
+    static std::string userCfg;
+    if (getenv("FE10_USER_DIR")) {
+        namespace fs = std::filesystem;
+        userCfg = fe10_user_dir();
+        std::error_code ec;
+        fs::create_directories(userCfg, ec);
+        /* SDL_GetPrefPath(nullptr, "FE10") would create the folder, so spell it out */
+        fs::path old;
+#if defined(_WIN32)
+        if (const char* a = getenv("APPDATA")) old = fs::path(a) / "FE10";
+#elif defined(__APPLE__)
+        if (const char* h = getenv("HOME")) old = fs::path(h) / "Library/Application Support/FE10";
+#else
+        if (const char* x = getenv("XDG_DATA_HOME"); x && *x) old = fs::path(x) / "FE10";
+        else if (const char* h = getenv("HOME")) old = fs::path(h) / ".local/share/FE10";
+#endif
+        if (!old.empty())
+            for (const char* f : {"imgui.ini", "input.json"}) {
+                fs::path from = old / f, to = fs::path(userCfg) / f;
+                if (!fs::exists(to, ec) && fs::exists(from, ec)) fs::copy_file(from, to, ec);
+            }
+        cfg.userPath = userCfg.c_str();
     }
     /* Radiant Dawn.app (host_main.cpp sets FE10_APP): Aurora's caches (pipeline, Dawn) go to
        <user dir>/cache instead of ~/Library/Application Support/FE10 */
