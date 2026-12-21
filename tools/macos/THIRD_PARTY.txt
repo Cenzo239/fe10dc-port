@@ -18,7 +18,8 @@ Bundled or linked components and their licenses:
   zstd (BSD-3-Clause), FreeType (FreeType License), Brotli (MIT), Abseil (Apache-2.0).
 - libvpx (VP8/VP9 decoder), https://github.com/webmproject/libvpx - BSD-3-Clause, Copyright (c)
   2010 The WebM Project authors; nestegg (WebM reader), https://github.com/mozilla/nestegg - ISC
-  License, Copyright (c) 2010 Mozilla Foundation. Both linked statically.
+  License, Copyright (c) 2010 Mozilla Foundation; Opus (audio decoder), https://opus-codec.org -
+  BSD-3-Clause, Copyright (c) 2001-2023 Xiph.Org and contributors. All linked statically.
 - SDK, NW4R and runtime library sources from public decompilation projects (lib/ in the source
   tree): doldecomp/ogws, koopthekoopa/wii-ipl, SMGCommunity/Petari, xbret/xenoblade,
   Nikman800/wiiplay-pc, TeamOrre/xd-decomp - each under its own license.

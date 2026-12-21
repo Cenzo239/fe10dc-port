@@ -1,4 +1,4 @@
-# VP8/VP9 decoder (libvpx) and WebM reader (nestegg) for replacement movies
+# VP8/VP9 decoder (libvpx), Opus decoder (libopus) and WebM reader (nestegg) for replacement movies
 # (rvl-extra/hdmovie.cpp, docs/port/HD_MOVIES.md).
 #
 # libvpx's own build needs a POSIX shell, make and an assembler. This file compiles the decoder
@@ -16,7 +16,17 @@ FetchContent_Declare(libvpx
 FetchContent_Declare(nestegg
   GIT_REPOSITORY https://github.com/mozilla/nestegg.git
   GIT_TAG 767aab25013acefbdcc6d68a2a7a2c9081303e3f)
-FetchContent_MakeAvailable(libvpx nestegg)
+FetchContent_Declare(opus
+  GIT_REPOSITORY https://github.com/xiph/opus.git
+  GIT_TAG v1.5.2
+  GIT_SHALLOW TRUE)
+set(OPUS_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(libvpx nestegg opus)
+# optimised whatever the build type; its run-time checks name the source file: without this machine's folders
+target_compile_options(opus PRIVATE -O2 -w "-ffile-prefix-map=${opus_SOURCE_DIR}=opus")
+set_target_properties(opus PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(FE10_VPX_SOURCES
   vp8/common/alloccommon.c

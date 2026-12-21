@@ -1153,6 +1153,9 @@ void fe10_rows_textures(GRows& r) {
     r.push_back(grow_choice("Movies", "textures.movies", {"original", "hd"}, {"Original", "HD"},
                             "Replacement movies from a mod folder (videos/<name>.webm). Without one the original "
                             "movie plays.", "hd"));
+    r.push_back(grow_choice("   Movie sound", "textures.movie_sound", {"video", "game"}, {"Video", "Game"},
+                            "The sound of the replacement movie, or the game's own. A video without sound always "
+                            "plays with the game's.", "video"));
 }
 
 void fe10_rows_mods(GRows& r) {

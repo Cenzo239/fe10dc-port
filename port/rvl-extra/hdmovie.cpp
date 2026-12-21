@@ -1,13 +1,17 @@
 /* Replacement movies (docs/port/HD_MOVIES.md).
 
-   The game's THP player keeps running unchanged: it reads the .thp, plays its sound and decides
+   The game's THP player keeps running unchanged: it reads the .thp, plays the sound and decides
    which frame is due. When an enabled mod has videos/<name>.webm, a worker thread decodes that
    file ahead, and the draw function (rI fn_80235FF4) binds the decoded planes instead of the THP
    planes. The picture is chosen by the time of the THP frame on screen, so it cannot drift from
    the sound, pausing and skipping work as before, and the file may have another frame rate.
 
    Pictures are handed over exactly like the THP decoder's: three GX-tiled I8 planes in full-range
-   BT.601, which the game's own TEV setup turns into RGB. */
+   BT.601, which the game's own TEV setup turns into RGB.
+
+   The file's sound (Opus) takes the place of the samples the THP audio decoder has just written
+   for a frame (rI fn_802358B8), at the rate of the .thp. Everything behind that point (volume, fades,
+   the clock that paces the pictures) stays the game's. */
 #include "fe10/hdmovie.h"
 
 #if FE10_HD_MOVIES
@@ -15,6 +19,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <chrono>
 #include <condition_variable>
 #include <cstdarg>
@@ -34,6 +39,7 @@
 #endif
 
 #include <nestegg/nestegg.h>
+#include <opus_multistream.h>
 #include <vpx/vp8dx.h>
 #include <vpx/vpx_decoder.h>
 
@@ -147,11 +153,12 @@ int64_t ioTell(void* f) {
 #endif
 }
 
-class Reader {
-public:
-    ~Reader() { close(); }
-    /* "" = opened, else what is wrong with the file */
-    std::string open(const std::string& path) {
+void blockGameSignals(bool on);
+
+/* one input file with its first track of a kind */
+struct WebM {
+    ~WebM() { close(); }
+    std::string open(const std::string& path) {   /* "" or what is wrong */
         close();
         f = fe10_fopen_utf8(path);
         if (!f) return "cannot be opened";
@@ -160,15 +167,52 @@ public:
             ctx = nullptr;
             return "is not a WebM file";
         }
+        return "";
+    }
+    bool pick(int type) {
         unsigned n = 0;
         nestegg_track_count(ctx, &n);
         for (track = 0; track < n; track++)
-            if (nestegg_track_type(ctx, track) == NESTEGG_TRACK_VIDEO) break;
-        if (track == n) return "has no video track";
-        const int id = nestegg_track_codec_id(ctx, track);
+            if (nestegg_track_type(ctx, track) == type) return true;
+        return false;
+    }
+    /* next packet of the track: 1, 0 = end of the file, -1 = error */
+    int packet(nestegg_packet** pkt) {
+        for (;;) {
+            *pkt = nullptr;
+            const int r = nestegg_read_packet(ctx, pkt);
+            if (r <= 0) return r;
+            unsigned t = 0;
+            nestegg_packet_track(*pkt, &t);
+            if (t == track) return 1;
+            nestegg_free_packet(*pkt);
+        }
+    }
+    void close() {
+        if (ctx) nestegg_destroy(ctx);
+        ctx = nullptr;
+        if (f) fclose(f);
+        f = nullptr;
+    }
+    FILE* f = nullptr;
+    nestegg* ctx = nullptr;
+    unsigned track = 0;
+};
+
+class Reader {
+public:
+    ~Reader() {
+        if (decOpen) vpx_codec_destroy(&dec);
+    }
+    /* "" = opened, else what is wrong with the file */
+    std::string open(const std::string& path) {
+        const std::string err = in.open(path);
+        if (!err.empty()) return err;
+        if (!in.pick(NESTEGG_TRACK_VIDEO)) return "has no video track";
+        const int id = nestegg_track_codec_id(in.ctx, in.track);
         if (id != NESTEGG_CODEC_VP8 && id != NESTEGG_CODEC_VP9) return "is not VP8 or VP9 video";
         nestegg_video_params vp;
-        if (nestegg_track_video_params(ctx, track, &vp) != 0) return "has no video size";
+        if (nestegg_track_video_params(in.ctx, in.track, &vp) != 0) return "has no video size";
         if (vp.width < 16 || vp.height < 16 || vp.width > kMaxDim || vp.height > kMaxDim)
             return "has an unsupported size (up to 4096x4096)";
         vpx_codec_dec_cfg_t cfg{};
@@ -184,71 +228,45 @@ public:
        packet shows nothing, 0 = end of the file, -1 = error */
     int next(const vpx_image_t** im, double* pts) {
         *im = nullptr;
-        for (;;) {
-            nestegg_packet* pkt = nullptr;
-            const int r = nestegg_read_packet(ctx, &pkt);
-            if (r <= 0) return r;
-            unsigned t = 0;
-            nestegg_packet_track(pkt, &t);
-            if (t != track) {
-                nestegg_free_packet(pkt);
-                continue;
-            }
-            uint64_t ns = 0;
-            nestegg_packet_tstamp(pkt, &ns);
-            *pts = (double)ns / 1e9;
-            unsigned chunks = 0;
-            nestegg_packet_count(pkt, &chunks);
-            bool ok = true;
-            for (unsigned i = 0; i < chunks && ok; i++) {
-                unsigned char* data;
-                size_t len;
-                ok = nestegg_packet_data(pkt, i, &data, &len) == 0 &&
-                     vpx_codec_decode(&dec, data, (unsigned)len, nullptr, 0) == VPX_CODEC_OK;
-                vpx_codec_iter_t it = nullptr;
-                while (vpx_image_t* got = vpx_codec_get_frame(&dec, &it)) *im = got;
-            }
-            nestegg_free_packet(pkt);
-            return ok ? 1 : -1;
+        nestegg_packet* pkt;
+        const int r = in.packet(&pkt);
+        if (r <= 0) return r;
+        uint64_t ns = 0;
+        nestegg_packet_tstamp(pkt, &ns);
+        *pts = (double)ns / 1e9;
+        unsigned chunks = 0;
+        nestegg_packet_count(pkt, &chunks);
+        bool ok = true;
+        for (unsigned i = 0; i < chunks && ok; i++) {
+            unsigned char* data;
+            size_t len;
+            ok = nestegg_packet_data(pkt, i, &data, &len) == 0 &&
+                 vpx_codec_decode(&dec, data, (unsigned)len, nullptr, 0) == VPX_CODEC_OK;
+            vpx_codec_iter_t it = nullptr;
+            while (vpx_image_t* got = vpx_codec_get_frame(&dec, &it)) *im = got;
         }
+        nestegg_free_packet(pkt);
+        return ok ? 1 : -1;
     }
 
 private:
-    void close() {
-        if (decOpen) vpx_codec_destroy(&dec);
-        decOpen = false;
-        if (ctx) nestegg_destroy(ctx);
-        ctx = nullptr;
-        if (f) fclose(f);
-        f = nullptr;
-    }
-    FILE* f = nullptr;
-    nestegg* ctx = nullptr;
-    unsigned track = 0;
+    WebM in;
     vpx_codec_ctx_t dec{};
     bool decOpen = false;
 };
 
-/* ---- one running movie ---- */
+/* ---- sound ---- */
 
-class Movie {
+/* The whole track is decoded in the background, much faster than it plays, and kept (48 kHz
+   stereo, 11.5 MB a minute): the title movie loops, and reading ahead needs no bookkeeping. */
+class Sound {
 public:
-    Movie(std::string path, double fps) : path(std::move(path)), fps(fps) {
-#ifndef _WIN32
-        /* os_rvl.cpp interrupts game threads with signals; this thread and the decoder's helpers
-           (which inherit the mask) are none */
-        sigset_t block, old;
-        sigemptyset(&block);
-        sigaddset(&block, SIGUSR1);
-        sigaddset(&block, SIGUSR2);
-        pthread_sigmask(SIG_BLOCK, &block, &old);
-#endif
+    explicit Sound(std::string path) : path(std::move(path)) {
+        blockGameSignals(true);
         th = std::thread([this] { work(); });
-#ifndef _WIN32
-        pthread_sigmask(SIG_SETMASK, &old, nullptr);
-#endif
+        blockGameSignals(false);
     }
-    ~Movie() {
+    ~Sound() {
         stop();
         th.join();
     }
@@ -257,6 +275,216 @@ public:
         quit = true;
         cv.notify_all();
     }
+    /* n sample pairs (right first) for THP frame `frame`; false = keep the original */
+    bool fill(int frame, double fps, int16_t* out, unsigned n, unsigned rate) {
+        /* the frames' samples follow each other without gaps; a frame count that does not fit any
+           more is a loop */
+        const double t = frame / fps;
+        if (std::fabs(pos / (double)rate - t) > 0.05) pos = (int64_t)std::llround(t * rate);
+        const int64_t from = pos;
+        pos += n;
+        prepare(rate);
+        const int64_t last = (from + n) * kRate / rate + kTaps;   /* input needed */
+        std::unique_lock<std::mutex> l(mu);
+        cv.wait_for(l, std::chrono::duration<double>(kFirstWait),
+                    [&] { return none || ended || quit || (int64_t)pcm.size() / 2 >= last; });
+        const int64_t have = (int64_t)pcm.size() / 2;
+        if (none || (!ended && have < last)) return false;
+        /* a track that ends a little early is silent to the end, a short file gives way to the
+           original (as its picture does) */
+        if (from * kRate / rate > have + kRate / 2) return false;
+        for (unsigned i = 0; i < n; i++) {
+            const int64_t num = (from + i) * kRate;
+            const int64_t base = num / rate;
+            const float* k = &kernel[(size_t)(num % rate / step) * kTaps];
+            float a = 0, b = 0;
+            for (int j = 0; j < kTaps; j++) {
+                const int64_t s = base - kTaps / 2 + 1 + j;
+                if (s < 0 || s >= have) continue;
+                a += k[j] * pcm[(size_t)s * 2];
+                b += k[j] * pcm[(size_t)s * 2 + 1];
+            }
+            out[i * 2] = clamp16(b);
+            out[i * 2 + 1] = clamp16(a);
+        }
+        return true;
+    }
+
+private:
+    static constexpr int64_t kRate = 48000;
+    static constexpr int kTaps = 48;
+    static constexpr size_t kMaxPairs = (size_t)kRate * 60 * 15;
+    static int16_t clamp16(float v) { return (int16_t)std::lround(std::clamp(v, -32768.0f, 32767.0f)); }
+    /* windowed-sinc interpolation 48 kHz -> rate, one set of coefficients per phase */
+    void prepare(unsigned rate) {
+        if (rate == kernelRate) return;
+        kernelRate = rate;
+        unsigned a = (unsigned)kRate, b = rate;
+        while (b) std::swap(a %= b, b);
+        step = a;
+        const unsigned phases = rate / step;
+        const double cut = std::min(1.0, (double)rate / kRate) * 0.94, pi = 3.14159265358979323846;
+        kernel.assign((size_t)phases * kTaps, 0);
+        for (unsigned p = 0; p < phases; p++) {
+            double sum = 0;
+            float* k = &kernel[(size_t)p * kTaps];
+            for (int j = 0; j < kTaps; j++) {
+                const double x = j - (kTaps / 2 - 1) - (double)p / phases, w = x / (kTaps / 2);
+                const double sinc = x == 0 ? cut : std::sin(pi * cut * x) / (pi * x);
+                const double win = std::fabs(w) >= 1 ? 0 : 0.42 + 0.5 * std::cos(pi * w) + 0.08 * std::cos(2 * pi * w);
+                k[j] = (float)(sinc * win);
+                sum += k[j];
+            }
+            for (int j = 0; j < kTaps; j++) k[j] = (float)(k[j] / sum);
+        }
+    }
+    void finish(const char* why) {   /* why: no sound to play from this file */
+        if (why) fprintf(stderr, "fe10: movie %s %s; the game's sound is played\n", path.c_str(), why);
+        std::lock_guard<std::mutex> l(mu);
+        (why ? none : ended) = true;
+        cv.notify_all();
+    }
+    void work() {
+        WebM in;
+        if (!in.open(path).empty()) return finish("has no readable sound");
+        if (!in.pick(NESTEGG_TRACK_AUDIO)) return finish("has no sound");
+        if (nestegg_track_codec_id(in.ctx, in.track) != NESTEGG_CODEC_OPUS) return finish("has no Opus sound");
+        /* OpusHead: channels, samples to drop at the start, gain, channel mapping */
+        unsigned char* head = nullptr;
+        size_t len = 0;
+        if (nestegg_track_codec_data(in.ctx, in.track, 0, &head, &len) != 0 || len < 19 ||
+            memcmp(head, "OpusHead", 8) != 0)
+            return finish("has damaged sound");
+        const int ch = head[9], family = head[18];
+        const int64_t skip = head[10] | head[11] << 8;
+        const double gain = std::pow(10.0, (int16_t)(head[16] | head[17] << 8) / (20.0 * 256));
+        int streams = 1, coupled = ch == 2;
+        unsigned char map[8] = {0, 1};
+        if (ch < 1 || ch > 8 || family > 1 || (family == 0 && ch > 2) || (family == 1 && len < 21u + ch))
+            return finish("has an unsupported number of sound channels");
+        if (family == 1) {
+            streams = head[19];
+            coupled = head[20];
+            memcpy(map, head + 21, (size_t)ch);
+        }
+        /* to stereo; Vorbis channel order. The centre and the surrounds go in at -3 dB, the bass
+           channel is left out, and the sum is scaled so that it cannot clip */
+        static const char* const kOrder[9] = {"", "C", "LR", "LCR", "LRlr", "LCRlr", "LCRlr-", "LCRlrc-", "LCRlrlr-"};
+        float l[8], r[8], total = 0;
+        for (int c = 0; c < ch; c++) {
+            const char o = kOrder[ch][c];
+            l[c] = o == 'L' ? 1.0f : o == 'l' || (o == 'C' && ch > 1) ? 0.7071f : o == 'C' ? 1.0f : o == 'c' ? 0.5f : 0.0f;
+            r[c] = o == 'R' ? 1.0f : o == 'r' || (o == 'C' && ch > 1) ? 0.7071f : o == 'C' ? 1.0f : o == 'c' ? 0.5f : 0.0f;
+            total += l[c];
+        }
+        const float scale = (float)(32768.0 * gain / total);
+        int err = 0;
+        OpusMSDecoder* dec = opus_multistream_decoder_create((int)kRate, ch, streams, coupled, map, &err);
+        if (!dec || err != OPUS_OK) return finish("has damaged sound");
+        std::vector<float> buf((size_t)5760 * ch);
+        std::vector<int16_t> pairs;
+        int64_t at = 0;        /* 48 kHz position of the next decoded sample in the movie */
+        bool first = true;
+        for (;;) {
+            nestegg_packet* pkt;
+            if (in.packet(&pkt) <= 0) break;
+            uint64_t ns = 0;
+            nestegg_packet_tstamp(pkt, &ns);
+            const int64_t stamp = (int64_t)std::llround((double)ns * kRate / 1e9) - skip;
+            if (first || stamp - at > kRate / 20) at = stamp;   /* a gap in the track (stamps are rounded to 1 ms) */
+            unsigned chunks = 0;
+            nestegg_packet_count(pkt, &chunks);
+            for (unsigned i = 0; i < chunks; i++) {
+                unsigned char* data;
+                size_t n;
+                if (nestegg_packet_data(pkt, i, &data, &n) != 0) continue;
+                int got = opus_multistream_decode_float(dec, data, (opus_int32)n, buf.data(), 5760, 0);
+                if (got < 0) got = opus_multistream_decode_float(dec, nullptr, 0, buf.data(), 960, 0);   /* damaged: conceal */
+                if (got <= 0) continue;
+                pairs.clear();
+                for (int s = 0; s < got; s++) {
+                    float a = 0, b = 0;
+                    for (int c = 0; c < ch; c++) a += buf[(size_t)s * ch + c] * l[c], b += buf[(size_t)s * ch + c] * r[c];
+                    pairs.push_back(clamp16(a * scale));
+                    pairs.push_back(clamp16(b * scale));
+                }
+                std::lock_guard<std::mutex> g(mu);
+                const int64_t end = at + got;
+                if (end > 0 && (size_t)end <= kMaxPairs) {
+                    if ((int64_t)pcm.size() / 2 < end) pcm.resize((size_t)end * 2);
+                    const int64_t cut = std::max<int64_t>(0, -at);
+                    memcpy(&pcm[(size_t)(at + cut) * 2], &pairs[(size_t)cut * 2], (size_t)(got - cut) * 4);
+                }
+                at = end;
+                first = false;
+                cv.notify_all();
+            }
+            nestegg_free_packet(pkt);
+            std::lock_guard<std::mutex> g(mu);
+            if (quit) break;
+        }
+        opus_multistream_decoder_destroy(dec);
+        finish(nullptr);
+    }
+
+    const std::string path;
+    std::mutex mu;
+    std::condition_variable cv;
+    std::vector<int16_t> pcm;   /* left, right */
+    bool quit = false, none = false, ended = false;
+    /* game thread only */
+    int64_t pos = 0;
+    unsigned kernelRate = 0, step = 1;
+    std::vector<float> kernel;
+    std::thread th;
+};
+
+/* ---- one running movie ---- */
+
+/* os_rvl.cpp interrupts game threads with signals; the worker threads (and the decoder's helpers,
+   which inherit the mask) are none. Called around the start of a thread. */
+void blockGameSignals(bool on) {
+#ifndef _WIN32
+    static thread_local sigset_t old;
+    if (on) {
+        sigset_t block;
+        sigemptyset(&block);
+        sigaddset(&block, SIGUSR1);
+        sigaddset(&block, SIGUSR2);
+        pthread_sigmask(SIG_BLOCK, &block, &old);
+    } else {
+        pthread_sigmask(SIG_SETMASK, &old, nullptr);
+    }
+#else
+    (void)on;
+#endif
+}
+
+class Movie {
+public:
+    Movie(std::string path, double fps) : sound(path), path(std::move(path)), fps(fps) {
+        blockGameSignals(true);
+        th = std::thread([this] { work(); });
+        blockGameSignals(false);
+    }
+    ~Movie() {
+        stop();
+        th.join();
+    }
+    void stop() {
+        sound.stop();
+        std::lock_guard<std::mutex> l(mu);
+        quit = true;
+        cv.notify_all();
+    }
+    /* sound only goes with a picture: not from a file whose video cannot be played */
+    bool playable() {
+        std::unique_lock<std::mutex> l(mu);
+        cv.wait_for(l, std::chrono::duration<double>(kFirstWait), [this] { return started || ended || failed; });
+        return started && !failed;
+    }
+    Sound sound;
+    double rate() const { return fps; }
     /* the picture for THP frame `frame`; null = draw the original */
     Picture* at(int frame) {
         const double t = frame / fps, half = 0.5 / fps;
@@ -347,6 +575,7 @@ private:
                 if (r == 0 && !restart) ended = true;
             } else {
                 ready.push_back(std::move(p));
+                started = true;
             }
             cv.notify_all();
         }
@@ -361,7 +590,7 @@ private:
     PicturePtr cur;
     double now = 0;
     unsigned skipped = 0;   /* worker only */
-    bool waited = false, quit = false, restart = false, ended = false, failed = false;
+    bool started = false, waited = false, quit = false, restart = false, ended = false, failed = false;
     std::thread th;
 };
 
@@ -426,6 +655,13 @@ int fe10_hdmovie_planes(int frame, void** y, void** u, void** v, int* w, int* h)
     *h = p->h;
     return 1;
 }
+void fe10_hdmovie_audio(int frame, void* pairs, unsigned n, unsigned rate) {
+    if (!gMovie || frame < 0 || !n || rate < 8000 || rate > 48000 || !gMovie->playable()) return;
+    if (strcmp(fe10_setting("textures.movies", "hd"), "original") == 0 ||
+        strcmp(fe10_setting("textures.movie_sound", "video"), "game") == 0)
+        return;
+    gMovie->sound.fill(frame, gMovie->rate(), (int16_t*)pairs, n, rate);
+}
 }
 
 #else   /* build without the decoder */
@@ -433,5 +669,6 @@ extern "C" {
 void fe10_hdmovie_open(const char*, const float*) {}
 void fe10_hdmovie_close(void) {}
 int fe10_hdmovie_planes(int, void**, void**, void**, int*, int*) { return 0; }
+void fe10_hdmovie_audio(int, void*, unsigned, unsigned) {}
 }
 #endif

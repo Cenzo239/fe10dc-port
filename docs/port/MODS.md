@@ -40,6 +40,7 @@ other = hd
 icons = hd
 labels = hd
 movies = hd             ; replacement movies (HD_MOVIES.md)
+movie_sound = video     ; video | game
 [mods]
 hd-textures = on        ; one line per mod folder, default on
 [speed] / [battle] / [text] / [map]   placeholders the menu already stores (MOD_HOOKS.md)

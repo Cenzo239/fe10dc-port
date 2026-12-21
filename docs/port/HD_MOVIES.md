@@ -1,7 +1,7 @@
 # Your own movies (HD cutscenes)
 
-The game can show your own video files in place of the cutscenes on the disc. Only the picture is
-replaced: sound, subtitles, length and skipping stay the game's own. The port comes with no
+The game can show your own video files in place of the cutscenes on the disc. Picture
+and sound come from your file; subtitles, length and skipping stay the game's own. The port comes with no
 videos; use files you made from your own copies.
 
 ## Installing
@@ -23,23 +23,29 @@ movie starts, so no restart is needed.
 - **Mods > my-movies** switches the whole folder off.
 - **Textures > Movies** switches between Original and HD, also in the middle of a movie. The
   Original/HD compare key (F2) includes the movies.
+- **Textures > Movie sound**: *Video* (default) plays the sound of your file, *Game* the original
+  sound under your picture. Subtitles are always those of the game, so this is the switch for a
+  video in another language.
 
 ## The files
 
-- WebM with **VP9** or **VP8** video, 8 bits per channel (`yuv420p`). Sound in the file is ignored.
+- WebM with **VP9** or **VP8** video, 8 bits per channel (`yuv420p`).
+- **Opus** sound, best in stereo (surround is mixed down and gets quieter). A file without sound, or
+  with Vorbis sound, is played with the game's sound. `c01` is silent on the disc and stays silent.
 - Up to 4096x4096. The whole picture of the disc's movie is replaced by the whole picture of
   yours; on a 16:9 screen the movies fill it, so 1920x1080 is right.
 - **The first picture must be the first picture of the disc's movie.** From there the pictures are
   chosen by time, so another frame rate (24, 30, 60) is fine. If your file ends early, the
-  original picture is shown for the rest.
+  original movie goes on for the rest.
 - If a file can't be played, the original movie is shown and the log says why.
 
 With [ffmpeg](https://ffmpeg.org), for a part of a longer video that starts at 12:34.5 and is 148
 seconds long:
 
 ```sh
-ffmpeg -ss 12:34.5 -i my-video.mkv -t 148 -an -pix_fmt yuv420p \
-  -c:v libvpx-vp9 -crf 24 -b:v 0 -row-mt 1 -tile-columns 2 s1.webm
+ffmpeg -ss 12:34.5 -i my-video.mkv -t 148 -pix_fmt yuv420p \
+  -c:v libvpx-vp9 -crf 24 -b:v 0 -row-mt 1 -tile-columns 2 \
+  -c:a libopus -ac 2 -b:a 192k s1.webm
 ```
 
 `-tile-columns 2` lets the game decode on several processor cores; keep it for 1080p and above.
@@ -78,11 +84,15 @@ In fast forward the replacement picture can fall behind the sound; at normal spe
 
 `port/rvl-extra/hdmovie.cpp`. The game's THP player runs unchanged. Opening and closing a movie
 (`fn_80236384`, `fn_8023662C`) start and stop a worker thread that decodes ahead (libvpx, WebM
-reader: nestegg, both built by `port/libvpx/libvpx.cmake`). The draw function `fn_80235FF4` asks
+reader: nestegg, built by `port/libvpx/libvpx.cmake`). The draw function `fn_80235FF4` asks
 for the picture that belongs to the time of the THP frame on screen and binds its planes instead
 of the THP's. They have the THP decoder's format (GX-tiled I8 Y/U/V, full-range BT.601), so the
 game's TEV setup is used as it is; BT.709 and limited-range files are converted. A file without
 colour information counts as BT.709 from 720 lines up, else BT.601.
+
+The sound is decoded with libopus and replaces the samples of each THP frame right after the
+game's audio decoder (`fn_802358B8`), at the movie's own sample rate. Volume, fades and the timing
+of the pictures work on it as before.
 
 libvpx is compiled as portable C, without its assembly, so that no platform needs an extra tool.
 `-DFE10_HD_MOVIES=OFF` builds the port without the decoder.
