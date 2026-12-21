@@ -56,6 +56,8 @@ Create/Options), or from **Mod Settings** in the map menu.
 - **Graphics:** widescreen, higher resolution, MSAA, texture filtering
 - **HD textures** (any Dolphin-format pack), **sharper font**, **button icons** for
   Xbox / PlayStation / Switch, **rounder map props**
+- **Your own HD movies:** put WebM videos in a mod folder and they replace the cutscenes
+  ([how to](docs/port/HD_MOVIES.md))
 - **Battle models on the map** instead of the small map models
 - **Game rules:** fixed level-ups, Hard mode without a Normal clear
 - **Saves:** import and export Dolphin saves, and bring over your *Path of Radiance* clear data

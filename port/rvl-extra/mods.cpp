@@ -10,6 +10,7 @@
                                                  folders below live in <mod>/<variant>/),
                                                  labels = A,B (menu names of the variants)
      <user dir>/mods/<mod>/files/...            disc file overlay (dvd_rvl.cpp, at start)
+     <user dir>/mods/<mod>/videos/<name>.webm   replacement movies (hdmovie.cpp, HD_MOVIES.md)
      <user dir>/mods/<mod>/textures/portraits/   Face/ portraits and their parts
      <user dir>/mods/<mod>/textures/illustrations/  illust/ support/ending art
      <user dir>/mods/<mod>/textures/fonts/       Fonts/*.cms glyph sheets (sharp text)
@@ -106,6 +107,7 @@ struct Mod {
     std::vector<std::string> labels;   /* mod.ini "labels": menu names of the variants (same order;
                                           folder names stay stable so settings.ini keeps working) */
     std::string variant;               /* the one the texture groups were scanned from */
+    bool hasVideos = false;            /* <mod>[/<variant>]/videos: replacement movies */
     bool hasFiles = false;             /* <mod>[/<variant>]/files: game file overlay (restart) */
 };
 
@@ -181,6 +183,7 @@ void fill(Mod& m) {
     std::string root = (m.root.empty() ? gModsDir + "/" + m.id : m.root) + (m.variant.empty() ? "" : "/" + m.variant);
     std::string tex = root + "/textures";
     m.hasFiles = isDir(root + "/files");
+    m.hasVideos = isDir(root + "/videos");   /* played by hdmovie.cpp */
     if (!m.root.empty() && !isDir(tex)) {
         /* a pack folder from "Load HD Textures": the chosen folder itself; the category folders
            when it has them (it is a mod's textures/), else everything in it (Aurora loads any
@@ -210,7 +213,7 @@ void fill(Mod& m) {
         bool any = !m.extraDirs.empty();
         for (int c = 0; c < kNumCats; c++) any |= !m.catDir[c].empty() || !m.origDir[c].empty();
         if (!any) m.catDir[kOther] = tex;
-    } else if (!m.hasFiles && !isFile(gModsDir + "/" + m.id + "/mod.ini") && m.variant.empty()) {
+    } else if (!m.hasFiles && !m.hasVideos && !isFile(gModsDir + "/" + m.id + "/mod.ini") && m.variant.empty()) {
         /* a texture pack dropped in as it is (e.g. a Dolphin pack folder): the whole folder,
            searched recursively for tex1_*.png/.dds, counts as "other" */
         m.catDir[kOther] = root;
@@ -383,6 +386,7 @@ void flipAll() {
     bool anyOn = false;
     for (int c = 0; c < kNumCats; c++) anyOn |= catOn(c);
     for (int c = 0; c < kNumCats; c++) fe10_setting_set((std::string("textures.") + kCats[c]).c_str(), anyOn ? "original" : "hd");
+    fe10_setting_set("textures.movies", anyOn ? "original" : "hd");
     fprintf(stderr, "fe10: textures -> %s\n", anyOn ? "original" : "hd");
 }
 
@@ -1146,6 +1150,9 @@ void fe10_rows_textures(GRows& r) {
                             : "Upscaled artwork from the HD pack.";
         r.push_back(row);
     }
+    r.push_back(grow_choice("Movies", "textures.movies", {"original", "hd"}, {"Original", "HD"},
+                            "Replacement movies from a mod folder (videos/<name>.webm). Without one the original "
+                            "movie plays.", "hd"));
 }
 
 void fe10_rows_mods(GRows& r) {

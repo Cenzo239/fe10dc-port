@@ -25,6 +25,7 @@ mods/
       other/                    everything else (and any unknown subfolder)
       icons/                    window/icon*.cms sheets: item, weapon, skill, affinity icons
       <cat>-original/           only "categories = ignore" mods: shown while <cat> = original
+    videos/<name>.webm          replacement movies (HD_MOVIES.md)
     (text/, patches/            reserved for later mods)
 ```
 
@@ -38,6 +39,7 @@ fonts = hd
 other = hd
 icons = hd
 labels = hd
+movies = hd             ; replacement movies (HD_MOVIES.md)
 [mods]
 hd-textures = on        ; one line per mod folder, default on
 [speed] / [battle] / [text] / [map]   placeholders the menu already stores (MOD_HOOKS.md)

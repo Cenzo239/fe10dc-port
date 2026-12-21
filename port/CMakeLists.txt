@@ -233,12 +233,18 @@ if(FE10_HOST)
     set_source_files_properties(${f} TARGET_DIRECTORY fe10_game_all PROPERTIES COMPILE_OPTIONS "${opts}")
   endforeach()
 
+  # replacement movies (docs/port/HD_MOVIES.md): WebM reader and VP8/VP9 decoder
+  option(FE10_HD_MOVIES "play videos/<name>.webm of a mod instead of Movie/<name>.thp" ON)
+  if(FE10_HD_MOVIES)
+    include(libvpx/libvpx.cmake)
+  endif()
+
   add_library(fe10_host_rt OBJECT rvl-extra/os_min.cpp rvl-extra/os_rvl.cpp rvl-extra/game_cxx.cpp rvl-extra/dvd_rvl.cpp rvl-extra/dvd_folder.cpp
               rvl-extra/host_main.cpp rvl-extra/nand_host.cpp rvl-extra/card_host.cpp rvl-extra/heapcheck.cpp rvl-extra/fmt_gs.cpp rvl-extra/game_ps.cpp
               rvl-extra/snd_nw4r.cpp rvl-extra/snd_engine.cpp rvl-extra/snd_archive.cpp rvl-extra/snd_output.cpp rvl-extra/snd_fx.cpp
               rvl-extra/settings.cpp rvl-extra/gameplay.cpp rvl-extra/rewind.cpp rvl-extra/restart.cpp rvl-extra/battlemodels.cpp rvl-extra/bmlineup.cpp rvl-extra/heapover.cpp rvl-extra/save_io.cpp rvl-extra/cloud.cpp rvl-extra/crashreport.cpp
               rvl-extra/gamesetup.cpp rvl-extra/texpack.cpp
-              rvl-extra/modtools.cpp)
+              rvl-extra/modtools.cpp rvl-extra/hdmovie.cpp)
   target_include_directories(fe10_host_rt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_compile_options(fe10_host_rt PRIVATE ${FE10_COMMON} -DTARGET_PC=1 -fno-rtti)
   if(WIN32 OR FE10_LINUX)
@@ -251,6 +257,10 @@ if(FE10_HOST)
     target_compile_definitions(fe10_host_rt PRIVATE FE10_IOS=1)
     enable_language(OBJCXX)
     target_sources(fe10_host_rt PRIVATE rvl-extra/cloud_apple.mm)
+  endif()
+  if(FE10_HD_MOVIES)
+    target_link_libraries(fe10_host_rt PRIVATE fe10_vpx)
+    set_source_files_properties(rvl-extra/hdmovie.cpp PROPERTIES COMPILE_DEFINITIONS "FE10_HD_MOVIES=1")
   endif()
   # P3: SDK library sources from lib/ compiled for the host (docs/port/P3_BOOT.md 1), with a
   # host types.h (32-bit u32/s32) ahead of lib/ogws/include
@@ -335,6 +345,13 @@ if(FE10_HOST)
     endif()
   endif()
 
+  if(FE10_HD_MOVIES)
+    if(NOT FE10_EXTERN_LIBS)
+      set(FE10_EXTERN_LIBS --extern-libs)
+    endif()
+    list(APPEND FE10_EXTERN_LIBS $<TARGET_FILE:fe10_vpx>)
+  endif()
+
   set(HGEN ${CMAKE_CURRENT_BINARY_DIR}/hostgen)
   file(GENERATE OUTPUT ${HGEN}/game_objects.txt CONTENT "$<JOIN:$<TARGET_OBJECTS:fe10_game_all>,\n>\n")
   set(FE10_LINK_ENV)
@@ -404,6 +421,10 @@ if(FE10_HOST)
   if(FE10_AURORA_DIR)
     target_link_libraries(fe10_host PRIVATE aurora::gx aurora::thp aurora::vi aurora::mtx aurora::kpad aurora::wpad aurora::pad aurora::core)
     add_dependencies(fe10_host_prep aurora_gx aurora_vi aurora_mtx aurora_kpad aurora_wpad aurora_pad aurora_core)
+  endif()
+  if(FE10_HD_MOVIES)
+    target_link_libraries(fe10_host PRIVATE fe10_vpx)
+    add_dependencies(fe10_host_prep fe10_vpx)
   endif()
   add_dependencies(fe10_host fe10_host_prep)
   if(FE10_STACK_CHECK AND (WIN32 OR FE10_LINUX))
