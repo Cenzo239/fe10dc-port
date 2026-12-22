@@ -20,6 +20,8 @@ disc image), LICENSE, THIRD_PARTY.txt and README.txt. It never contains game dat
                         CPython 3.11 with Pillow and numpy, the builder scripts, pre-rendered button glyphs, xxh64.dll,
                         free fonts for the sharp font); runs check_release.py and check_paths.py over the folder and
                         writes dist\ferd-windows-x86_64.zip. Downloads (pinned, SHA-256 checked) stay in build\release-dl.
+.PARAMETER Ffmpeg       folder with the small ffmpeg.exe and LICENSE.txt for the Blu-ray movies (default build\ffmpeg-windows;
+                        cross-built on Linux: tools/ffmpeg/build.sh --windows -o build/ffmpeg-windows)
 .PARAMETER Python       Python for check_release.py, check_paths.py and the glyph pre-render (default: python)
 .PARAMETER GlyphPython  Python with cairosvg or resvg_py for prerender.py (default: -Python with resvg_py installed
                         into build\release-dl\glyph-site by pip)
@@ -32,6 +34,7 @@ param(
     [switch]$IncludeMods,
     [switch]$NoVcRuntime,
     [switch]$Release,
+    [string]$Ffmpeg = "build\ffmpeg-windows",
     [string]$Python = "python",
     [string]$GlyphPython = ""
 )
@@ -45,12 +48,16 @@ function Resolve-InRoot([string]$p) {
 $BuildDir = Resolve-InRoot $BuildDir
 $OutDir = Resolve-InRoot $OutDir
 $DtkExe = Resolve-InRoot $DtkExe
+$Ffmpeg = Resolve-InRoot $Ffmpeg
 
 $exe = Join-Path $BuildDir "fe10_host.exe"
 if (-not (Test-Path -LiteralPath $exe)) { throw "fe10_host.exe not found in $BuildDir (build it first with tools\windows\build.ps1)" }
 if (-not (Test-Path -LiteralPath $DtkExe)) { throw "dtk.exe not found at $DtkExe (build it first with tools\windows\build.ps1)" }
 
 if ($Release) {
+    foreach ($n in "ffmpeg.exe", "LICENSE.txt") {
+        if (-not (Test-Path -LiteralPath (Join-Path $Ffmpeg $n))) { throw "$n not found in $Ffmpeg (build it with tools/ffmpeg/build.sh --windows, or pass -Ffmpeg)" }
+    }
     if ($IncludeMods) { throw "-IncludeMods: mods are made from the game, never part of a release" }
     $hd = Join-Path $BuildDir "hostgen\host_data.c"
     if (-not (Test-Path -LiteralPath $hd)) { throw "$hd not found" }
@@ -229,6 +236,12 @@ if ($Release) {
     if ($LASTEXITCODE) { throw "xxh64.dll failed" }
     Remove-Item -LiteralPath $tmp -Recurse -Force
 
+    # the small ffmpeg for the Blu-ray movies (hd_movies.py)
+    New-Item -ItemType Directory -Force -Path (Join-Path $mb "ffmpeg") | Out-Null
+    foreach ($n in "ffmpeg.exe", "LICENSE.txt") { Copy-Item -LiteralPath (Join-Path $Ffmpeg $n) -Destination (Join-Path $mb "ffmpeg") }
+    & (Join-Path $mb "ffmpeg\ffmpeg.exe") -hide_banner -version | Out-Null
+    if ($LASTEXITCODE) { throw "ffmpeg.exe does not run" }
+
     # vector fonts for the sharp font (outside macOS the package ships them)
     Expand-To (Get-Pinned latin) (Join-Path $DlDir "pagella")
     Copy-Item -LiteralPath (Join-Path $DlDir "pagella\qpl2_501otf\texgyrepagella-regular.otf") -Destination (Join-Path $mb "fonts\latin.otf")
@@ -255,11 +268,15 @@ folder. The game's data is read from it; this package holds none of it.
 How to start
   1. Run fe10_host.exe. Windows may warn about an unknown publisher (the program is not
      signed): More info > Run anyway.
-  2. On the first start the game asks for your disc and unpacks it (about 3 GB).
-  3. Then it offers to build mods from your disc: a sharp font, Xbox / PlayStation / Switch
-     button icons, rounder map props and battle models on the map, and takes an HD texture
-     pack folder (Dolphin format). Skip starts the game without them. The mod menu (F1)
-     has "Build Mods from Disc..." for later.
+  2. On the first start one window asks for everything:
+     - your disc, which is unpacked once (about 3 GB)
+     - Generate HD Pack: sharp fonts, controller button icons, rounder map props and battle
+       models on the map, made from your disc
+     - a mod folder (optional): put your HD texture pack (Dolphin format) or your Blu-ray
+       "Fire Emblem HD Movie Collection" into it (ISO, BDMV folder, M2TS, MKV, MP4 or a ZIP
+       of the disc, without copy protection)
+     Press Start, the rest runs by itself. The mod menu (F1) has "HD Pack and Mod Folder"
+     for later.
   Later starts go straight to the game.
 
 The game starts in fullscreen. F11 (or Alt+Return) switches between fullscreen and a window.
@@ -269,7 +286,7 @@ Where things are
   you delete or update the game.
   Everything else (settings, controls, mods, the unpacked disc, logs): the folder "Radiant Dawn
   Data" next to fe10_host.exe. Put it next to the new fe10_host.exe when you update, or the
-  game asks for your disc and offers to build the mods again. Where the game cannot write
+  game asks for your disc and offers to make the HD pack again. Where the game cannot write
   there (or the folder is missing) it uses %APPDATA%\Radiant Dawn for this too.
 
 License: see LICENSE (CC0 1.0). The game itself belongs to its owners and is not included.
@@ -282,7 +299,7 @@ License: see LICENSE (CC0 1.0). The game itself belongs to its owners and is not
     # --- checks: no bytes of the game, no folders of this machine --------------------------------
     $leaf = [regex]::Escape((Split-Path $OutDir -Leaf))
     & $Python -I (Join-Path $Root "tools\port\check_release.py") --dol (Join-Path $Root "orig\RFEE01\sys\main.dol") `
-        --third-party "[\\/]$leaf[\\/][^\\/]+\.dll$" --third-party "[\\/]modbuilder[\\/]python[\\/]" --third-party "[\\/]$leaf[\\/]dtk\.exe$" $OutDir
+        --third-party "[\\/]$leaf[\\/][^\\/]+\.dll$" --third-party "[\\/]modbuilder[\\/]python[\\/]" --third-party "[\\/]modbuilder[\\/]ffmpeg[\\/]ffmpeg\.exe$" --third-party "[\\/]$leaf[\\/]dtk\.exe$" $OutDir
     if ($LASTEXITCODE) { throw "check_release.py found game data in ${OutDir}: not packaged" }
     $dep = @($cache | Select-String '^FETCHCONTENT_SOURCE_DIR_[A-Z_]*:PATH=(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Where-Object { $_ })
     & $Python -I (Join-Path $Root "tools\port\check_paths.py") $OutDir $Root $env:USERPROFILE $llvmDir @dep

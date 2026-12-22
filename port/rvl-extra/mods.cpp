@@ -781,7 +781,7 @@ void menu() {
                 if (!gGenStatus.empty()) ImGui::TextDisabled("%s", gGenStatus.c_str());
                 else if (!can && gGenState != 1) ImGui::TextDisabled("%s", why);
             }
-            if (ImGui::Button("Build Mods from Disc...")) fe10_modbuild_show();
+            if (ImGui::Button("HD Pack and Mod Folder...")) fe10_modbuild_show();
             if (ImGui::Button("Rescan mods folder")) {
                 rescanMods();
                 changed = true;
@@ -940,7 +940,7 @@ void fe10_mods_frame(void) {
     }
     {   /* "Load HD Textures" dialog result; battle model generator (modtools.cpp) */
         char b[1024];
-        if (fe10_pick_folder_poll(b, sizeof b)) loadHdFolder(b);
+        if (!fe10_modbuild_choosing() && fe10_pick_folder_poll(b, sizeof b)) loadHdFolder(b);
         if (gGenState == 1 && frame % 15 == 0) {
             int g = fe10_bmgen_poll(b, sizeof b);
             gGenStatus = b;
@@ -956,7 +956,7 @@ void fe10_mods_frame(void) {
     fe10_gamemenu_frame(ui);
     applyGraphics();
     if (ui) menu();
-    if (ui) fe10_modbuild_frame();   /* "Build Mods from Disc..." window (modbuild.cpp) */
+    if (ui) fe10_modbuild_frame();   /* "HD Pack and Mod Folder" window (modbuild.cpp) */
     if (ui) turboBadge();
     if (ui) crashBadge();
     if (ui) fe10_touch_draw();   /* touch overlay (touch.cpp), above the game and the menu */
@@ -1234,10 +1234,10 @@ void fe10_rows_mods(GRows& r) {
         any = true;
     }
     if (!any) r.push_back(grow_info("No mods in " + gModsDir));
-    r.push_back(grow_action("Build Mods from Disc", [] {
+    r.push_back(grow_action("HD Pack and Mod Folder", [] {
         fe10_modbuild_show();
         fe10_menu_sound("SFX_SYS_SELECT1");
-    }, "Makes the sharp font, button icons, rounder map props and battle models from your game files."));
+    }, "Generates the HD pack from your disc, and takes a folder with your HD texture pack or your Blu-ray."));
     r.push_back(grow_action("Open mods folder", [] {
         fe10_texpack_open_mods_dir();
         fe10_menu_sound("SFX_SYS_SELECT1");

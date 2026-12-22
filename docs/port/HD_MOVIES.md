@@ -2,7 +2,7 @@
 
 The game can show your own video files in place of the cutscenes on the disc. Picture
 and sound come from your file; length and skipping stay the game's own, and so do the English subtitles. The port comes with no
-videos; use files you made from your own copies.
+videos; use your own Blu-ray ([below](#from-the-blu-ray)) or files you made from your own copies.
 
 ## Installing
 
@@ -30,6 +30,34 @@ Everything about the movies is on the page **Mods** of the mod menu, below the m
   `s6_2`, `s7`, `s8`; the others have none). *On* is the default, for the original movies too.
 
 A file `mod.ini` in the mod folder can give the mod a name for the menu (`name = HD Movies`).
+
+## From the Blu-ray
+
+The Blu-ray "Fire Emblem HD Movie Collection" holds ten of the game's long movies in 1080p (`s1`, `s3`, `s4`, `s6`,
+`s6_2`, `s7`, `s8`, `s9`, `gop_no_g`, `gop`). Put it into the **mod folder** you choose on the first start
+or later under **HD Pack and Mod Folder** in the mod menu, and the port converts them for you, into the mod
+`hd-movies`. The folder and its subfolders are searched for:
+
+| Form | Files |
+|---|---|
+| Blu-ray folder | `BDMV/STREAM/*.m2ts`, also single `.m2ts`, `.mts`, `.ts` |
+| Blu-ray image | `.iso`, `.img`, `.udf` (read directly, nothing is mounted) |
+| Videos made from the disc | `.mkv`, `.mp4`, `.m4v`, `.mov` (whole disc or single movies, any resolution) |
+| ZIP | any disc form above, packed without compression (*store*); unpack a compressed ZIP, RAR or 7z first |
+
+A **copy-protected** disc cannot be read: the port does not decrypt anything and says so.
+
+`tools/mods/hd_movies.py` compares the pictures of each video with the movies of your own game
+disc, so names, order and positions on the disc do not matter. It cuts to the exact picture,
+adds the game's fades and raises the sound to the level of the game's movies, then encodes VP9 and Opus with the bundled
+ffmpeg at low priority. The game can be played meanwhile; each movie is used as soon as it is
+done, and an interrupted conversion goes on at the next start. By hand:
+
+```sh
+python3 tools/mods/hd_movies.py --files orig/RFEE01/files --mods <mods folder> --src <folder> [--list]
+```
+
+(needs numpy, Pillow and an ffmpeg with libvpx and Opus, e.g. from `tools/ffmpeg/build.sh`).
 
 ## The files
 

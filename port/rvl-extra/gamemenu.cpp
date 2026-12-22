@@ -16,6 +16,7 @@
 
    Pages are lists of rows (fe10/gamemenu.h) built every frame by the code that owns the
    settings. */
+#include "fe10/setup.h"
 #include "fe10/gamemenu.h"
 #include "fe10/input.h"
 #include "fe10/mods.h"
@@ -1268,6 +1269,7 @@ void fe10_gamemenu_frame(int drawUi) {
         sPrevMinus = m;
     }
     if (!open || gClassic) return;
+    if (fe10_modbuild_open()) return;   /* its window covers the menu and has the input */
     if (drawUi && (!gArt.loaded || gArt.sig != texSignature())) loadArt();
     if (!gArt.loaded) return;   /* no ImGui frame yet */
     gDrawn = false;

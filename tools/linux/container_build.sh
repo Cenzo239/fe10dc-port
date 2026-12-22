@@ -18,14 +18,14 @@ PARENT="$(dirname "$ROOT")"   # mounted at the same path: mod links and --icon m
 UBU="${FE10_UBUNTU:-24.04}"
 IMG=fe10-linux-build:$UBU
 [[ -d "$ROOT/build/RFEE01/asm" && -d "$ROOT/deps/aurora/.git" ]] || { echo "error: run tools/linux/build.sh first (steps 1-3)" >&2; exit 1; }
-if ! "$D" image inspect "$IMG" >/dev/null 2>&1 || ! "$D" run --rm "$IMG" sh -c '! dpkg -s libsqlite3-dev >/dev/null 2>&1 && command -v desktop-file-validate >/dev/null && command -v patchelf >/dev/null && python3 -c "import numpy, cairosvg"'; then
+if ! "$D" image inspect "$IMG" >/dev/null 2>&1 || ! "$D" run --rm "$IMG" sh -c '! dpkg -s libsqlite3-dev >/dev/null 2>&1 && command -v desktop-file-validate >/dev/null && command -v patchelf >/dev/null && command -v nasm >/dev/null && python3 -c "import numpy, cairosvg"'; then
   "$D" build --build-arg UBU="$UBU" -t "$IMG" - <<'EOF'
 ARG UBU
 FROM ubuntu:${UBU}
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl gnupg lsb-release software-properties-common git ninja-build python3 python3-venv python3-pip \
-    pkg-config build-essential g++-12 libstdc++-12-dev file binutils desktop-file-utils patchelf libcairo2 \
+    pkg-config build-essential g++-12 libstdc++-12-dev file binutils desktop-file-utils patchelf libcairo2 nasm mingw-w64 \
     libpng-dev libfreetype-dev libzstd-dev zlib1g-dev libbz2-dev libbrotli-dev libsqlite3-dev \
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
     libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libvulkan-dev libdrm-dev libgbm-dev \

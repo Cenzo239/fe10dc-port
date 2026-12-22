@@ -1655,7 +1655,7 @@ extern "C" void fe10_heapover_reserve(void);   /* heapover.cpp */
 /* The game window's fixed regions, held (reserved, no access) from the start of main until
    fe10_host_init maps them: the first-start setup pages (setupui.cpp) run the GPU and the mod
    builder before host init, and their allocations took 0x10000000 (HOSTMEM), so the game
-   stopped with "VirtualAlloc HOSTMEM ... failed (err 487)" right after "Build Mods" / "Skip"
+   stopped with "VirtualAlloc HOSTMEM ... failed (err 487)" right after the first-start page
    (2026-12-21). The heap overflow regions are only ever reserved, so they are reserved for good. */
 static void* sHold[6];
 extern "C" void fe10_win_hold(void) {

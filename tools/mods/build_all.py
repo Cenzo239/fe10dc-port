@@ -4,8 +4,9 @@ from the player's own game files, into the player's mods folder. Run by the app 
 it bundles (port/rvl-extra/modbuild.cpp); also usable by hand. tools/macos/make_mods.sh does the
 same from a checkout.
 
-    build_all.py --files FILES --mods MODSDIR [--only font,icons,props,models]
+    build_all.py --files FILES --mods MODSDIR [--only font,icons,props,models,movies]
                  [--latin FONT[,BOLD]] [--jp FONT] [--glyphs DIR] [--hd DIR] [--work DIR]
+                 [--movies FOLDER] [--ffmpeg PROGRAM]
 
 FILES    the files/ folder of the extracted disc the game uses
 MODSDIR  the mods folder; each mod is written to a folder next to its final one and moved in
@@ -17,10 +18,13 @@ icons    button-icons: Xbox / PlayStation / Switch glyphs (Kenney Input Prompts,
          is the Kenney folder, with .svg or the pre-rendered .png next to each .svg)
 props    refined-props: round barrels, wheels and columns on the maps (a few minutes, one core)
 models   battle-models: the map animations for "Battle models on the map" (uses every core but one: 144 s on 16 cores, about 24 CPU minutes)
+movies   hd-movies: the long movies from the Blu-ray files in --movies (hd_movies.py); not a build
+         from the disc, so only on request. Movies already there are kept
 
 Progress for the app on stdout, one line each:
     STEP <id> <title>            a step starts
     PROGRESS <id> <done> <total>
+    NOTE <id> <text>             what the step is doing, for the player
     OK <id> | FAIL <id> <message>
     DONE <ok count> <fail count>
 
@@ -44,6 +48,7 @@ STEPS = {
     'icons': ('button-icons', 'Controller button icons'),
     'props': ('refined-props', 'Rounder map props'),
     'models': ('battle-models', 'Battle models on the map'),
+    'movies': ('hd-movies', 'HD movies'),
 }
 FONT_DEFAULTS = {
     'darwin': ('/System/Library/Fonts/Palatino.ttc', '/System/Library/Fonts/Palatino.ttc#2',
@@ -66,7 +71,7 @@ def run(argv):
     last = ''
     try:
         for line in p.stdout:
-            if line.startswith('PROGRESS '):
+            if line.startswith(('PROGRESS ', 'NOTE ')):
                 say(line.rstrip())
                 continue
             sys.stderr.write(line)
@@ -163,6 +168,16 @@ def build_models(files, mods, work):
         raise RuntimeError(t[6:] if t.startswith('error ') else 'the battle models were not built')
 
 
+def build_movies(files, mods, a):
+    if not a.movies:
+        raise RuntimeError('no folder with the Blu-ray (--movies)')
+    argv = [os.path.join(HERE, 'hd_movies.py'), '--files', files, '--mods', mods, '--src', a.movies]
+    try:
+        run(argv + (['--ffmpeg', a.ffmpeg] if a.ffmpeg else []))
+    except RuntimeError as e:
+        raise RuntimeError(str(e).replace('hd_movies.py: ', '', 1))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--files', required=True)
@@ -172,6 +187,8 @@ def main():
     ap.add_argument('--jp')
     ap.add_argument('--glyphs')
     ap.add_argument('--hd', help='an HD pack folder (button cells pasted into its icon sheet)')
+    ap.add_argument('--movies', help='a folder (or file) with the Blu-ray, for the step movies')
+    ap.add_argument('--ffmpeg')
     ap.add_argument('--work')
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, stopped)
@@ -198,6 +215,8 @@ def main():
             try:
                 if s == 'models':
                     build_models(a.files, a.mods, work)
+                elif s == 'movies':
+                    build_movies(a.files, a.mods, a)
                 else:
                     if s == 'font':
                         build_font(a.files, out, a)

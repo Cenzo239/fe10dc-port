@@ -343,8 +343,8 @@ double treeBytes(const std::string& dir) {
 }
 const double kTreeBytes = 3020997091.0;   /* files/ + sys/ of RFEE01 revision 1, extracted */
 
-std::string extractImage(const std::string& image, const std::string& user, const std::string& dtk, bool ui,
-                         const std::function<void(double, double)>* progress = nullptr, const bool* cancel = nullptr) {
+/* is it the right disc? "" or an error text */
+std::string checkImage(const std::string& image, const std::string& dtk) {
     std::string info;
     int rc = run({dtk, "disc", "info", image}, &info);
     if (rc == -1)
@@ -364,6 +364,13 @@ std::string extractImage(const std::string& image, const std::string& user, cons
     if (rev != "1")
         return "This is RFEE01 revision " + (rev.empty() ? std::string("?") : rev) +
                ". Only the US release revision 1 (\"Rev 1\") is supported; other revisions are not.";
+    return "";
+}
+
+std::string extractImage(const std::string& image, const std::string& user, const std::string& dtk, bool ui,
+                         const std::function<void(double, double)>* progress = nullptr, const bool* cancel = nullptr) {
+    if (std::string e = checkImage(image, dtk); !e.empty()) return e;
+    int rc;
     struct statfs fs;
     if (statfs(user.c_str(), &fs) == 0 && (double)fs.f_bavail * fs.f_bsize < kNeedBytes)
         return "Not enough free disk space: the game files need about 3 GB in " + user + ".";
@@ -511,6 +518,9 @@ std::string fe10_game_choose(bool folder, std::string& err) {
 #else
     return choose(folder);
 #endif
+}
+std::string fe10_game_check(const std::string& path, const std::string& exeDir) {
+    return isDir(path) ? checkTree(findTree(path), true) : checkImage(path, findDtk(exeDir));
 }
 bool fe10_game_is_image(const std::string& path) { return !isDir(path); }
 std::string fe10_game_use(const std::string& path, const std::string& user, const std::string& exeDir, std::string& files,
@@ -829,8 +839,8 @@ double treeBytes(const std::string& dir) {
 }
 const double kTreeBytes = 3020997091.0;   /* files/ + sys/ of RFEE01 revision 1, extracted */
 
-std::string extractImage(const std::string& image, const std::string& user, const std::string& dtk,
-                         const std::function<void(double, double)>* progress = nullptr, const bool* cancel = nullptr) {
+/* is it the right disc? "" or an error text */
+std::string checkImage(const std::string& image, const std::string& dtk) {
     std::string info;
     int rc = run({dtk, "disc", "info", image}, &info);
     if (rc == -1)
@@ -847,6 +857,13 @@ std::string extractImage(const std::string& image, const std::string& user, cons
     if (rev != "1")
         return "This is RFEE01 revision " + (rev.empty() ? std::string("?") : rev) +
                ". Only the US release revision 1 (\"Rev 1\") is supported; other revisions are not.";
+    return "";
+}
+
+std::string extractImage(const std::string& image, const std::string& user, const std::string& dtk,
+                         const std::function<void(double, double)>* progress = nullptr, const bool* cancel = nullptr) {
+    if (std::string e = checkImage(image, dtk); !e.empty()) return e;
+    int rc;
     ULARGE_INTEGER avail{};
     if (GetDiskFreeSpaceExA(user.c_str(), &avail, nullptr, nullptr) && (double)avail.QuadPart < kNeedBytes)
         return "Not enough free disk space: the game files need about 3 GB in " + user + ".";
@@ -959,6 +976,9 @@ std::string fe10_game_stored(const std::string& user) {
 std::string fe10_game_choose(bool folder, std::string& err) {
     err.clear();
     return choose(folder);
+}
+std::string fe10_game_check(const std::string& path, const std::string& exeDir) {
+    return isDir(path) ? checkTree(findTree(path), true) : checkImage(path, findDtk(exeDir));
 }
 bool fe10_game_is_image(const std::string& path) { return !isDir(path); }
 std::string fe10_game_use(const std::string& path, const std::string& user, const std::string& exeDir, std::string& files,

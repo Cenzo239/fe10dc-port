@@ -60,26 +60,30 @@ refined props, battle models), the HD texture pack, the Wii SD key, a local app 
 
 ## First start (all platforms)
 
-`port/rvl-extra/setupui.cpp` shows the first-start pages in the game's window, before the game
-starts, in the same look on Mac, Windows and Linux (the Path of Radiance port's pages):
+`port/rvl-extra/setupui.cpp` shows one page in the game's window, before the game starts, the same
+on Mac, Windows and Linux. Everything is chosen there, **Start** does the rest:
 
-1. **Your game disc**: Choose Disc Image... (.wbfs, .iso, .rvz, .wia, .ciso, .gcz) or Choose
-   Extracted Folder... (Dolphin's Extract Entire Disc). The checks of `gamesetup.cpp` run on
-   it (RFEE01 revision 1, SHA-1 of main.dol).
-2. **Unpacking your disc**: an image is unpacked with the bundled dtk into `<user folder>/game`
-   with a progress bar (bytes written against the 3.02 GB of the disc's files); Cancel stops
-   dtk and removes the half-written folder.
-3. **Mods from your disc** (`port/rvl-extra/modbuild.cpp`): sharp font, controller button
-   icons, rounder map props, battle models on the map (all on by default; models take about 24 CPU
-   minutes spread over all cores but one, 144 s on a 16-core M3 Max), optionally an HD texture pack folder (used in place). Build Mods runs the bundled mod
-   builder (`tools/mods/build_all.py`) with a progress row per mod, writes them to
-   `<user folder>/mods` and starts the game; Skip starts it without. `mods.setup=done` in
-   settings.ini keeps the page from coming back. The mod menu has **Build Mods from Disc...**
-   for later.
+- **Your game**: Choose Disc Image... (ISO, WBFS, RVZ, WIA, CISO, GCZ: what the bundled dtk reads) or
+  Choose Extracted Folder... (Dolphin's Extract Entire Disc). The checks of `gamesetup.cpp` run at
+  once (RFEE01 revision 1, SHA-1 of main.dol).
+- **Generate HD Pack** (on by default): the sharp font with the runes, controller button icons, rounder map
+  props and battle models on the map, always all of them (single mods are switched in the mod menu).
+  About 24 CPU minutes, spread over all cores but one.
+- **Mod folder** (optional): one folder for the HD texture pack (Dolphin format, used in place) and the
+  Blu-ray "Fire Emblem HD Movie Collection" in any form `tools/mods/hd_movies.py` reads
+  ([HD_MOVIES.md](HD_MOVIES.md#from-the-blu-ray)). The page shows what it found in it.
 
-Test hooks: `FE10_SETUP_PICK=<path>` instead of the file dialog, `FE10_SETUP_AUTO=disc,build`
-(also folder, hd, skip, cancel, go, again) presses buttons after `FE10_SETUP_AUTO_DELAY` frames
-(300), `FE10_NO_MODS_SETUP=1` skips the mods page. `FE10_DISC` and the other automated-run
+Then a page with a progress row each for the game files (dtk unpacks an image into
+`<user folder>/game`), the HD pack and the HD movies (`port/rvl-extra/modbuild.cpp` runs the
+bundled `tools/mods/build_all.py`, output in `<user folder>/mods`). While only movies are left,
+**Play Now** starts the game and they go on in the background; a conversion that was broken off
+goes on at the next start (`mods.movies_pending`). `mods.setup=done` in settings.ini keeps the page from
+coming back. The mod menu has **HD Pack and Mod Folder** with the same choices for later.
+
+Test hooks: `FE10_SETUP_PICK=<path>` and `FE10_SETUP_PICK_MODS=<folder>` instead of the file dialogs,
+`FE10_SETUP_AUTO=disc,mods,start` (also folder, nopack, play, cancel, go, again) presses buttons
+after `FE10_SETUP_AUTO_DELAY` frames (300), `FE10_SETUP_PAGES=1` shows the pages in an automated run
+(`FE10_FAST` and so on) too (with `FE10_OFFSCREEN` they need an Aurora patched to draw ImGui without a window), `FE10_NO_MODS_SETUP=1` skips the mods. `FE10_DISC` and the other automated-run
 variables keep the old path without pages.
 
 The mod builder is found next to the program: `Contents/Resources/modbuilder` (Mac),
@@ -91,6 +95,14 @@ Pillow and numpy in site-packages), `tools/mods`, `tools/mods/button_icons`, `to
 `tools/mods/button_icons/prerender.py`: no SVG renderer is needed on the player's machine),
 the prebuilt XXH64 helper next to `texkeys.py` (`libxxh64.dylib` / `.so` / `xxh64.dll`). The
 scripts run with `-B -E -s -X utf8` (no `-I`: build_all.py imports its sibling scripts).
+
+`ffmpeg/` in it holds a small ffmpeg (about 9 MB) for the Blu-ray movies, built by `tools/ffmpeg/build.sh` from
+pinned sources: only the parts `hd_movies.py` needs, LGPL without GPL parts, run as a separate
+program (`FE10_FFMPEG` overrides it). The packaging scripts take it from `build/ffmpeg` (Mac),
+`build/ffmpeg-linux` (Linux; both are built when missing) and `build\ffmpeg-windows` (Windows;
+cross-built beforehand with `tools/ffmpeg/build.sh --windows -o build/ffmpeg-windows`, which needs
+mingw-w64 and nasm, e.g. in the container of `tools/linux/container_build.sh`). For the LGPL, add
+the source archive `build/dl/ffmpeg-9.0.3.tar.xz` to the files of a release.
 
 ## macOS package
 

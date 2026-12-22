@@ -21,19 +21,31 @@ std::string fe10_game_use(const std::string& path, const std::string& userDir, c
                           std::string& files, const std::function<void(double, double)>& progress,
                           const bool* cancel);
 bool fe10_game_is_image(const std::string& path);   /* not a folder: extracting needed */
+/* can the chosen path be used (game, region, revision)? "" or why not; copies nothing */
+std::string fe10_game_check(const std::string& path, const std::string& exeDir);
 
 /* ---- setup pages (setupui.cpp) ---- */
 /* host_main.cpp: the files/ folder to run from, after the pages when something is to set up
-   (no stored disc, or the mods page not seen yet); opens the window when it shows them.
+   (no stored disc, or the page not seen yet); opens the window when it shows them.
    automated runs and FE10_DISC never show pages (they use fe10_game_setup's old path) */
 const char* fe10_setup_run(int argc, char** argv, const char* userDir, const char* exeDir);
 
-/* ---- mods from the player's disc (modbuild.cpp) ---- */
-bool fe10_modbuild_setup_page(void);      /* draws the page; true = go on with the game */
+/* ---- HD pack and mod folder (modbuild.cpp) ---- */
+void fe10_modbuild_options(void);         /* draws "Generate HD Pack" and the mod folder */
+bool fe10_modbuild_wanted(void);          /* something is chosen there */
+bool fe10_modbuild_start(void);           /* starts it; false: nothing to do */
+void fe10_modbuild_rows(void);            /* draws the progress */
+enum { FE10_BUILD_IDLE, FE10_BUILD_RUNNING, FE10_BUILD_MOVIES, FE10_BUILD_OK, FE10_BUILD_FAILED };
+int fe10_modbuild_state(void);            /* MOVIES: only the movies are left, the game can start */
+void fe10_modbuild_cancel(void);
+void fe10_modbuild_done(void);            /* the result was seen: idle again */
+void fe10_modbuild_background(void);      /* the game starts while the movies are converted */
+void fe10_modbuild_resume(void);          /* go on with movies left over from the last session */
 void fe10_modbuild_stop(void);            /* the window was closed: stop a running build */
 void fe10_modbuild_frame(void);           /* game thread, inside an ImGui frame (mods.cpp) */
-void fe10_modbuild_show(void);            /* the mod menu's "Build Mods from Disc..." */
+void fe10_modbuild_show(void);            /* the mod menu's "HD Pack and Mod Folder" */
 int fe10_modbuild_open(void);             /* the window is shown (the game ignores its input) */
+bool fe10_modbuild_choosing(void);        /* its folder dialog is open: the result is not for mods.cpp */
 /* the package's mod builder folder (tools/mods/build_all.py inside) and its Python; "" = none */
 std::string fe10_modbuilder_dir(void);
 std::string fe10_modbuilder_python(void);
@@ -63,6 +75,7 @@ void endPanel(void);
 
 void text(const char* s);       /* wrapped */
 void hint(const char* s);       /* small, grey, wrapped */
+void path(const char* s);       /* one line, a long one keeps its end */
 void heading(const char* s);
 void error(const char* s);      /* boxed */
 void gap(float units);
@@ -72,10 +85,11 @@ bool button(const char* label, ButtonKind kind);       /* at the cursor */
 /* footer buttons, placed from the right edge inwards (first call = rightmost) */
 bool footerButton(const char* label, ButtonKind kind);
 bool footerLeft(const char* label);
+bool checkbox(const char* label, bool* on);            /* heading-sized */
 
 /* test hook (no mouse needed): FE10_SETUP_AUTO=word[,word...] presses the button `what` once
    it has been shown for FE10_SETUP_AUTO_DELAY frames (default 300), so that a screenshot can
-   be taken first. Words: disc, folder, hd, build, skip, cancel, go, again */
+   be taken first. Words: disc, folder, mods, nopack, start, play, cancel, go, again */
 bool autoPress(const char* what);
 }  // namespace fe10ui
 

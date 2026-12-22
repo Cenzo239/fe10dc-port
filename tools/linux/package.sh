@@ -30,6 +30,8 @@
 #     FE10_RELEASE_SITE    site-packages with Pillow and numpy for it; unset: pip installs PIP_PKGS
 #     FE10_RELEASE_FONTS   folder with latin.otf, jp.otf and their licenses; unset: the pinned
 #                          fonts below are downloaded and checked (TeX Gyre Pagella, Noto Sans JP)
+#     FE10_RELEASE_FFMPEG  folder made by tools/ffmpeg/build.sh (ffmpeg, LICENSE.txt); unset:
+#                          build/ffmpeg-linux, built when it is missing (needs nasm)
 #     FE10_GLYPH_PYTHON    a Python with cairosvg for the glyph pre-render (default python3)
 #     FE10_HOST_HOME       the home folder check_paths.py looks for (the build container sets it)
 #
@@ -197,6 +199,12 @@ Fonts for the "Sharp font" mod the game builds from your disc:
   latin.otf  TeX Gyre Pagella Regular 2.501 (GUST e-foundry), GUST Font License: latin-LICENSE.txt
   jp.otf     Noto Sans JP Regular (Noto CJK Sans 2.004, Adobe/Google), SIL Open Font License 1.1: jp-LICENSE.txt
 TXT
+  # the small ffmpeg for the Blu-ray movies (hd_movies.py)
+  FF="${FE10_RELEASE_FFMPEG:-$ROOT/build/ffmpeg-linux}"
+  [[ -n "${FE10_RELEASE_FFMPEG:-}" || -x "$FF/ffmpeg" ]] || "$ROOT/tools/ffmpeg/build.sh" -o "$FF"
+  mkdir -p "$MB/ffmpeg"
+  cp "$FF/ffmpeg" "$FF/LICENSE.txt" "$MB/ffmpeg/"
+  "$MB/ffmpeg/ffmpeg" -hide_banner -version >/dev/null || { echo "error: $FF/ffmpeg does not run" >&2; exit 1; }
   # bytecode written by any Python run above holds the build folder: the player's Python writes its own
   find "$MB" -name __pycache__ -type d -prune -exec rm -rf {} +
   echo "   mod builder: $(du -sh "$MB" | cut -f1)"
@@ -238,7 +246,7 @@ echo "== folder: $A (start ./AppRun)"
 if (( RELEASE )); then
   # no bytes of the game in anything that goes out
   python3 -I "$ROOT/tools/port/check_release.py" --dol "$DOL" --third-party '/usr/lib/(compat/)?[^/]+\.so[.0-9]*$' \
-      --third-party '/modbuilder/python/' --third-party '/modbuilder/fonts/[^/]+\.otf$' \
+      --third-party '/modbuilder/python/' --third-party '/modbuilder/ffmpeg/ffmpeg$' --third-party '/modbuilder/fonts/[^/]+\.otf$' \
       --third-party '/usr/libexec/radiant-dawn/dtk$' "$A" ||
     { echo "error: check_release.py found game data in $A: not packaged" >&2; exit 1; }
   # nor the folders (and user name) of the machine it was built on

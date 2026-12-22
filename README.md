@@ -11,8 +11,8 @@ prologue to the ending on it.
 ## You need your own copy
 
 There is **no game data** in this repository. You need your own Wii disc of *Fire Emblem:
-Radiant Dawn* (US version, `RFEE01`, revision 1) as a `.wbfs`, `.iso` or `.rvz` image or as an
-extracted disc folder. On the first start the game asks for it and unpacks it once into its own
+Radiant Dawn* (US version, `RFEE01`, revision 1) as a disc image
+(`.iso`, `.wbfs`, `.rvz`, `.wia`, `.ciso`, `.gcz`) or as an extracted disc folder. On the first start the game asks for it and unpacks it once into its own
 folder. Other regions and revisions are not supported.
 
 The downloads contain no game data either: the game reads it from your disc files at every start.
@@ -32,11 +32,16 @@ Grab the latest version from the [Releases](../../releases) page:
 
 To build it yourself instead, see [below](#building-it-yourself).
 
-On the first start you pick your disc. The game then offers to build a few extras from it (sharper
-font, controller button icons, rounder map props, battle models on the map). They are all ticked;
-untick what you don't want, or skip the page. You can also point the game to an HD texture pack if
-you have one. **F11** switches between window and
-fullscreen.
+On the first start one window asks for everything, then **Start** does the rest:
+
+- **Your game:** the disc image (ISO, WBFS, RVZ, WIA, CISO or GCZ) or the extracted disc folder.
+- **Generate HD Pack:** sharp fonts, controller button icons, rounder map props and battle models on the
+  map, made from your own disc. Takes about 10 to 25 minutes, once.
+- **Mod folder** (optional): put your HD texture pack (Dolphin format) or your Blu-ray
+  *Fire Emblem HD Movie Collection* into this folder. The Blu-ray can be an ISO, the disc's folder (BDMV), M2TS,
+  MKV or MP4 files, or a ZIP of the disc, without copy protection.
+
+**F11** switches between window and fullscreen.
 
 ### Keyboard
 
@@ -56,7 +61,7 @@ Every key and controller button can be changed in the mod menu under **Controls 
 ## What's new compared to the original
 
 Everything is optional and can be switched in the mod menu. A few things are on from the start:
-the extras you built on the first start, mouse control, marked hidden items, always finding buried
+the HD pack made on the first start, mouse control, marked hidden items, always finding buried
 treasure, and Hard mode without a Normal clear. With everything off, the game plays like the
 original.
 Open the mod menu with **F1**, by holding **Select+Start** (Xbox View+Menu, PlayStation
@@ -71,8 +76,8 @@ Create/Options), or from **Mod Settings** in the map menu.
 - **Graphics:** widescreen, higher resolution, MSAA, texture filtering
 - **HD textures** (any Dolphin-format pack), **sharper font**, **button icons** for
   Xbox / PlayStation / Switch, **rounder map props**
-- **Your own HD movies:** put WebM videos in a mod folder and they replace the cutscenes, picture and sound
-  ([how to](docs/port/HD_MOVIES.md))
+- **Your own HD movies:** your Blu-ray *Fire Emblem HD Movie Collection* is converted for you, or put WebM
+  videos in a mod folder and they replace the cutscenes, picture and sound ([how to](docs/port/HD_MOVIES.md))
 - **Battle models on the map** instead of the small map models
 - **Game rules:** fixed level-ups, Hard mode without a Normal clear
 - **Saves:** import and export Dolphin saves, and bring over your *Path of Radiance* clear data

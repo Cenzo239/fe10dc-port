@@ -1,9 +1,8 @@
-/* setupui.cpp: the pages the app shows in its own window before the game starts
+/* setupui.cpp: the page the app shows in its own window before the game starts
  * (docs/port/RELEASE.md "First start"), in the look of the Path of Radiance port's pages, the
- * same on every platform:
- *   1. "Your game disc"        when no usable disc is stored (settings.ini game.root)
- *   2. "Unpacking your disc"   a disc image is extracted once to <user dir>/game (dtk)
- *   3. "Mods from your disc"   on the first start (settings.ini mods.setup unset; modbuild.cpp)
+ * same on every platform. Everything is chosen on one page: the game disc, "Generate HD Pack" and
+ * a mod folder (modbuild.cpp); Start then unpacks the disc, builds and starts the game. Shown when
+ * no usable disc is stored (settings.ini game.root) or on the first start (mods.setup unset).
  * They run on the main thread, with Aurora frames of their own (gx_aurora.cpp
  * fe10_gfx_setup_frame); no game code has run yet. Afterwards the window becomes the game's
  * (size, fullscreen) and the mod folder is scanned, so mods built here need no restart.
@@ -169,7 +168,7 @@ void beginPanel(const char* title, bool wholeWindow) {
     const float s = scale();
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
     const ImGuiWindowFlags fl = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
-    const ImVec2 size(std::min(880 * s, ds.x - 24 * s), std::min(596 * s, ds.y - 24 * s));
+    const ImVec2 size(std::min(880 * s, ds.x - 24 * s), std::min(672 * s, ds.y - 24 * s));
     if (wholeWindow) {
         ImGui::PushStyleColor(ImGuiCol_WindowBg, kBack);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
@@ -223,6 +222,17 @@ void hint(const char* s) {
     ImGui::PopStyleColor();
     ImGui::PopFont();
 }
+void path(const char* s) {
+    const float w = ImGui::GetContentRegionAvail().x;
+    std::string t = s;
+    if (ImGui::CalcTextSize(s).x > w) {
+        const char* p = s;
+        while (*p && ImGui::CalcTextSize(("..." + std::string(p)).c_str()).x > w)
+            do p++; while ((*p & 0xC0) == 0x80);   /* whole UTF-8 characters */
+        t = "..." + std::string(p);
+    }
+    ImGui::TextUnformatted(t.c_str());
+}
 void heading(const char* s) {
     ImGui::PushFont(gFonts[Heading]);
     ImGui::TextUnformatted(s);
@@ -268,6 +278,15 @@ bool button(const char* label, ButtonKind kind) {
     ImGui::PopStyleColor(5);
     return hit;
 }
+bool checkbox(const char* label, bool* on) {
+    const float s = scale();
+    ImGui::PushFont(gFonts[Heading]);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4 * s, 3 * s));
+    const bool hit = ImGui::Checkbox(label, on);
+    ImGui::PopStyleVar();
+    ImGui::PopFont();
+    return hit;
+}
 bool footerButton(const char* label, ButtonKind kind) {
     const float w = ImGui::CalcTextSize(label, nullptr, true).x + 2 * ImGui::GetStyle().FramePadding.x;
     const ImVec2 p = ImGui::GetCursorPos();
@@ -301,124 +320,163 @@ bool autoPress(const char* what) {
 }
 }  // namespace fe10ui
 
+std::string gSetupFiles;   /* modbuild.cpp: the files/ folder the mods are built from */
+
 namespace {
 std::string gUser, gExe;
 
-/* ---- the disc: dialog, check and extraction on a worker thread ---- */
-std::atomic<int> gWork{0};   /* 0 idle, 1 dialog, 2 checking / extracting, 3 result ready */
+/* ---- the disc: dialog and check, then the extraction, on a worker thread ---- */
+std::atomic<int> gWork{0};   /* 0 idle, 1 dialog, 2 checking, 3 checked, 4 extracting, 5 extracted */
 std::mutex gLock;
 std::string gPath, gErr, gFiles;   /* under gLock */
 std::atomic<double> gDone{0}, gTotal{0};
 bool gCancel;
 
+void result(int state, const std::string& err, const std::string& files) {
+    std::lock_guard<std::mutex> g(gLock);
+    gErr = err, gFiles = files;
+    gWork = state;
+}
 void pickDisc(bool folder) {
     if (gWork.exchange(1)) return;
     std::thread([folder] {
-        std::string err, path, files;
+        std::string err, path;
         if (const char* t = getenv("FE10_SETUP_PICK"); t && *t) path = t;   /* tests: instead of the dialog */
         else path = fe10_game_choose(folder, err);
-        if (path.empty()) {
-            std::lock_guard<std::mutex> g(gLock);
-            gErr = err;
-            gPath.clear();
-            gWork = 3;
-            return;
-        }
         {
             std::lock_guard<std::mutex> g(gLock);
             gPath = path;
         }
-        gDone = 0, gTotal = 0, gCancel = false;
         gWork = 2;
-        err = fe10_game_use(path, gUser, gExe, files, [](double d, double t) { gDone = d, gTotal = t; }, &gCancel);
-        std::lock_guard<std::mutex> g(gLock);
-        gErr = err, gFiles = err.empty() ? files : "";
-        gWork = 3;
+        if (!path.empty()) err = fe10_game_check(path, gExe);
+        result(3, err, "");
+    }).detach();
+}
+void useDisc(const std::string& path) {
+    gDone = 0, gTotal = 0, gCancel = false;
+    gWork = 4;
+    std::thread([path] {
+        std::string files;
+        std::string err = fe10_game_use(path, gUser, gExe, files, [](double d, double t) { gDone = d, gTotal = t; }, &gCancel);
+        result(5, err, files);
     }).detach();
 }
 
-std::string gDiscError;
-std::string gResult;   /* the files/ folder chosen */
+std::string gDisc, gDiscError;   /* the chosen disc, or why the last one cannot be used */
+std::string gResult;             /* the files/ folder to run from ("" = gDisc is still to be prepared) */
+bool gRunning;                   /* Start was pressed */
+bool gImage;                     /* there was something to extract */
 
-bool extractPage() {
-    const double d = gDone.load(), t = gTotal.load();
-    std::string path;
-    {
-        std::lock_guard<std::mutex> g(gLock);
-        path = gPath;
-    }
-    const bool image = fe10_game_is_image(path);
-    fe10ui::beginPanel(image ? "Unpacking your disc" : "Checking your disc", true);
-    if (image) {
-        fe10ui::text("The game files are copied once from your disc image into the game's own folder "
-                     "(about 3 GB). This takes a minute or two.");
-        fe10ui::gap(8);
-        char st[64];
-        const float f = t > 0 ? (float)(d / t) : 0.f;
-        if (t > 0) snprintf(st, sizeof st, "%.1f of %.1f GB", d / 1e9, t / 1e9);
-        else snprintf(st, sizeof st, "Checking...");
-        fe10ui::progress("Game files", f, st, false);
-        fe10ui::gap(4);
-        fe10ui::hint(("From " + path).c_str());
-        fe10ui::hint(("To " + gUser + "/game").c_str());
-    } else {
-        fe10ui::text("Checking the folder...");
-        fe10ui::gap(4);
-        fe10ui::hint(path.c_str());
-    }
-    fe10ui::beginFooter();
-    if (image && (fe10ui::footerButton("Cancel", fe10ui::Secondary) || fe10ui::autoPress("cancel"))) gCancel = true;
-    fe10ui::endPanel();
-    return false;
-}
-
-/* true = a usable disc was chosen (gResult) */
-bool discPage() {
-    if (gWork.load() == 3) {
+/* true = go on with the game */
+bool choosePage() {
+    const int work = gWork.load();
+    if (work == 3) {
         std::lock_guard<std::mutex> g(gLock);
         gWork = 0;
-        if (!gFiles.empty()) {
-            gResult = gFiles;
-            return true;
-        }
-        gDiscError = gErr == "Stopped." ? "" : gErr;
+        gDiscError = gErr;
+        if (!gPath.empty() && gErr.empty()) gDisc = gPath, gResult.clear();
     }
-    if (gWork.load() == 2) return extractPage();
-    const bool busy = gWork.load() != 0;
-    fe10ui::beginPanel("Your game disc", true);
-    fe10ui::text("This port needs your own copy of Fire Emblem: Radiant Dawn for the Wii "
-                 "(US release RFEE01, revision 1). You can use either of these:");
-    fe10ui::gap(8);
-    fe10ui::heading("A disc image");
-    fe10ui::hint("A .wbfs, .iso, .rvz, .wia, .ciso or .gcz file made from your disc. It is unpacked once into the "
-                 "game's folder (about 3 GB).");
-    fe10ui::gap(4);
-    fe10ui::heading("An extracted disc");
-    fe10ui::hint("The folder with files and sys in it, as Dolphin makes it with Extract Entire Disc. "
-                 "It is used where it is, without a copy.");
-    fe10ui::gap(8);
-    fe10ui::text("Your disc is only read. Nothing on it is changed, and the game remembers where it is.");
-    if (!gDiscError.empty()) {
-        fe10ui::gap(8);
-        fe10ui::error(gDiscError.c_str());
-    }
-    fe10ui::beginFooter();
+    const bool busy = work != 0;
+    fe10ui::beginPanel("Set Up Radiant Dawn", true);
+    fe10ui::heading("Your game");
+    fe10ui::hint("Your own copy of Fire Emblem: Radiant Dawn for the Wii (US version, RFEE01, revision 1): a disc image "
+                 "(ISO, WBFS, RVZ, WIA, CISO or GCZ) or the folder of an extracted disc. It is only read.");
     ImGui::BeginDisabled(busy);
-    bool image = fe10ui::footerButton("Choose Disc Image...", fe10ui::Primary);
-    bool folder = fe10ui::footerButton("Choose Extracted Folder...", fe10ui::Secondary);
+    bool image = fe10ui::button("Choose Disc Image...", gDisc.empty() ? fe10ui::Primary : fe10ui::Secondary);
+    ImGui::SameLine();
+    bool folder = fe10ui::button("Choose Extracted Folder...", fe10ui::Secondary);
+    ImGui::EndDisabled();
+    if (work == 2) fe10ui::text("Checking...");
+    else if (!gDisc.empty()) fe10ui::path(gDisc.c_str());
+    if (!gDiscError.empty()) fe10ui::error(gDiscError.c_str());
+    fe10ui::gap(6);
+    fe10_modbuild_options();
+    fe10ui::beginFooter();
+    ImGui::BeginDisabled(busy || gDisc.empty() || fe10_modbuild_choosing());
+    bool start = fe10ui::footerButton("Start", fe10ui::Primary);
     ImGui::EndDisabled();
     if (fe10ui::footerLeft("Quit")) {
         fflush(nullptr);
         _exit(0);
     }
     if (!busy) {
-        image |= fe10ui::autoPress("disc");
-        folder |= fe10ui::autoPress("folder");
+        if (gDisc.empty()) {
+            image |= fe10ui::autoPress("disc");
+            folder |= fe10ui::autoPress("folder");
+        }
         if (image || folder) pickDisc(folder && !image);
+        else if (!gDisc.empty() && !fe10_modbuild_choosing()) start |= fe10ui::autoPress("start");
     }
     fe10ui::endPanel();
-    return false;
+    if (!start || gDisc.empty()) return false;
+    gRunning = true;
+    gDiscError.clear();
+    gImage = gResult.empty() && fe10_game_is_image(gDisc);
+    if (gResult.empty()) {
+        useDisc(gDisc);
+        return false;
+    }
+    gSetupFiles = gResult;
+    return !fe10_modbuild_start();
 }
+
+bool runningPage() {
+    const int work = gWork.load();
+    if (work == 5) {
+        std::lock_guard<std::mutex> g(gLock);
+        gWork = 0;
+        if (gFiles.empty()) {
+            gDiscError = gErr == "Stopped." ? "" : gErr;
+            gRunning = false;
+            return false;
+        }
+        gSetupFiles = gResult = gFiles;
+        if (!fe10_modbuild_start()) return true;
+    }
+    const int st = work == 4 ? FE10_BUILD_IDLE : fe10_modbuild_state();
+    static int ready;
+    fe10ui::beginPanel(st == FE10_BUILD_OK ? "Ready" : st == FE10_BUILD_FAILED ? "Not everything worked" : "Setting up...", true);
+    fe10ui::text(st == FE10_BUILD_OK       ? "Starting the game..."
+                 : st == FE10_BUILD_FAILED ? "You can start the game anyway and try again later from the mod menu."
+                 : st == FE10_BUILD_MOVIES ? "The game is ready. You can play now: the movies are converted in the background "
+                                             "and used as soon as each one is done."
+                                           : "This is done only once. The game starts by itself when everything is ready.");
+    fe10ui::gap(8);
+    if (gImage) {
+        const double d = gDone.load(), t = gTotal.load();
+        char s[64] = "Done";
+        if (work == 4 && t > 0) snprintf(s, sizeof s, "%.1f of %.1f GB", d / 1e9, t / 1e9);
+        else if (work == 4) snprintf(s, sizeof s, "Checking...");
+        fe10ui::progress("Game files", work != 4 ? 1.f : t > 0 ? (float)(d / t) : 0.f, s, false);
+    }
+    fe10_modbuild_rows();
+    fe10ui::beginFooter();
+    bool leave = false;
+    if (work == 4) {
+        ready = 0;
+        if (fe10ui::footerButton("Cancel", fe10ui::Secondary) || fe10ui::autoPress("cancel")) gCancel = true;
+    } else if (st == FE10_BUILD_RUNNING || st == FE10_BUILD_MOVIES) {
+        ready = 0;
+        if (st == FE10_BUILD_MOVIES && (fe10ui::footerButton("Play Now", fe10ui::Primary) || fe10ui::autoPress("play"))) {
+            fe10_modbuild_background();
+            leave = true;
+        } else if (fe10ui::footerButton("Cancel", fe10ui::Secondary) || fe10ui::autoPress("cancel")) {
+            fe10_modbuild_cancel();
+        }
+    } else if (st == FE10_BUILD_OK) {
+        leave = ++ready > 90;   /* long enough to read it */
+    } else {
+        if (fe10ui::footerButton("Start Game", fe10ui::Primary) || fe10ui::autoPress("go")) leave = true;
+        if (fe10ui::footerButton("Back", fe10ui::Secondary)) {
+            fe10_modbuild_done();
+            gRunning = false;
+        }
+    }
+    fe10ui::endPanel();
+    if (leave) fe10_modbuild_done();
+    return leave;
+}
+bool setupPage() { return gRunning ? runningPage() : choosePage(); }
 
 bool (*gPage)(void);
 bool gDonePage;
@@ -442,6 +500,7 @@ void runPage(bool (*page)(void)) {
     }
 }
 bool automated() {
+    if (getenv("FE10_SETUP_PAGES")) return false;   /* tests of the page */
     static const char* const vars[] = {"FE10_BOT", "FE10_OFFSCREEN", "FE10_FAST", "FE10_HEADLESS", "FE10_AUTOPRESS",
                                        "FE10_QUIT_FRAME", "FE10_INPUT_SIM", "FE10_SHOT", "FE10_DISC"};
     for (const char* v : vars)
@@ -454,26 +513,28 @@ bool modsPageDue() {
 }
 }  // namespace
 
-std::string gSetupFiles;   /* modbuild.cpp: the files/ folder the mods are built from */
-
 const char* fe10_setup_run(int argc, char** argv, const char* userDir, const char* exeDir) {
     static std::string files;
     gUser = userDir ? userDir : fe10_user_dir();
     gExe = exeDir ? exeDir : ".";
     if (automated()) return fe10_game_setup(gUser.c_str(), gExe.c_str());
     files = fe10_game_stored(gUser);
-    if (!files.empty() && !modsPageDue()) return files.c_str();
+    if (!files.empty() && !modsPageDue()) {
+        gSetupFiles = files;
+        fe10_modbuild_resume();
+        return files.c_str();
+    }
     fe10_gfx_setup_open(argc, argv);
-    if (files.empty()) {
-        fprintf(stderr, "fe10-setup: page: disc\n");
-        runPage(discPage);
-        files = gResult;
+    if (!files.empty()) {   /* a disc is there already: shown, can be changed */
+        gResult = files;
+        const char* src = fe10_setting("game.source", "");
+        gDisc = src && *src ? src : files;
     }
-    gSetupFiles = files;
-    if (modsPageDue()) {
-        fprintf(stderr, "fe10-setup: page: mods\n");
-        runPage(fe10_modbuild_setup_page);
-    }
+    fprintf(stderr, "fe10-setup: page: setup\n");
+    runPage(setupPage);
+    files = gResult;
+    fe10_setting_set("mods.setup", "done");   /* only now: a start broken off here asks again */
+    fe10_settings_save();
     fprintf(stderr, "fe10-setup: done\n");
     return files.c_str();
 }

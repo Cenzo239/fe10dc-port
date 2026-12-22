@@ -14,6 +14,8 @@
 #                                aarch64-apple-darwin: unpacked folder or .tar.gz; unset: the
 #                                pinned archive below is downloaded and its SHA-256 checked
 #           FE10_RELEASE_SITE    site-packages with Pillow and numpy for it; unset: pip
+#           FE10_RELEASE_FFMPEG  folder made by tools/ffmpeg/build.sh (ffmpeg, LICENSE.txt); unset:
+#                                build/ffmpeg, built when it is missing
 #           FE10_VERSION         version shown in Finder (default 0.1.0)
 #
 # The bundle holds no disc files: on its first start the app asks for your own disc image or
@@ -45,7 +47,7 @@ while getopts "o:b:d:r" opt; do
     o) OUT="${OPTARG:A}" ;;
     b) BIN="${OPTARG:A}" ;;
     d) DTK="${OPTARG:A}" ;;
-    *) sed -n '2,32p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,34p' "$0" >&2; exit 2 ;;
   esac
 done
 
@@ -126,6 +128,12 @@ if (( RELEASE )); then
   [[ -n "$XXH" ]] || { echo "error: xxhash.h not found (the Aurora build's _deps)" >&2; exit 1; }
   printf '#define XXH_INLINE_ALL\n#include "xxhash.h"\nunsigned long long fe10_xxh64(const void* p, unsigned long n) { return XXH64(p, n, 0); }\n' > "$TMP/xxh64.c"
   cc -O2 -shared -Wl,-S -Wl,-install_name,@loader_path/libxxh64.dylib -I "${XXH:h}" -o "$MB/tools/mods/libxxh64.dylib" "$TMP/xxh64.c"
+  # the small ffmpeg for the Blu-ray movies (hd_movies.py)
+  FF="${FE10_RELEASE_FFMPEG:-$ROOT/build/ffmpeg}"
+  [[ -n "${FE10_RELEASE_FFMPEG:-}" || -x "$FF/ffmpeg" ]] || "$ROOT/tools/ffmpeg/build.sh" -o "$FF"
+  mkdir -p "$MB/ffmpeg"
+  cp "$FF/ffmpeg" "$FF/LICENSE.txt" "$MB/ffmpeg/"
+  "$MB/ffmpeg/ffmpeg" -hide_banner -version >/dev/null || { echo "error: $FF/ffmpeg does not run" >&2; exit 1; }
   # bytecode written by any Python run above holds the build folder: the player's Python writes its own
   find "$MB" -name __pycache__ -type d -prune -exec rm -rf {} +
 fi
@@ -189,7 +197,7 @@ echo "built: $APP ($(du -sh "$APP" | cut -f1), version $VERSION)"
 if (( RELEASE )); then
   # no bytes of the game in anything that goes out
   ( cd "$ROOT" && /usr/bin/python3 -I tools/port/check_release.py \
-      --third-party '/Contents/Frameworks/[^/]+\.dylib$' --third-party '/modbuilder/python/' --third-party '/Contents/Helpers/dtk$' "$APP" ) ||
+      --third-party '/Contents/Frameworks/[^/]+\.dylib$' --third-party '/modbuilder/python/' --third-party '/modbuilder/ffmpeg/ffmpeg$' --third-party '/Contents/Helpers/dtk$' "$APP" ) ||
     { echo "error: check_release.py found game data in $APP: not packaged" >&2; exit 1; }
   # nor the folders (and user name) of the machine it was built on
   # (dependency sources given to CMake from elsewhere count as this machine's folders too)
