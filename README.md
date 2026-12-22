@@ -15,8 +15,9 @@ It's the sister project of the Path of Radiance port
 
 There is **no game data** in this repository. You need your own Wii disc of *Fire Emblem:
 Radiant Dawn* (US version, `RFEE01`, revision 1) as a disc image
-(`.iso`, `.wbfs`, `.rvz`, `.wia`, `.ciso`, `.gcz`) or as an extracted disc folder. On the first start the game asks for it and unpacks it once into its own
-folder. Other regions and revisions are not supported.
+(`.iso`, `.wbfs`, `.rvz`, `.wia`, `.ciso`, `.gcz`) or as an extracted disc folder. On the first
+start the game asks for it and unpacks it once into its own folder. Other regions and revisions
+are not supported.
 
 The downloads contain no game data either: the game reads it from your disc files at every start.
 Don't share the game files, or mods and local builds made from them.
@@ -37,14 +38,15 @@ To build it yourself instead, see [below](#building-it-yourself).
 
 On the first start one window asks for everything, then **Start** does the rest:
 
-- **Your game:** ISO, WBFS, RVZ, WIA, CISO, GCZ or an extracted disc folder.
-- **Generate HD Pack:** battle models on the map, so your units appear in full battle detail right on the map, plus
-  sharp fonts, button icons and other improved 3D models. Takes 10 to 25 minutes, once,
-  and 300 to 500 MB of disk space. You can turn it off in the mod menu at any time to play the original.
-- **Mod folder** (optional): in this folder you can put your mods, for example
-  - an HD texture pack (Dolphin format): used right from this folder, no extra disk space
-  - your *Fire Emblem HD Movie Collection* Blu-ray (ISO, BDMV folder, M2TS, MKV, MP4 or ZIP, without copy
-    protection): the game's movies are cut out and converted, which needs about 900 MB of extra disk space
+- **Your game:** the disc image or folder.
+- **Generate HD Pack:** battle models on the map, so your units appear in full battle detail right
+  on the map, plus sharp fonts, button icons and rounder map props. Takes 10 to 25 minutes, once,
+  and 300 to 500 MB of disk space.
+- **Mod folder** (optional): a folder with your HD texture pack (Dolphin format) or your
+  *Fire Emblem HD Movie Collection* Blu-ray ([formats](docs/port/HD_MOVIES.md#from-the-blu-ray),
+  without copy protection). The movies need about 900 MB of extra disk space.
+
+The HD pack can be turned off and the mod folder changed at any time in the mod menu.
 
 **F11** switches between window and fullscreen.
 
@@ -66,25 +68,26 @@ Every key and controller button can be changed in the mod menu under **Controls 
 ## What's new compared to the original
 
 Everything is optional and can be switched in the mod menu. A few things are on from the start:
-the HD pack made on the first start, mouse control, marked hidden items, always finding buried
-treasure, and Hard mode without a Normal clear. With everything off, the game plays like the
-original.
+the HD pack made on the first start, mouse control, unit portraits in the base menus, marked hidden
+items, always finding buried treasure, and Hard mode without a Normal clear. With everything off,
+the game plays like the original.
+
 Open the mod menu with **F1**, by holding **Select+Start** (Xbox View+Menu, PlayStation
 Create/Options), or from **Mod Settings** in the map menu.
 
 - **Rewind** a turn or a single action, with a choice whether the RNG rerolls
-- **Speed:** turbo, a separate speed for the enemy phase, faster battle animations, instant text,
-  skipping conversations you already read
+- **Restart** the chapter from the map menu: from its start, the base or the preparations
+- **Speed:** turbo, a separate speed for the enemy phase, faster battle animations, instant text
 - **Mouse control** on the map and in menus, **keyboard controls** with your own keys
 - **Danger zone** for enemy ranges, next unit, hidden items
 - **Camera** on the right stick (turn and tilt), unit status on one button
 - **Graphics:** widescreen, higher resolution, MSAA, texture filtering
 - **HD textures** (any Dolphin-format pack), **sharper font**, **button icons** for
   Xbox / PlayStation / Switch, **rounder map props**
-- **Your own HD movies:** your Blu-ray *Fire Emblem HD Movie Collection* is converted for you, or put WebM
-  videos in a mod folder and they replace the cutscenes, picture and sound ([how to](docs/port/HD_MOVIES.md))
+- **HD movies** from your own Blu-ray or your own WebM files, with English subtitles
+  ([how to](docs/port/HD_MOVIES.md))
 - **Battle models on the map** instead of the small map models
-- **Game rules:** fixed level-ups, Hard mode without a Normal clear
+- **Game rules:** average or maximum level-ups, Hard mode without a Normal clear
 - **Saves:** import and export Dolphin saves, and bring over your *Path of Radiance* clear data
   (a GameCube save or a save from the Path of Radiance port)
 - A crash report window instead of a silent crash
@@ -119,7 +122,6 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
 
 ## Known issues
 
-- Movies play at their original resolution.
 - A few rarely used code paths are not fully decompiled yet; if one is hit, the crash window says
   what happened and where the report is.
 - Intel Macs and Windows on ARM are not supported.
@@ -134,8 +136,8 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
   [xbret/xenoblade](https://github.com/xbret/xenoblade),
   [Nikman800/wiiplay-pc](https://github.com/Nikman800/wiiplay-pc) and
   [TeamOrre/xd-decomp](https://github.com/TeamOrre/xd-decomp).
-- [Aurora](https://github.com/encounter/aurora) by encounter, with Dawn, SDL3 and Dear ImGui
-  (licenses in [tools/macos/THIRD_PARTY.txt](tools/macos/THIRD_PARTY.txt),
+- [Aurora](https://github.com/encounter/aurora) by encounter, with Dawn, SDL3 and Dear ImGui,
+  and FFmpeg, libvpx and Opus for the HD movies (licenses in [tools/macos/THIRD_PARTY.txt](tools/macos/THIRD_PARTY.txt),
   [tools/windows/THIRD_PARTY.txt](tools/windows/THIRD_PARTY.txt) and
   [tools/linux/THIRD_PARTY.txt](tools/linux/THIRD_PARTY.txt)).
 - Button icons from Kenney's Input Prompts (CC0).
