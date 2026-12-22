@@ -86,10 +86,8 @@ void make(Line& l, const uint8_t* src, size_t n, int w, int h) {
 }  // namespace
 
 extern "C" int fe10_movie_subtitle(void* obj, const void* texels, int w, int h, int fmt) {
-    const bool replaced = fe10_hdmovie_active();
-    const char* s = fe10_setting("textures.movie_subtitles", "auto");
-    if (strcmp(s, "off") == 0 || (strcmp(s, "on") != 0 && !replaced)) return 0;
-    if (!replaced || fmt != kIA4 || !texels || w < 1 || h < 1 || w > kMaxW || h > kMaxH) return 1;
+    if (strcmp(fe10_setting("textures.movie_subtitles", "on"), "off") == 0) return 0;
+    if (!fe10_hdmovie_active() || fmt != kIA4 || !texels || w < 1 || h < 1 || w > kMaxW || h > kMaxH) return 1;
     const size_t n = (size_t)((w + 7) / 8) * ((h + 3) / 4) * 32;
     Line* l = nullptr;
     for (Line& c : gLines)

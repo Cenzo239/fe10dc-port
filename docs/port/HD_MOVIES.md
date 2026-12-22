@@ -20,14 +20,16 @@ The mods folder is opened by **Open mods folder** in the mod menu (page Mods). A
 works, and you only need files for the movies you want to replace. A file is looked for when its
 movie starts, so no restart is needed.
 
-- **Mods > my-movies** switches the whole folder off.
-- **Textures > Movies** switches between Original and HD, also in the middle of a movie. The
-  Original/HD compare key (F2) includes the movies.
-- **Textures > Movie sound**: *Video* (default) plays the sound of your file, *Game* the original
-  sound under your picture.
-- **Textures > Movie subtitles**: the game's own English subtitles for the story movies (`s1`, `s3`,
-  `s4`, `s6`, `s6_2`, `s7`, `s8`; the others have none). *Auto* (default) shows them with
-  replacement movies, which may be in another language, *On* also with the original movies.
+Everything about the movies is on the page **Mods** of the mod menu, below the mod itself:
+
+- **my-movies** (On / Off) switches between your movies and the original ones, also in the middle of
+  a movie. The Original/HD compare key (F2) includes the movies.
+- **Movie sound**: *Video* (default) plays the sound of your file, *Game* the original sound under
+  your picture.
+- **Subtitles**: the game's own English subtitles for the story movies (`s1`, `s3`, `s4`, `s6`,
+  `s6_2`, `s7`, `s8`; the others have none). *On* is the default, for the original movies too.
+
+A file `mod.ini` in the mod folder can give the mod a name for the menu (`name = HD Movies`).
 
 ## The files
 

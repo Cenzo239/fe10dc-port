@@ -19,6 +19,8 @@ int fe10_hdmovie_planes(int frame, void** y, void** u, void** v, int* w, int* h)
 void fe10_hdmovie_audio(int frame, void* pairs, unsigned n, unsigned rate);
 /* 1 while the running movie is shown from a replacement file */
 int fe10_hdmovie_active(void);
+/* The mod menu switched a mod with movies: takes effect in the running movie too */
+void fe10_hdmovie_switch(const char* mod, int on);
 /* A subtitle line of the disc is about to be drawn (moviesubs.cpp): obj = its GXTexObj, which may be
    exchanged for a sharper picture of the same line; texels, w, h, fmt describe the one in it.
    Returns 0 when subtitles are off. */

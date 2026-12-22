@@ -18,6 +18,7 @@
 #include "fe10/mods.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <chrono>
@@ -618,15 +619,23 @@ std::vector<std::string> listDir(const std::string& dir) {
     std::sort(out.begin(), out.end());
     return out;
 }
+std::string gMod;                       /* the mod the running movie comes from */
+std::atomic<bool> gModOff{false};       /* switched off in the menu while its movie runs */
+
+bool shown() { return !gModOff && strcmp(fe10_setting("textures.movies", "hd"), "original") != 0; }
+
 /* videos/<name>.webm of the first enabled mod (by folder name) that has it */
-std::string findVideo(const std::string& name) {
+std::string findVideo(const std::string& name, std::string& mod) {
     const std::string mods = fe10_mods_dir(), want = lower(name) + ".webm";
     for (const std::string& id : listDir(mods)) {
         if (!fe10_mod_enabled(mods.c_str(), id.c_str())) continue;
         const std::string variant = fe10_mod_variant(mods.c_str(), id.c_str());
         const std::string dir = mods + "/" + id + (variant.empty() ? "" : "/" + variant) + "/videos";
         for (const std::string& f : listDir(dir))
-            if (lower(f) == want) return dir + "/" + f;
+            if (lower(f) == want) {
+                mod = id;
+                return dir + "/" + f;
+            }
     }
     return "";
 }
@@ -643,7 +652,8 @@ void fe10_hdmovie_open(const char* name, const float* fps) {
     std::string n = name;
     n.erase(0, n.find_last_of('/') + 1);   /* npos + 1 = 0 */
     n.erase(std::min(n.size(), n.find_last_of('.')));
-    const std::string path = findVideo(n);
+    const std::string path = findVideo(n, gMod);
+    gModOff = false;
     if (path.empty() || !(*fps > 1.0f && *fps < 240.0f)) return;
     fprintf(stderr, "fe10: movie %s -> %s\n", name, path.c_str());
     gMovie = std::make_unique<Movie>(path, *fps);
@@ -652,7 +662,7 @@ int fe10_hdmovie_planes(int frame, void** y, void** u, void** v, int* w, int* h)
     if (!gMovie || frame < 0) return 0;
     Picture* p = gMovie->at(frame);
     /* checked last, so that the switch works in the middle of a movie */
-    if (!p || strcmp(fe10_setting("textures.movies", "hd"), "original") == 0) return 0;
+    if (!p || !shown()) return 0;
     *y = p->y.data();
     *u = p->u.data();
     *v = p->v.data();
@@ -660,14 +670,15 @@ int fe10_hdmovie_planes(int frame, void** y, void** u, void** v, int* w, int* h)
     *h = p->h;
     return 1;
 }
+void fe10_hdmovie_switch(const char* mod, int on) {
+    if (gMod == mod) gModOff = !on;
+}
 int fe10_hdmovie_active(void) {
-    return gMovie && strcmp(fe10_setting("textures.movies", "hd"), "original") != 0 && gMovie->playable();
+    return gMovie && shown() && gMovie->playable();
 }
 void fe10_hdmovie_audio(int frame, void* pairs, unsigned n, unsigned rate) {
     if (!gMovie || frame < 0 || !n || rate < 8000 || rate > 48000 || !gMovie->playable()) return;
-    if (strcmp(fe10_setting("textures.movies", "hd"), "original") == 0 ||
-        strcmp(fe10_setting("textures.movie_sound", "video"), "game") == 0)
-        return;
+    if (!shown() || strcmp(fe10_setting("textures.movie_sound", "video"), "game") == 0) return;
     gMovie->sound.fill(frame, gMovie->rate(), (int16_t*)pairs, n, rate);
 }
 }
@@ -679,5 +690,6 @@ void fe10_hdmovie_close(void) {}
 int fe10_hdmovie_planes(int, void**, void**, void**, int*, int*) { return 0; }
 void fe10_hdmovie_audio(int, void*, unsigned, unsigned) {}
 int fe10_hdmovie_active(void) { return 0; }
+void fe10_hdmovie_switch(const char*, int) {}
 }
 #endif

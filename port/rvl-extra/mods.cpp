@@ -35,6 +35,7 @@
 
    Hotkeys (main thread, SDL): F1 opens/closes the menu, F2 flips all texture categories between
    hd and original (A/B comparison). */
+#include "fe10/hdmovie.h"
 #include "fe10/mods.h"
 #include "fe10/setup.h"
 #include "fe10/input.h"
@@ -1150,37 +1151,54 @@ void fe10_rows_textures(GRows& r) {
                             : "Upscaled artwork from the HD pack.";
         r.push_back(row);
     }
-    r.push_back(grow_choice("Movies", "textures.movies", {"original", "hd"}, {"Original", "HD"},
-                            "Replacement movies from a mod folder (videos/<name>.webm). Without one the original "
-                            "movie plays.", "hd"));
-    r.push_back(grow_choice("   Movie sound", "textures.movie_sound", {"video", "game"}, {"Video", "Game"},
-                            "The sound of the replacement movie, or the game's own. A video without sound always "
-                            "plays with the game's.", "video"));
-    r.push_back(grow_choice("   Movie subtitles", "textures.movie_subtitles", {"auto", "on", "off"}, {"Auto", "On", "Off"},
-                            "The game's English subtitles for the story movies. Auto: with replacement movies only.",
-                            "auto"));
+}
+
+/* below the (last) mod with replacement movies, so that everything about the movies is in one place */
+static void rowsMovies(GRows& r, bool on) {
+    GRow sound = grow_choice("   Movie sound", "textures.movie_sound", {"video", "game"}, {"Video", "Game"},
+                             "The sound of the replacement movie, or the game's own. A video without sound always "
+                             "plays with the game's.", "video");
+    sound.enabled = on;
+    r.push_back(sound);
+    r.push_back(grow_choice("   Subtitles", "textures.movie_subtitles", {"off", "on"}, {"Off", "On"},
+                            "The game's English subtitles for the story movies.", "on"));
 }
 
 void fe10_rows_mods(GRows& r) {
     bool any = false;
+    const bool hd = strcmp(fe10_setting("textures.movies", "hd"), "original") != 0;   /* F2 */
+    const Mod* lastMovies = nullptr;
+    bool moviesOn = false;
+    for (const Mod& m : gMods)
+        if (m.hasVideos) {
+            lastMovies = &m;
+            moviesOn |= hd && modOn(m);
+        }
     for (Mod& m : gMods) {
-        if (isTexPack(m) || m.id == kButtonIcons || m.id == kSharpFont) continue;   /* Textures page */
+        if (!m.hasVideos && (isTexPack(m) || m.id == kButtonIcons || m.id == kSharpFont)) continue;   /* Textures page */
         any = true;
         GRow row;
         row.kind = GRow::Toggle;
         row.label = m.id == kBattleModels ? "Battle Models Settings" : m.name;
         row.names = {"Off", "On"};
-        row.cur = modOn(m) ? 1 : 0;
+        row.cur = modOn(m) && (hd || !m.hasVideos) ? 1 : 0;
         std::string id = m.id;
-        row.set = [id](int v) {
+        const bool videos = m.hasVideos;
+        row.set = [id, videos](int v) {
             fe10_setting_set(("mods." + id).c_str(), v ? "on" : "off");
+            if (videos) {
+                if (v) fe10_setting_set("textures.movies", "hd");
+                fe10_hdmovie_switch(id.c_str(), v);
+            }
             fe10_settings_save();
             gDirty = true;
         };
         row.help = m.id == kBattleModels
                        ? "The map animations for the battle models on the map (Graphics > Battle models on the map). "
                          "Off: the battle models use their battle poses."
-                   : m.description.empty() ? "Mod folder \"" + m.id + "\"." : m.description;
+                   : !m.description.empty() ? m.description
+                   : m.hasVideos ? "Movies from the mod folder \"" + m.id + "\" in place of the original ones."
+                                 : "Mod folder \"" + m.id + "\".";
         r.push_back(row);
         if (!m.variants.empty()) {
             GRow v;
@@ -1201,6 +1219,7 @@ void fe10_rows_mods(GRows& r) {
             v.help = m.hasFiles ? "Replaced game files (fonts, models) switch after a restart." : "Switches right away.";
             r.push_back(v);
         }
+        if (&m == lastMovies) rowsMovies(r, moviesOn);
         if (m.id == kBattleModels) fe10_rows_bmgen(r, true);
     }
     if (!findMod(kBattleModels)) {
