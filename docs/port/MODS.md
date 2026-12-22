@@ -213,7 +213,10 @@ etc.) is on: rE fn_800F7D04 steps every map unit, original map model or battle m
 advances idle motions (`wait_N` and `twait_N`, the wounded stance) by the real time since the last game
 frame (`fe10_map_idle_step`, gameplay.cpp) instead of one frame. Walking, attacks and everything
 else run at the turbo speed. At normal speed and in `FE10_FAST` runs the step is exactly one
-frame. `FE10_TRACE_IDLE=1` prints the game frames and idle frames per second once a second.
+frame. Decoration keeps its normal tempo in the same way (`fe10/calm.h`): map cursor, treasure veils, animated
+map props, blinking unit icons, the menu hand and pulsing highlights, the orb of the main menu, the
+moving menu background, units in the unit list and effects that run until they are removed.
+`FE10_TRACE_IDLE=1` prints the game frames and idle frames per second once a second.
 
 ## Level-ups (item 17, 2026-11-19)
 

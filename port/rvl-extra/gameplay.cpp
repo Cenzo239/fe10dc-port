@@ -78,6 +78,7 @@ extern "C" int fe10_levelup_gain(int growth, int blossom, int level, int stat) {
    them. The read set lives in $FE10_USER_DIR/read_text.bin (64-bit FNV-1a of each text). */
 
 #include "fe10/endian.h"
+#include "fe10/calm.h"
 #include "fe10/input.h"
 #include <atomic>
 #include <chrono>
@@ -220,7 +221,34 @@ void stepEnemySpeed(float cur) {
    last game frame. Measured, not 1 / factor, so it also fits "Max" and a computer that does not
    reach the chosen factor. Exactly 1 at normal speed and in FE10_FAST runs. */
 extern "C" uint8_t* fn_800F0AA8(int kind);   /* map motion record: +0 name, +4 file name (big-endian file data) */
+extern "C" long long OSGetTime(void);
+extern "C" int fn_8017FA1C(void);            /* frame counter */
+extern "C" float fn_80006CF8(void);          /* frame step of all model animations */
+extern "C" void fn_80006D00(float);
+extern "C" void fn_800081D4(void* actor);
 namespace {
+/* the same for decoration (fe10/calm.h): cursor, treasure veils, menu hand, pulses, map props */
+long long gCalmLag;      /* OSGetTime ticks the decoration's clock is behind */
+int gCalmLagFrames;      /* the same in frames */
+int gCalmTick = 1;       /* frames the decoration moves on in this game frame: 0 or 1 */
+bool gBattleScene;       /* 3D battle scene running: its effects stay at the scene's tempo */
+void calmFrame(double hostSec, float step, bool fast) {
+    static long long sLastTicks;
+    static float sPart;
+    long long t = OSGetTime();
+    if (fast) {
+        long long ahead = t - sLastTicks - (long long)(hostSec * 60750000.);
+        if (ahead > 0) gCalmLag += ahead;
+        sPart += step;
+        gCalmTick = sPart >= 1.f ? 1 : 0;
+        sPart -= gCalmTick;
+        gCalmLagFrames += 1 - gCalmTick;
+    } else {
+        gCalmTick = 1;
+        sPart = 0.f;
+    }
+    sLastTicks = t;
+}
 float gIdleStep = 1.f;
 bool gIdleTrace = getenv("FE10_TRACE_IDLE") != nullptr;
 void idleFrame() {
@@ -229,7 +257,8 @@ void idleFrame() {
     static bool sWas;
     static double sOwed;   /* frames of real time not played yet: evens out frames that come in bursts */
     clk::time_point now = clk::now();
-    double dt = std::chrono::duration<double>(now - sLast).count() * 60000. / 1001.;
+    double sec = std::chrono::duration<double>(now - sLast).count();
+    double dt = sec * 60000. / 1001.;
     sLast = now;
     bool fast = fe10_input_sped_up() != 0;
     if (!fast || !sWas) {
@@ -241,6 +270,7 @@ void idleFrame() {
         gIdleStep = (float)(sOwed < 1. ? sOwed : 1.);   /* never faster than the original's one frame */
         sOwed -= gIdleStep;
     }
+    calmFrame(sec, gIdleStep, fast && sWas);
     sWas = fast;
     if (gIdleTrace) {
         static clk::time_point sT0 = now;
@@ -271,6 +301,19 @@ bool idleKind(int kind) {
 extern "C" float fe10_map_idle_step(int kind) {
     if (gIdleTrace) idleKind(kind);
     return gIdleStep != 1.f && idleKind(kind) ? gIdleStep : 1.f;
+}
+extern "C" long long fe10_calm_time(void) { return OSGetTime() - gCalmLag; }
+extern "C" int fe10_calm_frames(void) { return fn_8017FA1C() - gCalmLagFrames; }
+extern "C" int fe10_calm_tick(void) { return gCalmTick; }
+extern "C" void fe10_calm_step(void* actor) {
+    if (gIdleStep == 1.f || gBattleScene) {
+        fn_800081D4(actor);
+        return;
+    }
+    float dt = fn_80006CF8();
+    fn_80006D00(dt * gIdleStep);
+    fn_800081D4(actor);
+    fn_80006D00(dt);
 }
 
 extern "C" {
@@ -313,6 +356,7 @@ float fe10_gameplay_frame(void) {
     static const uint32_t kMap[] = {0x80379FA8};                    /* E_BMapMain */
     gEnemyPhase = lbl_803CAB38[0x11] != 0 && procRunning(kMap, 1);
     bool battle = procRunning(kBattle, 1), windows = procRunning(kWindows, 2);
+    gBattleScene = battle;
     /* the confirm button (Wii 2 = A on a controller, Return / Space) during another army's phase
        steps the speed; not while text, the EXP bar or a level-up waits for it, nor for the bot */
     uint32_t trig = fe10_pad_trig_take();
