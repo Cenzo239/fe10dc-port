@@ -29,7 +29,7 @@ accesses (a loop over garbage) end the game with a fatal report.
 
 The button opens GitHub's "new issue" form of this repository in the browser, with title and text
 filled in from `report.txt`: what happened, code site, the build's commit, system, game state, call
-chain and as many of the newest log lines as fit. The game sends nothing itself; the player adds what
+chain and as many of the newest log lines before the crash as fit. The game sends nothing itself; the player adds what
 they were doing and submits it (GitHub account needed).
 
 An issue is public, so every line is cut where a file path begins (`<path removed>`), the user name

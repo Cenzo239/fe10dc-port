@@ -238,6 +238,13 @@ std::string fe10_crash_issue_url(const char* reportDir) {
     const std::vector<std::string>* chain = section("Call chain");
     if (!chain) chain = section("Handler backtrace");   /* Windows */
     block("Call chain", chain, url.size() + (kMaxUrl > url.size() ? (kMaxUrl - url.size()) * 6 / 10 : 0), false);
-    block("Last log lines", section("Last log lines"), kMaxUrl, true);
+    if (const std::vector<std::string>* s = section("Last log lines")) {
+        /* the crash handler's own output (backtrace, registers) is no news: only its first line and
+           what came before it */
+        std::vector<std::string> log = *s;
+        for (size_t i = log.size(); i-- > 0;)
+            if (startsWith(log[i], "fe10: signal ") || startsWith(log[i], "fe10: exception ")) { log.resize(i + 1); break; }
+        block("Last log lines", &log, kMaxUrl, true);
+    }
     return url + footEnc;
 }
