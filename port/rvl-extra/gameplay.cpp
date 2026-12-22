@@ -305,6 +305,8 @@ extern "C" float fe10_map_idle_step(int kind) {
 extern "C" long long fe10_calm_time(void) { return OSGetTime() - gCalmLag; }
 extern "C" int fe10_calm_frames(void) { return fn_8017FA1C() - gCalmLagFrames; }
 extern "C" int fe10_calm_tick(void) { return gCalmTick; }
+static float gCalmRate = 1.f;
+extern "C" float fe10_calm_rate(void) { return gCalmRate; }
 extern "C" void fe10_calm_step(void* actor) {
     if (gIdleStep == 1.f || gBattleScene) {
         fn_800081D4(actor);
@@ -312,7 +314,9 @@ extern "C" void fe10_calm_step(void* actor) {
     }
     float dt = fn_80006CF8();
     fn_80006D00(dt * gIdleStep);
+    gCalmRate = gIdleStep;
     fn_800081D4(actor);
+    gCalmRate = 1.f;
     fn_80006D00(dt);
 }
 
