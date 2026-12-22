@@ -17,11 +17,14 @@
    Nothing here runs unless such a fault happens; the only work at start is the log tee
    (interactive runs) that keeps the last log lines for the report.
 
+   The alert's "Report on GitHub" opens a filled-in new issue in the browser (crashissue.cpp).
+
    Interactive = no automation variable set (FE10_BOT, FE10_OFFSCREEN, FE10_FAST, FE10_AUTOPRESS, ...);
    FE10_CRASH_DIALOG=0/1 overrides. Non-interactive runs (bots, tests) keep the old behaviour:
    the log output and exit code are unchanged, only report.txt is written in addition.
    FE10_CRASH_CONTINUE=1 continues a continuable fault without asking (tests). */
 #include "fe10/mods.h"
+#include "crashissue.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -407,7 +410,11 @@ void fe10_crash_fatal(int sig, void* si, void* uc) {
         snprintf(msg, sizeof msg,
                  "The game ran into an error it cannot recover from and has to close:\n%s.\n\n"
                  "A crash report was saved to:\n%s\n\n"
-                 "Open the crash report folder in Explorer?",
+                 "Report this crash on GitHub?\n\n"
+                 "Yes: opens your browser with a filled-in report, without file paths or saves. You can read and "
+                 "change it there; nothing is sent until you submit it (needs a GitHub account).\n"
+                 "No: opens the crash report folder.\n"
+                 "Cancel: closes this window.",
                  what, dir[0] ? dir : "(could not be written)");
         if (!spawnDialog("Radiant Dawn has crashed", msg, dir)) fprintf(stderr, "fe10: crash alert not shown (error %lu)\n", GetLastError());
     }
@@ -422,24 +429,25 @@ const char* fe10_crash_last_report(void) { return gLastReport; }
 int fe10_crash_dialog_main(int argc, char** argv) {
     if (argc < 6) return 2;
     bool fatal = !strcmp(argv[2], "fatal");
-    /* FE10_CRASH_DIALOG_TIMEOUT=N (tests): the alert closes after N s, as if No was pressed */
+    /* FE10_CRASH_DIALOG_TIMEOUT=N (tests): the alert closes after N s, as if Cancel was pressed */
     if (const char* t = getenv("FE10_CRASH_DIALOG_TIMEOUT"); t && atof(t) > 0)
         CloseHandle(CreateThread(nullptr, 0, [](LPVOID ms) -> DWORD {
             Sleep((DWORD)(uintptr_t)ms);
             ExitProcess(0);
         }, (LPVOID)(uintptr_t)(atof(t) * 1000), 0, nullptr));
-    int r = MessageBoxA(nullptr, argv[4], argv[3], (fatal ? MB_YESNO : MB_OKCANCEL) | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+    int r = MessageBoxA(nullptr, argv[4], argv[3], (fatal ? MB_YESNOCANCEL : MB_OKCANCEL) | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
     bool first = (r == IDYES || r == IDOK);
     if (!fatal) {
         printf("%s", first ? "Continue" : "Quit");
         fflush(stdout);
     }
-    if (fatal && first && argv[5][0]) {
+    std::string open = !fatal ? "" : r == IDYES ? fe10_crash_issue_url(argv[5]) : r == IDNO ? argv[5] : "";
+    if (!open.empty()) {
         HMODULE sh = LoadLibraryA("shell32.dll");
         if (sh) {
             using ShellExecFn = HINSTANCE(WINAPI*)(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT);
             auto pExec = (ShellExecFn)GetProcAddress(sh, "ShellExecuteA");
-            if (pExec) pExec(nullptr, "open", argv[5], nullptr, nullptr, SW_SHOWNORMAL);
+            if (pExec) pExec(nullptr, "open", open.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         }
     }
     return 0;
@@ -949,15 +957,18 @@ pid_t spawnDialog(const char* dir, const char* kind, const char* title, const ch
     char envT[64];
     snprintf(envT, sizeof envT, "FE10_CRASH_DIALOG_TIMEOUT=%s", getenv("FE10_CRASH_DIALOG_TIMEOUT") ? getenv("FE10_CRASH_DIALOG_TIMEOUT") : "0");
 #ifdef __APPLE__
-    const char* env[] = {envN, envU, envE, envT, "PATH=/usr/bin:/bin:/usr/sbin:/sbin", nullptr};
+    char envH[1100];   /* crashissue.cpp takes the user name out of the text */
+    snprintf(envH, sizeof envH, "HOME=%s", getenv("HOME") ? getenv("HOME") : "");
+    const char* env[] = {envN, envU, envE, envT, envH, "PATH=/usr/bin:/bin:/usr/sbin:/sbin", nullptr};
 #else
-    /* the SDL message box needs the display of the session */
-    char envD[300], envW[300], envX[300], envR[300];
-    snprintf(envD, sizeof envD, "DISPLAY=%s", getenv("DISPLAY") ? getenv("DISPLAY") : "");
-    snprintf(envW, sizeof envW, "WAYLAND_DISPLAY=%s", getenv("WAYLAND_DISPLAY") ? getenv("WAYLAND_DISPLAY") : "");
-    snprintf(envX, sizeof envX, "XAUTHORITY=%s", getenv("XAUTHORITY") ? getenv("XAUTHORITY") : "");
-    snprintf(envR, sizeof envR, "XDG_RUNTIME_DIR=%s", getenv("XDG_RUNTIME_DIR") ? getenv("XDG_RUNTIME_DIR") : "");
-    const char* env[] = {envN, envU, envE, envT, envD, envW, envX, envR, "PATH=/usr/bin:/bin:/usr/sbin:/sbin", nullptr};
+    /* the whole environment: the message box needs the display of the session, and a browser started
+       by xdg-open needs HOME, the session bus, the desktop's variables, ... */
+    const char* env[512] = {envN, envU, envE, envT};
+    int ne = 4;
+    for (char** e = environ; *e && ne < 511; e++)
+        if (strncmp(*e, "NANDDIR=", 8) && strncmp(*e, "USERDIR=", 8) && strncmp(*e, "EXE=", 4) &&
+            strncmp(*e, "FE10_CRASH_DIALOG_TIMEOUT=", 26))
+            env[ne++] = *e;
 #endif
     const char* argv[] = {"sh", "-c", kScript, "sh", dir, kind, title, msg, nullptr};
     pid_t pid = fork();
@@ -1101,6 +1112,7 @@ int fe10_crash_try_continue(int sig, siginfo_t* si, void* ucv) {
                      "The game tried to %s an invalid address (%#lx) in %s.\n\n"
                      "It can try to keep going by skipping this access, but the game may behave strangely or crash later. "
                      "If you continue, make a Battle Save in a NEW slot (keep your good saves).\n\n"
+                     "\"Quit and Report\" opens a filled-in GitHub issue in your browser; nothing is sent until you submit it.\n\n"
                      "Report: %s",
                      verb, (unsigned long)a, s, dir[0] ? dir : "(could not be written)");
             sigset_t all, old;
@@ -1184,7 +1196,8 @@ void fe10_crash_fatal(int sig, siginfo_t* si, void* ucv) {
         snprintf(msg, sizeof msg,
                  "The game ran into an error it cannot recover from and has to close:\n%s.\n\n"
                  "A crash report was saved to:\n%s\n\n"
-                 "Please send that folder (report.txt is the important part) so the bug can be fixed. "
+                 "\"Report on GitHub\" opens your browser with a filled-in report, without file paths or saves. You can "
+                 "read and change it there; nothing is sent until you submit it (needs a GitHub account).\n\n"
                  "Progress since your last save is lost.",
                  what, dir[0] ? dir : "(could not be written)");
         spawnDialog(dir, "fatal", "Radiant Dawn has crashed", msg, nullptr);
@@ -1199,27 +1212,37 @@ int fe10_crash_frame_now(void) { return gFrame.load(); }
 const char* fe10_crash_last_report(void) { return gLastReport; }
 
 /* host_main.cpp main(): the alert process (see kScript). Prints the button for the
-   continue alert ("Continue" / "Quit"); reveals the report in Finder when asked. */
+   continue alert ("Continue" / "Quit"); then reveals the report in Finder or opens the filled-in
+   GitHub issue when asked. */
 int fe10_crash_dialog_main(int argc, char** argv) {
 #if defined(__linux__)
     if (argc < 6) return 2;
     bool fatal = !strcmp(argv[2], "fatal");
-    SDL_MessageBoxButtonData bt[2] = {{SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, fatal ? "Show Report" : "Continue"},
-                                      {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 1, "Quit"}};
+    enum { kFirst, kQuit, kIssue };   /* kFirst: "Show Report" / "Continue" */
+    SDL_MessageBoxButtonData bt[3] = {{0, kIssue, fatal ? "Report on GitHub" : "Quit and Report"},
+                                      {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, kFirst, fatal ? "Show Report" : "Continue"},
+                                      {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, kQuit, "Quit"}};
     SDL_MessageBoxData d = {};
     d.flags = SDL_MESSAGEBOX_ERROR;
     d.title = argv[3];
     d.message = argv[4];
-    d.numbuttons = 2;
+    d.numbuttons = 3;
     d.buttons = bt;
-    int r = 1;
-    bool first;
-    if (getenv("FE10_CRASH_DIALOG_TIMEOUT") && atof(getenv("FE10_CRASH_DIALOG_TIMEOUT")) > 0) first = true;   /* tests */
-    else first = SDL_ShowMessageBox(&d, &r) && r == 0;
-    if (!fatal) printf("%s", first ? "Continue" : "Quit");
+    int r = kQuit;
+    if (getenv("FE10_CRASH_DIALOG_TIMEOUT") && atof(getenv("FE10_CRASH_DIALOG_TIMEOUT")) > 0) r = kFirst;   /* tests */
+    else if (!SDL_ShowMessageBox(&d, &r)) r = kQuit;
+    if (!fatal) printf("%s", r == kFirst ? "Continue" : "Quit");
     fflush(stdout);
-    if (fatal == first) {   /* fatal: "Show Report"; continue alert: "Quit": open the report folder */
-        const char* av[] = {"xdg-open", argv[5], nullptr};
+    std::string url;
+    const char* open = nullptr;
+    if (r == kIssue) open = (url = fe10_crash_issue_url(argv[5])).c_str();
+    else if (fatal == (r == kFirst)) open = argv[5];   /* "Show Report", or "Quit" of the continue alert: the report folder */
+    if (open) {
+        if (!fatal) {   /* the game reads our stdout until it closes */
+            int nul = ::open("/dev/null", O_WRONLY);
+            if (nul >= 0) dup2(nul, 1);
+        }
+        const char* av[] = {"xdg-open", open, nullptr};
         execvp(av[0], (char* const*)av);
     }
 #elif TARGET_OS_OSX
@@ -1227,17 +1250,22 @@ int fe10_crash_dialog_main(int argc, char** argv) {
     bool fatal = !strcmp(argv[2], "fatal");
     auto cf = [](const char* t) { return CFStringCreateWithCString(nullptr, t, kCFStringEncodingUTF8); };
     CFStringRef title = cf(argv[3]), msg = cf(argv[4]);
-    CFStringRef b0 = cf(fatal ? "Show Report" : "Continue"), b1 = cf("Quit");
+    CFStringRef b0 = cf(fatal ? "Show Report" : "Continue"), b1 = cf("Quit"), b2 = cf(fatal ? "Report on GitHub" : "Quit and Report");
     CFOptionFlags r = kCFUserNotificationAlternateResponse;
     /* FE10_CRASH_DIALOG_TIMEOUT=N (tests): the alert closes after N s and counts as the
        right-hand button (Continue / Show Report) */
     double timeout = getenv("FE10_CRASH_DIALOG_TIMEOUT") ? atof(getenv("FE10_CRASH_DIALOG_TIMEOUT")) : 0;
     SInt32 rc = CFUserNotificationDisplayAlert(timeout, kCFUserNotificationStopAlertLevel, nullptr, nullptr, nullptr, title, msg, b0, b1,
-                                               nullptr, &r);
+                                               b2, &r);
     bool first = rc == 0 && ((r & 3) == kCFUserNotificationDefaultResponse ||
                              (timeout > 0 && (r & 3) == kCFUserNotificationCancelResponse));
     if (!fatal) printf("%s", first ? "Continue" : "Quit");
     fflush(stdout);
+    if (rc == 0 && (r & 3) == kCFUserNotificationOtherResponse) {
+        std::string url = fe10_crash_issue_url(argv[5]);
+        const char* av[] = {"/usr/bin/open", url.c_str(), nullptr};
+        execv(av[0], (char* const*)av);
+    }
     if (fatal == first) {   /* fatal: "Show Report"; continue alert: "Quit" */
         char rep[1200];
         snprintf(rep, sizeof rep, "%s/report.txt", argv[5]);

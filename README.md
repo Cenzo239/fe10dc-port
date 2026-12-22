@@ -90,7 +90,7 @@ Create/Options), or from **Mod Settings** in the map menu.
 - **Game rules:** average or maximum level-ups, Hard mode without a Normal clear
 - **Saves:** import and export Dolphin saves, and bring over your *Path of Radiance* clear data
   (a GameCube save or a save from the Path of Radiance port)
-- A crash report window instead of a silent crash
+- A crash report window instead of a silent crash, with a button that fills in a GitHub issue for you
 
 ## Where your files go
 
@@ -123,7 +123,7 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
 ## Known issues
 
 - A few rarely used code paths are not fully decompiled yet; if one is hit, the crash window says
-  what happened and where the report is.
+  what happened and lets you report it on GitHub.
 - Intel Macs and Windows on ARM are not supported.
 
 ## Credits

@@ -242,7 +242,7 @@ if(FE10_HOST)
   add_library(fe10_host_rt OBJECT rvl-extra/os_min.cpp rvl-extra/os_rvl.cpp rvl-extra/game_cxx.cpp rvl-extra/dvd_rvl.cpp rvl-extra/dvd_folder.cpp
               rvl-extra/host_main.cpp rvl-extra/nand_host.cpp rvl-extra/card_host.cpp rvl-extra/heapcheck.cpp rvl-extra/fmt_gs.cpp rvl-extra/game_ps.cpp
               rvl-extra/snd_nw4r.cpp rvl-extra/snd_engine.cpp rvl-extra/snd_archive.cpp rvl-extra/snd_output.cpp rvl-extra/snd_fx.cpp
-              rvl-extra/settings.cpp rvl-extra/gameplay.cpp rvl-extra/rewind.cpp rvl-extra/restart.cpp rvl-extra/battlemodels.cpp rvl-extra/bmlineup.cpp rvl-extra/heapover.cpp rvl-extra/save_io.cpp rvl-extra/cloud.cpp rvl-extra/crashreport.cpp
+              rvl-extra/settings.cpp rvl-extra/gameplay.cpp rvl-extra/rewind.cpp rvl-extra/restart.cpp rvl-extra/battlemodels.cpp rvl-extra/bmlineup.cpp rvl-extra/heapover.cpp rvl-extra/save_io.cpp rvl-extra/cloud.cpp rvl-extra/crashreport.cpp rvl-extra/crashissue.cpp
               rvl-extra/gamesetup.cpp rvl-extra/texpack.cpp
               rvl-extra/modtools.cpp rvl-extra/hdmovie.cpp rvl-extra/moviesubs.cpp)
   target_include_directories(fe10_host_rt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -253,6 +253,17 @@ if(FE10_HOST)
   set(FE10_ICLOUD_CONTAINER "iCloud.local.fe10.host" CACHE STRING "iCloud container of the cloud saves (cloud.cpp)")
   # modtools.cpp: "Generate Battle Models" runs tools/mods/build_battle_models.py from this checkout
   set_source_files_properties(rvl-extra/cloud.cpp PROPERTIES COMPILE_DEFINITIONS "FE10_ICLOUD_CONTAINER=\"${FE10_ICLOUD_CONTAINER}\"")
+  # crashissue.cpp: the commit in a crash issue, to find its build again (configure time)
+  find_package(Git QUIET)
+  set(FE10_BUILD_ID "")
+  if(GIT_FOUND)
+    execute_process(COMMAND ${GIT_EXECUTABLE} -c safe.directory=* log -1 --format=%h WORKING_DIRECTORY ${FE10_ROOT}
+                    OUTPUT_VARIABLE FE10_BUILD_ID OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  endif()
+  if(NOT FE10_BUILD_ID)
+    set(FE10_BUILD_ID "unknown")
+  endif()
+  set_source_files_properties(rvl-extra/crashissue.cpp PROPERTIES COMPILE_DEFINITIONS "FE10_BUILD_ID=\"${FE10_BUILD_ID}\"")
   if(IOS)
     target_compile_definitions(fe10_host_rt PRIVATE FE10_IOS=1)
     enable_language(OBJCXX)

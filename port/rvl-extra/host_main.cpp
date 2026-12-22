@@ -33,6 +33,7 @@
 #include <string.h>
 
 #include "fe10/host.h"
+#include "crashissue.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -418,6 +419,10 @@ int main(int argc, char** argv) {
     }
 #endif
     if (argc > 1 && !strcmp(argv[1], "--fe10-crash-dialog")) return fe10_crash_dialog_main(argc, argv);
+    if (argc > 2 && !strcmp(argv[1], "--fe10-crash-issue")) {   /* tests: the address behind "Report on GitHub" */
+        puts(fe10_crash_issue_url(argv[2]).c_str());
+        return 0;
+    }
     if (argc > 1 && !strcmp(argv[1], "--fe10-install-texpack")) {   /* texpack.cpp: copy an HD pack into mods/ */
 #if defined(__APPLE__) && !defined(FE10_IOS)
         char raw[PATH_MAX];
