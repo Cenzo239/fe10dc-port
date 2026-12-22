@@ -23,7 +23,7 @@ movie starts, so no restart is needed.
 Everything about the movies is on the page **Mods** of the mod menu, below the mod itself:
 
 - **my-movies** (On / Off) switches between your movies and the original ones, also in the middle of
-  a movie. The Original/HD compare key (F2) includes the movies.
+  a movie (your file is read along unseen while it is off). The Original/HD compare key (F2) includes the movies.
 - **Movie sound**: *Video* (default) plays the sound of your file, *Game* the original sound under
   your picture.
 - **Subtitles**: the game's own English subtitles for the story movies (`s1`, `s3`, `s4`, `s6`,

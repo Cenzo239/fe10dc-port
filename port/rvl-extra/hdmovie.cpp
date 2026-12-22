@@ -624,11 +624,11 @@ std::atomic<bool> gModOff{false};       /* switched off in the menu while its mo
 
 bool shown() { return !gModOff && strcmp(fe10_setting("textures.movies", "hd"), "original") != 0; }
 
-/* videos/<name>.webm of the first enabled mod (by folder name) that has it */
-std::string findVideo(const std::string& name, std::string& mod) {
+/* videos/<name>.webm of the first mod (by folder name) that has it and is switched on / off */
+std::string findVideo(const std::string& name, bool on, std::string& mod) {
     const std::string mods = fe10_mods_dir(), want = lower(name) + ".webm";
     for (const std::string& id : listDir(mods)) {
-        if (!fe10_mod_enabled(mods.c_str(), id.c_str())) continue;
+        if ((fe10_mod_enabled(mods.c_str(), id.c_str()) != 0) != on) continue;
         const std::string variant = fe10_mod_variant(mods.c_str(), id.c_str());
         const std::string dir = mods + "/" + id + (variant.empty() ? "" : "/" + variant) + "/videos";
         for (const std::string& f : listDir(dir))
@@ -652,8 +652,10 @@ void fe10_hdmovie_open(const char* name, const float* fps) {
     std::string n = name;
     n.erase(0, n.find_last_of('/') + 1);   /* npos + 1 = 0 */
     n.erase(std::min(n.size(), n.find_last_of('.')));
-    const std::string path = findVideo(n, gMod);
-    gModOff = false;
+    std::string path = findVideo(n, true, gMod);
+    gModOff = path.empty();
+    /* a mod that is off runs along unseen, so that it can be switched on in the middle of the movie */
+    if (path.empty()) path = findVideo(n, false, gMod);
     if (path.empty() || !(*fps > 1.0f && *fps < 240.0f)) return;
     fprintf(stderr, "fe10: movie %s -> %s\n", name, path.c_str());
     gMovie = std::make_unique<Movie>(path, *fps);
