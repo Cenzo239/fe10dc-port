@@ -601,6 +601,10 @@ void fe10_gfx_frame(void) {
     if (gInFrame) shots(sFrames, !gSkipping);
     if (!gSkipping) {
         gRendered++;
+        /* The frame that opens next stays open while the map is taken down (below) and is the first one
+           shown after that: it must not start with the map's background colour (1-3, 1-6: one plain
+           frame). Before the end of this frame, which drains the FIFO: the next one takes the colour then */
+        if (gInFrame && fe10_restart_leaving()) GXSetCopyClear(GXColor{0, 0, 0, 255}, 0xFFFFFF);
         if (gInFrame) aurora_end_frame();
         gInFrame = aurora_begin_frame();
         if (gInFrame) drawsBlockingForFast();

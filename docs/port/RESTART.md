@@ -32,6 +32,8 @@ A restart is the load of a save that was made at that place.
   `gx_aurora.cpp`). The map's processes are gone by then, but the pass of the water height map
   (`fn_80140E68`) still runs and cleared half the picture to the map's background colour: an orange block
   for two frames in 1-9 (2026-12-22).
+  The frame that stays open meanwhile starts black: it began with the map's background colour and showed it
+  for one frame (1-3 grey, 1-6 blue).
 - **Files.** The feature never writes `FE10_US.dat`. The checkpoints of a chapter are stored next to the
   settings, `restart/slot<N>.rst` and `restart/battle<N>.rst`, when the game writes the slot or Battle
   Save N, so that Restart also works after loading it. A Battle Save without such a file (made by an older
@@ -58,4 +60,6 @@ the user folder. Checked on Windows only (2026-12-21):
 | Save in the base after a restart, load it | works; the other slots are unchanged |
 | Rewind before and after a restart | works; history and uses start over |
 
-Not checked: macOS, Linux, and playing a restarted chapter to its end.
+macOS (2026-12-22): preparations in 1-9, base in 1-6 and chapter start in 1-3, every frame of the change looked at.
+
+Not checked: Linux, and playing a restarted chapter to its end.
