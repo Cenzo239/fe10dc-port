@@ -8,7 +8,7 @@
  *     "movies" (tools/mods/hd_movies.py), also in the background while the game runs.
  *
  * Part of the page before the game on the first start (setupui.cpp; the game then starts with the
- * new mods) and a window from the mod menu ("HD Pack and Mod Folder"), where new mods are used
+ * new mods) and a window from the mod menu ("Generate HD Pack", "Set Mod Folder"), where new mods are used
  * after a restart. Settings: mods.folder = the mod folder, mods.movies_folder = the Blu-ray's own
  * folder ("Import HD Movies from Blu-ray" in the mod menu), mods.movies_pending = the folder while the
  * movies are converted in the background (the next start goes on with them).
@@ -421,10 +421,10 @@ void runBuilder(std::vector<std::string> args) {
 }
 #endif
 
-bool gMoviesOnly;         /* the window is "Import HD Movies from Blu-ray" */
+int gWin = FE10_WIN_ALL;  /* what the window (or the first-start page: ALL) offers */
 std::string gMoviesFrom;  /* the folder the movies are converted from */
 std::string modFolder() {
-    if (gMoviesOnly)
+    if (gWin == FE10_WIN_MOVIES)
         if (const char* m = fe10_setting("mods.movies_folder", ""); m && *m) return m;
     const char* f = fe10_setting("mods.folder", "");
     if (!f || !*f) f = fe10_setting("textures.hd_folder", "");   /* chosen before there was a mod folder */
@@ -573,8 +573,8 @@ void lookAgain() {
 }
 
 void setFolder(const std::string& dir) {
-    fe10_setting_set(gMoviesOnly ? "mods.movies_folder" : "mods.folder", dir.c_str());
-    if (dir.empty() && !gMoviesOnly) fe10_mods_hd_folder_set("");
+    fe10_setting_set(gWin == FE10_WIN_MOVIES ? "mods.movies_folder" : "mods.folder", dir.c_str());
+    if (dir.empty() && gWin != FE10_WIN_MOVIES) fe10_mods_hd_folder_set("");
     fe10_settings_save();
     lookAgain();
 }
@@ -612,11 +612,12 @@ bool drawWindow() {
     const int st = fe10_modbuild_state();
     bool leave = false;
     if (st == FE10_BUILD_IDLE) {
-        fe10ui::beginPanel(gMoviesOnly ? "Import HD Movies from Blu-ray" : "HD Pack and Mod Folder", false);
+        fe10ui::beginPanel(gWin == FE10_WIN_MOVIES ? "Import HD Movies from Blu-ray" : gWin == FE10_WIN_PACK ? "Generate HD Pack" : "Set Mod Folder", false);
         fe10_modbuild_options();
         fe10ui::beginFooter();
         ImGui::BeginDisabled(!fe10_modbuild_wanted() || gChoosing.load());
-        if (fe10ui::footerButton("Start", fe10ui::Primary) || fe10ui::autoPress("start")) fe10_modbuild_start();
+        if (fe10ui::footerButton("Start", fe10ui::Primary) || fe10ui::autoPress("start"))
+            leave = !fe10_modbuild_start();   /* nothing to convert: the folder is set */
         ImGui::EndDisabled();
         if (fe10ui::footerButton("Close", fe10ui::Secondary)) leave = true;
         fe10ui::endPanel();
@@ -658,20 +659,27 @@ void fe10_modbuild_options(void) {
     takeChosen();
     static int frames;            /* files may be put into the folder while the page is shown */
     if (frames++ % 180 == 0) lookAgain();
-    if (gMoviesOnly) {
+    if (gWin == FE10_WIN_MOVIES) {
         fe10ui::text("Choose the folder with your Blu-ray \"Fire Emblem HD Movie Collection\".");
         fe10ui::hint("ISO, BDMV folder, M2TS, MKV, MP4 or ZIP, without copy protection.");
         fe10ui::hint("Runs in the background while you play. Needs about 900 MB of disk space.");
         fe10ui::gap(6);
     } else {
-        if (fe10ui::autoPress("nopack")) gPackWant = false;
-        fe10ui::checkbox("Generate HD Pack", &gPackWant);
-        fe10ui::text("Battle models on the map: see every unit in full battle detail!");
-        fe10ui::hint("Plus sharp fonts, button icons and other improved 3D models.");
-        fe10ui::hint("Takes 10 to 25 minutes, once, and 300 to 500 MB of disk space.");
-        fe10ui::hint("Want to play the original? You can turn it off in the mod menu at any time.");
-        fe10ui::gap(6);
-        fe10ui::heading("Mod folder (optional)");
+        if (gWin == FE10_WIN_ALL) {
+            if (fe10ui::autoPress("nopack")) gPackWant = false;
+            fe10ui::checkbox("Generate HD Pack", &gPackWant);
+        }
+        if (gWin != FE10_WIN_FOLDER) {
+            fe10ui::text("Battle models on the map: see every unit in full battle detail!");
+            fe10ui::hint("Plus sharp fonts, button icons and other improved 3D models.");
+            fe10ui::hint("Takes 10 to 25 minutes, once, and 300 to 500 MB of disk space.");
+            fe10ui::hint("Want to play the original? You can turn it off in the mod menu at any time.");
+        }
+        if (gWin == FE10_WIN_PACK) return;
+        if (gWin == FE10_WIN_ALL) {
+            fe10ui::gap(6);
+            fe10ui::heading("Mod folder (optional)");
+        }
         fe10ui::text("In this folder you can put your mods, for example:");
         fe10ui::hint("- HD texture pack: used right from this folder, no extra disk space.");
         fe10ui::hint("- Your Fire Emblem HD Movie Collection Blu-ray (ISO, BDMV folder, M2TS, MKV, MP4 or ZIP, without copy "
@@ -679,13 +687,13 @@ void fe10_modbuild_options(void) {
     }
     const std::string dir = modFolder();
     ImGui::BeginDisabled(gChoosing.load());
-    if (fe10ui::button(dir.empty() ? (gMoviesOnly ? "Choose Folder..." : "Choose Mod Folder...") : "Change Folder...", fe10ui::Secondary) || fe10ui::autoPress("mods"))
+    if (fe10ui::button(dir.empty() ? (gWin == FE10_WIN_MOVIES ? "Choose Folder..." : "Choose Mod Folder...") : "Change Folder...", fe10ui::Secondary) || fe10ui::autoPress("mods"))
         if (!gChoosing.exchange(true) && !getenv("FE10_SETUP_PICK_MODS"))
-            fe10_pick_folder_async(gMoviesOnly ? "Choose the folder with your Blu-ray files"
+            fe10_pick_folder_async(gWin == FE10_WIN_MOVIES ? "Choose the folder with your Blu-ray files"
                                                : "Choose the folder with your HD texture pack or your Blu-ray files");
     ImGui::EndDisabled();
     if (dir.empty()) return;
-    if (!gMoviesOnly) {
+    if (gWin != FE10_WIN_MOVIES) {
         ImGui::SameLine();
         if (fe10ui::button("Remove", fe10ui::Secondary)) {
             setFolder("");
@@ -695,7 +703,7 @@ void fe10_modbuild_options(void) {
     const Found f = found();
     fe10ui::path(dir.c_str());
     if (f.dir.empty()) fe10ui::hint("Looking into the folder...");
-    else if (gMoviesOnly) fe10ui::hint(f.videos.empty() ? "No videos in it yet." : ("Found: " + f.videos).c_str());
+    else if (gWin == FE10_WIN_MOVIES) fe10ui::hint(f.videos.empty() ? "No videos in it yet." : ("Found: " + f.videos).c_str());
     else if (f.textures.empty() && f.videos.empty()) fe10ui::hint("Nothing for the game in it yet.");
     else
         fe10ui::hint(("Found: " + std::string(f.textures.empty() ? "" : "HD textures") +
@@ -703,20 +711,21 @@ void fe10_modbuild_options(void) {
                          .c_str());
 }
 bool fe10_modbuild_wanted(void) {
-    if (gMoviesOnly) return !found().videos.empty();
-    return gPackWant || !modFolder().empty(); }
+    if (gWin == FE10_WIN_MOVIES) return !found().videos.empty();
+    return (gPackWant && gWin != FE10_WIN_FOLDER) || (!modFolder().empty() && gWin != FE10_WIN_PACK);
+}
 bool fe10_modbuild_start(void) {
     const std::string dir = modFolder();
     bool movies = false;
-    if (!dir.empty()) {
+    if (!dir.empty() && gWin != FE10_WIN_PACK) {
         Found f = found();
         if (f.dir.empty()) f = look(dir);   /* Start was pressed before the first look was over */
-        if (!gMoviesOnly && f.textures != fe10_setting("textures.hd_folder", "")) fe10_mods_hd_folder_set(f.textures.c_str());
+        if (gWin != FE10_WIN_MOVIES && f.textures != fe10_setting("textures.hd_folder", "")) fe10_mods_hd_folder_set(f.textures.c_str());
         movies = !f.videos.empty();
         fprintf(stderr, "fe10-modbuild: mod folder %s: textures %s, videos %s\n", dir.c_str(),
                 f.textures.empty() ? "-" : f.textures.c_str(), movies ? f.videos.c_str() : "-");
     }
-    const bool pack = gPackWant && !gMoviesOnly;
+    const bool pack = gPackWant && (gWin == FE10_WIN_ALL || gWin == FE10_WIN_PACK);
     for (int i = 0; i < kPack; i++) gSteps[i].want = pack;
     gSteps[kPack].want = movies;
     gMoviesFrom = dir;
@@ -807,14 +816,18 @@ int fe10_modbuild_movies(void) {
 }
 int fe10_modbuild_open(void) { return gOpen.load(); }
 bool fe10_modbuild_choosing(void) { return gChoosing.load(); }
-void fe10_modbuild_show(bool movies) {
+bool fe10_modbuild_have_pack(void) {
+    std::error_code ec;
+    for (const char* m : {"sharp-font", "button-icons", "refined-props", "battle-models"})
+        if (!fs::is_directory(fs::path(fe10_mods_dir()) / m, ec)) return false;
+    return true;
+}
+void fe10_modbuild_show(int win) {
     fe10_modbuild_done();
-    if (gPhase.load() == 0) gMoviesOnly = movies, lookAgain();
-    if (gPhase.load() == 0) {   /* ticked when a part of the pack is missing */
-        std::error_code ec;
-        gPackWant = false;
-        for (const char* m : {"sharp-font", "button-icons", "refined-props", "battle-models"})
-            gPackWant |= !fs::is_directory(fs::path(fe10_mods_dir()) / m, ec);
+    if (gPhase.load() == 0) {
+        gWin = win;
+        gPackWant = win == FE10_WIN_PACK;
+        lookAgain();
     }
     gOpen = true;
 }

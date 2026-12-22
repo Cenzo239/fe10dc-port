@@ -275,7 +275,7 @@ How to start
      - a mod folder (optional): put your HD texture pack (Dolphin format) or your Blu-ray
        "Fire Emblem HD Movie Collection" into it (ISO, BDMV folder, M2TS, MKV, MP4 or a ZIP
        of the disc, without copy protection)
-     Press Start, the rest runs by itself. The mod menu (F1) has "HD Pack and Mod Folder"
+     Press Start, the rest runs by itself. The mod menu (F1) has "Generate HD Pack" and "Set Mod Folder"
      for later.
   Later starts go straight to the game.
 

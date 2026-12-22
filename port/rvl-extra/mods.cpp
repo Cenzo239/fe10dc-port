@@ -781,7 +781,9 @@ void menu() {
                 if (!gGenStatus.empty()) ImGui::TextDisabled("%s", gGenStatus.c_str());
                 else if (!can && gGenState != 1) ImGui::TextDisabled("%s", why);
             }
-            if (ImGui::Button("HD Pack and Mod Folder...")) fe10_modbuild_show();
+            if (ImGui::Button("Set Mod Folder...")) fe10_modbuild_show(FE10_WIN_FOLDER);
+            ImGui::SameLine();
+            if (ImGui::Button(fe10_modbuild_have_pack() ? "Regenerate HD Pack..." : "Generate HD Pack...")) fe10_modbuild_show(FE10_WIN_PACK);
             if (ImGui::Button("Rescan mods folder")) {
                 rescanMods();
                 changed = true;
@@ -956,7 +958,7 @@ void fe10_mods_frame(void) {
     fe10_gamemenu_frame(ui);
     applyGraphics();
     if (ui) menu();
-    if (ui) fe10_modbuild_frame();   /* "HD Pack and Mod Folder" window (modbuild.cpp) */
+    if (ui) fe10_modbuild_frame();   /* "Generate HD Pack", "Set Mod Folder" ... window (modbuild.cpp) */
     if (ui) turboBadge();
     if (ui) crashBadge();
     if (ui) fe10_touch_draw();   /* touch overlay (touch.cpp), above the game and the menu */
@@ -1169,7 +1171,7 @@ static void rowBluray(GRows& r) {
     const bool busy = st == FE10_BUILD_RUNNING || st == FE10_BUILD_MOVIES;
     if (!busy && fe10_modbuild_movies() == 10) return;
     r.push_back(grow_action(busy ? "Import HD Movies (working ...)" : "Import HD Movies from Blu-ray", [] {
-        fe10_modbuild_show(true);
+        fe10_modbuild_show(FE10_WIN_MOVIES);
         fe10_menu_sound("SFX_SYS_SELECT1");
     }, busy ? "Shows how far it is. Each movie is used as soon as it is done."
             : "Converts the movies of your own Blu-ray \"Fire Emblem HD Movie Collection\" for the game."));
@@ -1256,10 +1258,14 @@ void fe10_rows_mods(GRows& r) {
         any = true;
     }
     if (!any) r.push_back(grow_info("No mods in " + gModsDir));
-    r.push_back(grow_action("HD Pack and Mod Folder", [] {
-        fe10_modbuild_show();
+    r.push_back(grow_action(fe10_modbuild_have_pack() ? "Regenerate HD Pack" : "Generate HD Pack", [] {
+        fe10_modbuild_show(FE10_WIN_PACK);
         fe10_menu_sound("SFX_SYS_SELECT1");
-    }, "Generates the HD pack from your disc, and takes a folder with your HD texture pack or your Blu-ray."));
+    }, "Battle models, sharp fonts, button icons and other improved 3D models, made from your game."));
+    r.push_back(grow_action("Set Mod Folder", [] {
+        fe10_modbuild_show(FE10_WIN_FOLDER);
+        fe10_menu_sound("SFX_SYS_SELECT1");
+    }, "The folder with your HD texture pack or your Blu-ray."));
     r.push_back(grow_action("Open mods folder", [] {
         fe10_texpack_open_mods_dir();
         fe10_menu_sound("SFX_SYS_SELECT1");

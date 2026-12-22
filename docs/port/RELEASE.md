@@ -78,7 +78,7 @@ Then a page with a progress row each for the game files (dtk unpacks an image in
 bundled `tools/mods/build_all.py`, output in `<user folder>/mods`). While only movies are left,
 **Play Now** starts the game and they go on in the background; a conversion that was broken off
 goes on at the next start (`mods.movies_pending`). `mods.setup=done` in settings.ini keeps the page from
-coming back. The mod menu has **HD Pack and Mod Folder** with the same choices for later.
+coming back. The mod menu has **Generate HD Pack** and **Set Mod Folder** for later.
 
 Test hooks: `FE10_SETUP_PICK=<path>` and `FE10_SETUP_PICK_MODS=<folder>` instead of the file dialogs,
 `FE10_SETUP_AUTO=disc,mods,start` (also folder, nopack, play, cancel, go, again) presses buttons
