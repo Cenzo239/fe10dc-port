@@ -89,7 +89,7 @@ def main():
             log = open(os.path.join(work, name + ".log"), "w", encoding="utf-8")
             e = dict(os.environ, **env)
             e["PYTHONIOENCODING"] = "utf-8"
-            cmd = [sys.executable, os.path.join(HERE, tool), out, "--files", a.files, "--only", ",".join(lst)]
+            cmd = [sys.executable, "-B", os.path.join(HERE, tool), out, "--files", a.files, "--only", ",".join(lst)]
             procs.append((name, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=e), log, out))
         # progress: finished model folders (a folder appears when its first motion is written;
         # count only the ones of finished parts plus the folders of running parts minus one)
