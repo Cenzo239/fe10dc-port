@@ -656,7 +656,8 @@ void fe10_modbuild_options(void) {
     if (fe10ui::autoPress("nopack")) gPackWant = false;
     fe10ui::checkbox("Generate HD Pack", &gPackWant);
     fe10ui::text("Battle models on the map: see every unit in full battle detail!");
-    fe10ui::hint("Plus sharp fonts, button icons and other improved 3D models. Takes 10 to 25 minutes, once.");
+    fe10ui::hint("Plus sharp fonts, button icons and other improved 3D models.");
+    fe10ui::hint("Takes 10 to 25 minutes, once, and 300 to 500 MB of disk space.");
     fe10ui::gap(6);
     fe10ui::heading("Mod folder (optional)");
     fe10ui::hint("Put in your HD texture pack or your Blu-ray \"Fire Emblem HD Movie Collection\".");

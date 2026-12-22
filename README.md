@@ -36,7 +36,8 @@ On the first start one window asks for everything, then **Start** does the rest:
 
 - **Your game:** ISO, WBFS, RVZ, WIA, CISO, GCZ or an extracted disc folder.
 - **Generate HD Pack:** battle models on the map, so your units appear in full battle detail right on the map, plus
-  sharp fonts, button icons and other improved 3D models. Takes 10 to 25 minutes, once.
+  sharp fonts, button icons and other improved 3D models. Takes 10 to 25 minutes, once,
+  and 300 to 500 MB of disk space.
 - **Mod folder** (optional): put in your HD texture pack (Dolphin format) or your Blu-ray
   *Fire Emblem HD Movie Collection* (ISO, BDMV folder, M2TS, MKV, MP4 or ZIP, without copy protection).
 
