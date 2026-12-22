@@ -49,6 +49,7 @@
 #include <vector>
 
 #include "fe10/mods.h"
+#include "fe10/setup.h"
 #if defined(__linux__) && __has_include("fe10/filedialog.h")
 #include "fe10/filedialog.h"
 #define FE10_HAVE_PORTAL 1
@@ -237,11 +238,15 @@ std::string sourceDir() {
     for (std::string d = exeDir(); !d.empty(); d = parent(d)) c.push_back(d);
     for (const std::string& d : c)
         if (exists(d + "/" + kScript)) return d;
-    return "";
+    /* a release: the builder it ships (modbuild.cpp) */
+    std::string b = fe10_modbuilder_dir();
+    return !b.empty() && exists(b + "/" + kScript) ? b : "";
 }
 /* Python 3: the command (Windows "py" needs "-3" after it) */
 std::vector<std::string> python(const std::string& src) {
     if (const char* e = getenv("FE10_MODS_PYTHON"); e && *e) return {e};
+    if (src == fe10_modbuilder_dir())   /* a release ships its own Python (-B: no .pyc files into the package) */
+        if (std::string b = fe10_modbuilder_python(); exists(b)) return {b, "-B", "-E", "-s", "-X", "utf8"};
 #ifdef _WIN32
     if (exists(src + "\\build\\venv\\Scripts\\python.exe")) return {src + "\\build\\venv\\Scripts\\python.exe"};
     char found[MAX_PATH];
