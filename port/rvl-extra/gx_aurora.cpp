@@ -238,13 +238,11 @@ extern "C" {
 
 /* ---- lifecycle (host_main.cpp / os_rvl.cpp) ---- */
 extern void (*fe10_on_dcflush)(const void*, uint32_t);  /* os_rvl.cpp */
-/* Fast forward (FE10_FAST, test runs): draws wait for their pipeline. Aurora compiles new
-   pipelines on a worker thread and drops a draw whose pipeline is not ready yet; in normal play
-   that is a frame or two at real time, but in fast forward the game runs many frames per
-   wall-clock frame and a whole battle scene can pass before the warm-up (slow when the Dawn
-   shader cache is cold or locked by a parallel run) has built its pipelines: the drawn frames
-   then showed only the clear colour (flat blue / red battle in 1-6, docs/port/P4_GFX.md
-   "Render skipping"). Normal play keeps the asynchronous compile (no stutter). */
+extern "C" void (*fe10_on_mem_free)(const void* p, u32 size);  /* os_mem.c */
+static void onMemFree(const void* p, u32 size);
+/* Fast forward (FE10_FAST, test runs): draws wait for their pipeline while they are recorded.
+   Normal play waits too, but on Aurora's render thread, with all pipelines of the frame compiling
+   side by side (aurora patch 0008); here the simpler wait keeps test runs in step. */
 static void drawsBlockingForFast() {
     static const bool fast = [] { const char* f = getenv("FE10_FAST"); return f && atoi(f) > 0; }();
     if (fast) AuroraSetDrawsBlocking(true);
@@ -285,6 +283,7 @@ int fe10_gfx_setup_frame(void (*draw)(void)) {
 int fe10_gfx_init(int argc, char** argv) {
     if (getenv("FE10_HEADLESS")) return 0;
     fe10_on_dcflush = onFlush;
+    fe10_on_mem_free = onMemFree;
     if (gSetupWindow) {
         /* after the setup pages: the window becomes the game's (size, fullscreen setting) */
         gSetupWindow = false;
@@ -749,8 +748,10 @@ static u32 gameHeapRest(const void* p_) {
 namespace {
 struct Extent { u32 size; int frame; };
 std::map<uintptr_t, Extent> gExtents;
+std::mutex gArrMu;   /* gExtents, gBases: draws and frees come from different game threads */
 }
 extern "C" void fe10_gx_array_extent(const void* p, u32 size) {
+    std::lock_guard lk{gArrMu};
     if (gExtents.size() > 4096) gExtents.clear();
     gExtents[(uintptr_t)p] = {size, gFrameNo};
 }
@@ -763,24 +764,21 @@ static u32 extentRest(const void* p_) {
     if (it->second.frame < gFrameNo - 1 || p >= it->first + it->second.size) return 0;
     return (u32)(it->first + it->second.size - p);
 }
+static u32 gFreeSerial;   /* onMemFree: sizes cached before a free are void */
 static u32 arraySize(const void* p) {
     /* Aurora uploads [p, p+size) to its 8 MiB per-frame storage buffer for every array change,
        so the size must be close to the real array: the rest of the heap block holding p (model
        files are game-heap or MEM blocks), capped at 64 KiB; 64 KiB outside the heaps.
-       Cached per frame (blocks do not move while a frame is drawn). */
+       Cached per frame, until a block is freed. */
     constexpr u32 kCap = 0x40000;
-    struct Ent { const void* p; int frame; u32 size; };
+    struct Ent { const void* p; int frame; u32 serial, size; };
     static Ent cache[512];
     Ent& e = cache[((uintptr_t)p >> 2) & 511];
-    if (e.p == p && e.frame == gFrameNo) return e.size;
-    if (const u32 x = extentRest(p)) {   /* exact, from the game code that filled the array */
-        e = {p, gFrameNo, x};
-        return x;
-    }
+    if (e.p == p && e.frame == gFrameNo && e.serial == gFreeSerial) return e.size;
     u32 r = gameHeapRest(p);
     if (r == 0) r = fe10_mem_rest(p);
     const u32 sz = (r == 0 || r > kCap) ? kCap : r;
-    e = {p, gFrameNo, sz};
+    e = {p, gFrameNo, gFreeSerial, sz};
     return sz;
 }
 /* GXSetArray is deferred to the next draw (GXBegin / GXCallDisplayList): by then every array
@@ -796,6 +794,27 @@ PendArr gPend[GX_VA_MAX_ATTR];
 bool gPendAny;
 std::map<uintptr_t, int> gBases;   /* array base -> last frame it was set */
 }
+/* Before a block is freed (os_mem.c, heapover.cpp). The game frees models in the middle of a frame,
+   for example when a unit leaves the map or changes its model, and a new model often gets the same
+   memory at once. Two things then stretched meshes across the screen for a frame:
+   * Aurora reads vertex arrays, matrices and textures on its own thread, a little after the game
+     issued the draw. On a busy CPU it read the block after it had been cleared or filled again.
+     So the free waits for the draws issued before it.
+   * The array bases of the old model (this or the previous frame) cut the arrays of the new one
+     short (flushArrays). So they are forgotten here. */
+static void onMemFree(const void* p, u32 size) {
+    AuroraGXWaitDraws();
+    std::lock_guard lk{gArrMu};
+    gFreeSerial++;
+    if (!p) {   /* a whole heap */
+        gBases.clear();
+        gExtents.clear();
+        return;
+    }
+    const uintptr_t lo = (uintptr_t)p;
+    gBases.erase(gBases.lower_bound(lo), gBases.lower_bound(lo + size));
+    gExtents.erase(gExtents.lower_bound(lo), gExtents.lower_bound(lo + size));
+}
 static void flushArrays() {
     if (!gPendAny) return;
     gPendAny = false;
@@ -805,12 +824,14 @@ static void flushArrays() {
         a.dirty = false;
         u32 size = 0;
         if (a.data) {
-            size = arraySize(a.data);
+            std::lock_guard lk{gArrMu};
+            const u32 exact = extentRest(a.data);   /* known extent: no guess, no neighbour bound */
+            size = exact ? exact : arraySize(a.data);
             const uintptr_t p = (uintptr_t)a.data;
             auto it = gBases.lower_bound(p + (a.stride ? a.stride : 1));
             while (it != gBases.end() && it->second < gFrameNo - 1) it = gBases.erase(it);   /* stale */
             static const bool nb = getenv("FE10_ARRAY_NOBOUND") != nullptr;   /* testing: heap-block bound only */
-            if (!nb && it != gBases.end() && it->first - p < size) size = (u32)(it->first - p);
+            if (!nb && !exact && it != gBases.end() && it->first - p < size) size = (u32)(it->first - p);
         }
         static const char* const traceArr = getenv("FE10_TRACE_ARR");
         if (const char* ta = traceArr; ta && gFrameNo >= atoi(ta))
@@ -826,6 +847,7 @@ void fe10_GXSetArray(GXAttr attr, const void* data, u8 stride) {
     a = {data, stride, true};
     gPendAny = true;
     if (data) {
+        std::lock_guard lk{gArrMu};
         if (gBases.size() > 200000) gBases.clear();
         gBases[(uintptr_t)data] = gFrameNo;
     }

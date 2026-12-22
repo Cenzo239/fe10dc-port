@@ -205,6 +205,8 @@ void* MEMAllocFromExpHeapEx(MEMiHeapHead* heap, u32 size, s32 align) {
     unlock_(heap);
     return p;
 }
+/* set by gx_aurora.cpp: called before a block [p, p+size) is freed (NULL: a whole game heap) */
+void (*fe10_on_mem_free)(const void* p, u32 size);
 void MEMFreeToExpHeap(MEMiHeapHead* heap, void* p) {
     heap = (MEMiHeapHead*)W(heap);
     p = W(p);
@@ -215,6 +217,7 @@ void MEMFreeToExpHeap(MEMiHeapHead* heap, void* p) {
         OSReport("fe10: MEMFreeToExpHeap: %p is not a used block of heap %p\n", p, heap);
         return;
     }
+    if (fe10_on_mem_free) fe10_on_mem_free(p, b->size);
     lock_(heap);
     lunlink(&e->used, b);
     b->state = 0;

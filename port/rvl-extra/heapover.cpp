@@ -35,6 +35,7 @@ typedef struct MEMiHeapHead MEMiHeapHead;
 MEMiHeapHead* MEMCreateExpHeapEx(void* start, uint32_t size, uint16_t opt);
 void* MEMAllocFromExpHeapEx(MEMiHeapHead* heap, uint32_t size, int32_t align);
 void MEMFreeToExpHeap(MEMiHeapHead* heap, void* p);
+extern void (*fe10_on_mem_free)(const void* p, uint32_t size);   /* os_mem.c */
 }
 
 namespace {
@@ -109,8 +110,13 @@ extern "C" void* fe10_heap_overflow_alloc(void* heap, uint32_t size) {
     return p;
 }
 
-/* rJ fn_80078E24 (free): 1 if the block (its header) came from the overflow region */
+/* rJ fn_80078E24 (free): 1 if the block (its header) came from the overflow region. Called first
+   for every block the game frees, so the hook of the renderer covers the game heaps too. */
 extern "C" int fe10_heap_overflow_free(void* header) {
+    if (fe10_on_mem_free && header) {
+        const int32_t n = ((const Block*)header)->size;   /* negative while in use (game heaps) */
+        fe10_on_mem_free((const Block*)header + 1, (uint32_t)(n < 0 ? -n : n));
+    }
     std::lock_guard<std::mutex> g(gMu);
     Block* b = (Block*)header;
     if (!gHeap || !b || b->heap != kLo) return 0;
@@ -125,6 +131,7 @@ extern "C" int fe10_heap_overflow_free(void* header) {
 /* rJ fn_800785FC (heap create at `heap`): blocks lent to an old heap at that address die
    with it */
 extern "C" void fe10_heap_overflow_drop(void* heap) {
+    if (fe10_on_mem_free) fe10_on_mem_free(nullptr, 0);
     std::lock_guard<std::mutex> g(gMu);
     if (!gHeap || gBlocks.empty()) return;
     uint32_t h = wii(heap);
