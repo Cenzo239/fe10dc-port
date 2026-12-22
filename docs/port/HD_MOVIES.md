@@ -1,7 +1,7 @@
 # Your own movies (HD cutscenes)
 
 The game can show your own video files in place of the cutscenes on the disc. Picture
-and sound come from your file; subtitles, length and skipping stay the game's own. The port comes with no
+and sound come from your file; length and skipping stay the game's own, and so do the English subtitles. The port comes with no
 videos; use files you made from your own copies.
 
 ## Installing
@@ -24,8 +24,10 @@ movie starts, so no restart is needed.
 - **Textures > Movies** switches between Original and HD, also in the middle of a movie. The
   Original/HD compare key (F2) includes the movies.
 - **Textures > Movie sound**: *Video* (default) plays the sound of your file, *Game* the original
-  sound under your picture. Subtitles are always those of the game, so this is the switch for a
-  video in another language.
+  sound under your picture.
+- **Textures > Movie subtitles**: the game's own English subtitles for the story movies (`s1`, `s3`,
+  `s4`, `s6`, `s6_2`, `s7`, `s8`; the others have none). *Auto* (default) shows them with
+  replacement movies, which may be in another language, *On* also with the original movies.
 
 ## The files
 
@@ -93,6 +95,11 @@ colour information counts as BT.709 from 720 lines up, else BT.601.
 The sound is decoded with libopus and replaces the samples of each THP frame right after the
 game's audio decoder (`fn_802358B8`), at the movie's own sample rate. Volume, fades and the timing
 of the pictures work on it as before.
+
+The subtitles are pictures on the disc (`Movie/Caption/e_*.cms`) with a list of times
+(`Movie/caption_data.bin`), shown by the game's process `MovieCaption`. Its draw function asks
+`port/rvl-extra/moviesubs.cpp`, which switches them and redraws a line at four times the size with
+sharp edges when a replacement movie runs.
 
 libvpx is compiled as portable C, without its assembly, so that no platform needs an extra tool.
 `-DFE10_HD_MOVIES=OFF` builds the port without the decoder.

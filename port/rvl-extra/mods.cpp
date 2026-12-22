@@ -1156,6 +1156,9 @@ void fe10_rows_textures(GRows& r) {
     r.push_back(grow_choice("   Movie sound", "textures.movie_sound", {"video", "game"}, {"Video", "Game"},
                             "The sound of the replacement movie, or the game's own. A video without sound always "
                             "plays with the game's.", "video"));
+    r.push_back(grow_choice("   Movie subtitles", "textures.movie_subtitles", {"auto", "on", "off"}, {"Auto", "On", "Off"},
+                            "The game's English subtitles for the story movies. Auto: with replacement movies only.",
+                            "auto"));
 }
 
 void fe10_rows_mods(GRows& r) {

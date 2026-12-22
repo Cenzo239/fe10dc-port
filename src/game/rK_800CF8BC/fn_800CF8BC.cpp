@@ -134,6 +134,11 @@ void fn_800068EC(void*, void*, int);
 void fn_80006A64(void*, Tex*, int);
 u16 fn_80305DF8(Tex*);
 u16 fn_80305E0C(Tex*);
+#if TARGET_PC
+void* fn_80305DEC(Tex*);   /* GXGetTexObjData */
+u32 fn_80305E20(Tex*);     /* GXGetTexObjFmt */
+int fe10_movie_subtitle(void* obj, const void* texels, int w, int h, int fmt);   /* fe10/hdmovie.h */
+#endif
 void fn_8007E154();
 void fn_8007E164();
 void fn_8007E4E4(f32, f32, f32, f32);
@@ -577,6 +582,9 @@ void fn_800D0E70(CapProc* p) {
 }
 
 static inline void ImgDraw(Img* i, u8 a) {
+#if TARGET_PC   /* host: subtitles can be switched off, and are sharpened over a replacement movie */
+    if (!fe10_movie_subtitle(&i->t, fn_80305DEC(&i->t), i->w, i->h, (int)fn_80305E20(&i->t))) return;
+#endif
     fn_8007E154();
     fn_8007E4E4(0.0f, 0.0f, 9.0f, 1.0f);
     fn_8007E7DC(0xFF);

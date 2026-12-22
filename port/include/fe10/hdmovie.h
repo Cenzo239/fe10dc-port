@@ -17,6 +17,12 @@ int fe10_hdmovie_planes(int frame, void** y, void** u, void** v, int* w, int* h)
 /* THP audio decode of frame `frame`: replaces the n decoded samples (s16 pairs, right first, rate
    in Hz) by the file's sound for that time. Leaves them alone when the original is to be heard. */
 void fe10_hdmovie_audio(int frame, void* pairs, unsigned n, unsigned rate);
+/* 1 while the running movie is shown from a replacement file */
+int fe10_hdmovie_active(void);
+/* A subtitle line of the disc is about to be drawn (moviesubs.cpp): obj = its GXTexObj, which may be
+   exchanged for a sharper picture of the same line; texels, w, h, fmt describe the one in it.
+   Returns 0 when subtitles are off. */
+int fe10_movie_subtitle(void* obj, const void* texels, int w, int h, int fmt);
 
 #ifdef __cplusplus
 }

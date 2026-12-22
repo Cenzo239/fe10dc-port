@@ -660,6 +660,9 @@ int fe10_hdmovie_planes(int frame, void** y, void** u, void** v, int* w, int* h)
     *h = p->h;
     return 1;
 }
+int fe10_hdmovie_active(void) {
+    return gMovie && strcmp(fe10_setting("textures.movies", "hd"), "original") != 0 && gMovie->playable();
+}
 void fe10_hdmovie_audio(int frame, void* pairs, unsigned n, unsigned rate) {
     if (!gMovie || frame < 0 || !n || rate < 8000 || rate > 48000 || !gMovie->playable()) return;
     if (strcmp(fe10_setting("textures.movies", "hd"), "original") == 0 ||
@@ -675,5 +678,6 @@ void fe10_hdmovie_open(const char*, const float*) {}
 void fe10_hdmovie_close(void) {}
 int fe10_hdmovie_planes(int, void**, void**, void**, int*, int*) { return 0; }
 void fe10_hdmovie_audio(int, void*, unsigned, unsigned) {}
+int fe10_hdmovie_active(void) { return 0; }
 }
 #endif
