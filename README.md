@@ -38,8 +38,10 @@ On the first start one window asks for everything, then **Start** does the rest:
 - **Generate HD Pack:** battle models on the map, so your units appear in full battle detail right on the map, plus
   sharp fonts, button icons and other improved 3D models. Takes 10 to 25 minutes, once,
   and 300 to 500 MB of disk space.
-- **Mod folder** (optional): put in your HD texture pack (Dolphin format) or your Blu-ray
-  *Fire Emblem HD Movie Collection* (ISO, BDMV folder, M2TS, MKV, MP4 or ZIP, without copy protection).
+- **Mod folder** (optional): in this folder you can put your mods, for example
+  - an HD texture pack (Dolphin format): used right from this folder, no extra disk space
+  - your *Fire Emblem HD Movie Collection* Blu-ray (ISO, BDMV folder, M2TS, MKV, MP4 or ZIP, without copy
+    protection): the game's movies are cut out and converted, which needs about 900 MB of extra disk space
 
 **F11** switches between window and fullscreen.
 

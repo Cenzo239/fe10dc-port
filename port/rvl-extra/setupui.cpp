@@ -168,7 +168,7 @@ void beginPanel(const char* title, bool wholeWindow) {
     const float s = scale();
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
     const ImGuiWindowFlags fl = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
-    const ImVec2 size(std::min(880 * s, ds.x - 24 * s), std::min(672 * s, ds.y - 24 * s));
+    const ImVec2 size(std::min(880 * s, ds.x - 24 * s), std::min(736 * s, ds.y - 24 * s));
     if (wholeWindow) {
         ImGui::PushStyleColor(ImGuiCol_WindowBg, kBack);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);

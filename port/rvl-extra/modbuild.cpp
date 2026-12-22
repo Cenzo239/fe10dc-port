@@ -671,8 +671,10 @@ void fe10_modbuild_options(void) {
         fe10ui::hint("Takes 10 to 25 minutes, once, and 300 to 500 MB of disk space.");
         fe10ui::gap(6);
         fe10ui::heading("Mod folder (optional)");
-        fe10ui::hint("Put in your HD texture pack or your Blu-ray \"Fire Emblem HD Movie Collection\".");
-        fe10ui::hint("Blu-ray as ISO, BDMV folder, M2TS, MKV, MP4 or ZIP, without copy protection.");
+        fe10ui::text("In this folder you can put your mods, for example:");
+        fe10ui::hint("- HD texture pack: used right from this folder, no extra disk space.");
+        fe10ui::hint("- Your Fire Emblem HD Movie Collection Blu-ray (ISO, BDMV folder, M2TS, MKV, MP4 or ZIP, without copy "
+                     "protection): the game's movies are cut out and converted. Needs about 900 MB of extra disk space.");
     }
     const std::string dir = modFolder();
     ImGui::BeginDisabled(gChoosing.load());
