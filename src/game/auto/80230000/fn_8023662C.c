@@ -2,7 +2,7 @@
 M2C_UNK fn_802F69C4(void *);
 extern u8 lbl_80420420[0x200];
 #if TARGET_PC
-void fe10_hdmovie_close(void);
+FE10_PROTO void fe10_hdmovie_close(void);
 #endif
 
 s32 fn_8023662C(void) {

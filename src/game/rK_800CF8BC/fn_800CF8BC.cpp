@@ -152,9 +152,9 @@ u32 fe10_movie_subtitle_tick(int first);                      /* moviesubs.cpp: 
 void fe10_movie_subtitle_next(f32 frames, int line_end);
 /* host: the lines follow the pictures of the movie, not the count of game frames */
 #define CAP_TICK(p, first) fe10_movie_subtitle_tick(first)
-#define CAP_NEXT(d, end) fe10_movie_subtitle_next(d, end)
+#define CAP_NEXT(d, end) fe10_movie_subtitle_next(d, end);
 #else
-#define CAP_TICK(p, first) (p->t + 1)
+#define CAP_TICK(p, first) p->t + 1   /* no extra tokens for MWCC (tools/port/ppcheck.py) */
 #define CAP_NEXT(d, end)
 #endif
 void fn_8007E154();
@@ -623,7 +623,7 @@ void fn_800D0EE0(CapProc* p) {
     Cap* c = p->cap;
     f32 d = c->x10 / 16.666666f;
     if (d <= (f32)(p->t = CAP_TICK(p, 0))) {
-        CAP_NEXT(d, 1);
+        CAP_NEXT(d, 1)
         p->t = 0;
         p->cap++;
         if (p->cap->id >= 0) {
@@ -647,7 +647,7 @@ void fn_800D1124(CapProc* p) {
     Cap* c = p->cap;
     f32 d = c->xC / 16.666666f;
     if (d <= (f32)(p->t = CAP_TICK(p, 0))) {
-        CAP_NEXT(d, 0);
+        CAP_NEXT(d, 0)
         p->t = 0;
         Tex t;
         fn_80006A64(p->o38, &t, p->cap->id);
@@ -672,7 +672,7 @@ void fn_800D1418(CapProc* p) {
     Cap* c = p->cap;
     f32 d = c->x8 / 16.666666f;
     if (d <= (f32)(p->t = CAP_TICK(p, 0))) {
-        CAP_NEXT(d, 0);
+        CAP_NEXT(d, 0)
         p->t = 0;
         Tex t;
         fn_80006A64(p->o38, &t, p->cap->id);
@@ -700,7 +700,7 @@ void fn_800D176C(CapProc* p) {
         if (p->o38 == 0) {
             fn_800068EC(&p->o38, p->o30, 0x2080);
         }
-        CAP_NEXT(c->x4 / 16.666666f, 0);
+        CAP_NEXT(c->x4 / 16.666666f, 0)
         p->t = 0;
         fn_80083B78(p);
     }
