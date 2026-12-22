@@ -54,7 +54,7 @@ REVIEW = {
     "sworder3_r": {"stand_yaw": 45.0}, "sworder3_w": {"stand_yaw": 45.0},   # Lucia, Mia: front-left -> front
     # Danved as Sentinel: battle motions since round 4 (shield over his head: track_euler()), walk clips from the map
     "soldier3_u": {"battle_motions": True, "cloth_held": True},
-    "nesara": {"cape_flight": (25.0, 55.0)},   # Naesala: coat along the back when he flies
+    "nesara": {"cape_on_back": True},   # Naesala: coat along the back
     "mage2_w_s": {"arm_r_rest": True},   # Soren: right arm relaxed when standing (round 4)
     "thief2_s": {"arm_l_from": "thief3_s"},              # Sothe: left arm like Whisper (round 3)
     "kainegis": {"cloth_bind": True},                    # Caineghis: cape hangs straight (round 3)
@@ -199,22 +199,6 @@ def euler_to_m(e):
     ry = [[math.cos(y), 0, math.sin(y)], [0, 1, 0], [-math.sin(y), 0, math.cos(y)]]
     rz = [[math.cos(z), -math.sin(z), 0], [math.sin(z), math.cos(z), 0], [0, 0, 1]]
     return mul(rz, mul(ry, rx))
-
-
-def turn_part(a, b, t):
-    """rotation a turned the part t (0..1) of the way to rotation b"""
-    if t <= 0:
-        return a
-    d = mul(tr(a), b)
-    ang = math.acos(max(-1.0, min(1.0, (d[0][0] + d[1][1] + d[2][2] - 1) / 2)))
-    if t >= 1 or ang < 1e-4 or ang > math.pi - 1e-3:
-        return b if t >= 0.5 else a
-    x, y, z = norm([d[2][1] - d[1][2], d[0][2] - d[2][0], d[1][0] - d[0][1]])
-    c, s = math.cos(ang * t), math.sin(ang * t)
-    k = 1 - c
-    return mul(a, [[c + x * x * k, x * y * k - z * s, x * z * k + y * s],
-                   [x * y * k + z * s, c + y * y * k, y * z * k - x * s],
-                   [x * z * k - y * s, y * z * k + x * s, c + z * z * k]])
 
 
 # ---------------------------------------------------------------- shields
@@ -1021,14 +1005,10 @@ class Retarget:
                     gcorr[gid] = align(wd, nd)
                     rel = mul(gcorr[gid], rel)
             loc = mul(tr(bw[p]), mul(y, rel))   # (joint orient left in: capes were approved like this)
-            fl = getattr(self, "cape_flight", None)
-            if fl and self.b.nodes[p].name != "Hips":
-                # Naesala: flying, his body lies flat and the hanging coat fell over his head; the
-                # further the back leans, the more the coat lies along it (upright: unchanged)
-                up = mul(bw[p], tr(rot(self.brest[p])))[1][1]
-                t = (math.degrees(math.acos(max(-1.0, min(1.0, up)))) - fl[0]) / (fl[1] - fl[0])
-                t = max(0.0, min(1.0, t))
-                loc = turn_part(loc, euler_to_m(self.b.nodes[i].values[3:6]), t * t * (3 - 2 * t))
+            if getattr(self, "cape_on_back", False) and self.b.nodes[p].name != "Hips":
+                # Naesala: the hanging coat stood out sideways and fell over his head when he
+                # flies; at its bind pose it lies along the back in every motion, like on the map
+                loc = euler_to_m(self.b.nodes[i].values[3:6])
             out[i] = euler_xyz(loc)
         # round-2 review (Laura, Zihark...: the head looked 50-60 degrees to the side): the map
         # neck/head motion carries the map model's head turn toward the camera on top of its
@@ -2212,7 +2192,7 @@ def main():
             Retarget.cape_back = float(os.environ.get("BM_CAPE_BACK", REVIEW.get(rvk, {}).get("cape_back", 0.0)))
             Retarget.cape_close = REVIEW.get(rvk, {}).get("cape_close")
             Retarget.cloth_held = bool(REVIEW.get(rvk, {}).get("cloth_held"))   # (round 7: Black Knight, cloth as in round 1)
-            Retarget.cape_flight = REVIEW.get(rvk, {}).get("cape_flight")
+            Retarget.cape_on_back = bool(REVIEW.get(rvk, {}).get("cape_on_back"))
             Retarget.cloth_spread = REVIEW.get(rvk, {}).get("cloth_spread")
             if bkind:
                 rt = Retarget(ms, bs, base, BEAST_JOINTS[bkind], (BEAST_ROOT[bkind], "Hips"))
