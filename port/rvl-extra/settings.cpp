@@ -60,6 +60,21 @@ void mkdirs(const std::string& p) {
 #endif
     }
 }
+#ifdef _WIN32
+/* versions up to 0.2.0 wrote paths in the system's ANSI code page; now they are UTF-8 (windows_app.manifest) */
+std::string fromAnsi(const std::string& s) {
+    if (s.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), (int)s.size(), nullptr, 0) > 0) return s;
+    DWORD cp = 0;
+    if (!GetLocaleInfoW(LOCALE_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER, (LPWSTR)&cp,
+                        sizeof cp / sizeof(WCHAR)))
+        return s;
+    std::wstring w(s.size(), L'\0');
+    w.resize((size_t)MultiByteToWideChar(cp, 0, s.data(), (int)s.size(), &w[0], (int)w.size()));
+    std::string o(w.size() * 3, '\0');
+    o.resize((size_t)WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), &o[0], (int)o.size(), nullptr, nullptr));
+    return o.empty() ? s : o;
+}
+#endif
 void loadLocked() {
     gLoaded = true;
     gEntries.clear();
@@ -69,6 +84,9 @@ void loadLocked() {
     std::string sec = "general";
     while (fgets(buf, sizeof buf, f)) {
         std::string l = trim(buf);
+#ifdef _WIN32
+        l = fromAnsi(l);
+#endif
         if (l.empty() || l[0] == ';' || l[0] == '#') continue;
         if (l[0] == '[') {
             sec = trim(l.substr(1, l.find(']') - 1));
