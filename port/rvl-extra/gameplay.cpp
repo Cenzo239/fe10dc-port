@@ -254,7 +254,7 @@ void idleFrame() {
         }
     }
 }
-/* standing (wait_N, also the wounded stance, kind 2 of fn_800F760C) or selected (twait_N) */
+/* standing: wait_N (kind 0) or twait_N (kind 2, the wounded stance of fn_800F760C) */
 bool idleKind(int kind) {
     static signed char sIdle[0x30];   /* 0 = not looked up yet, 1 = idle, -1 = other */
     if (kind < 0 || kind >= 0x30) return false;

@@ -210,7 +210,7 @@ top right corner while it is on.
 
 Units standing on the map keep their normal tempo while turbo or a scene tempo (`speed.enemy`
 etc.) is on: rE fn_800F7D04 steps every map unit, original map model or battle model, and
-advances idle motions (`wait_N`, `twait_N`, the wounded stance) by the real time since the last game
+advances idle motions (`wait_N` and `twait_N`, the wounded stance) by the real time since the last game
 frame (`fe10_map_idle_step`, gameplay.cpp) instead of one frame. Walking, attacks and everything
 else run at the turbo speed. At normal speed and in `FE10_FAST` runs the step is exactly one
 frame. `FE10_TRACE_IDLE=1` prints the game frames and idle frames per second once a second.
