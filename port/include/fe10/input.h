@@ -63,6 +63,8 @@ uint32_t fe10_input_actions(void);      /* bit per FE10_ACT_* held (PAN_* also a
 int fe10_input_capturing(void);         /* 1: "Change Control" waits for an input or its release */
 int fe10_input_turbo(void);             /* turbo active right now */
 float fe10_input_turbo_factor(void);  /* 0 = "Max" (fast forward) */
+int fe10_input_sped_up(void);           /* turbo or a scene tempo above 1x is on (also while a held
+                                           button pauses it); 0 in FE10_FAST test runs */
 void fe10_os_set_fast(int on);          /* os_rvl.cpp: fast forward (FE10_FAST) */
 int fe10_os_fast(void);
 

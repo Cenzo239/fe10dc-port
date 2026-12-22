@@ -212,6 +212,67 @@ void stepEnemySpeed(float cur) {
 }
 } // namespace
 
+/* ---- standing map units keep their normal tempo while the game is sped up ----
+   Turbo and the scene tempos run the console clock faster, so the game computes more frames per
+   second and every animation speeds up with it. The idle motions of the map units (original map
+   models and battle models alike: both are stepped by rE fn_800F7D04) are advanced by real time
+   instead: gIdleStep is the part of a normal 1/59.94 s frame that passed on the host since the
+   last game frame. Measured, not 1 / factor, so it also fits "Max" and a computer that does not
+   reach the chosen factor. Exactly 1 at normal speed and in FE10_FAST runs. */
+extern "C" uint8_t* fn_800F0AA8(int kind);   /* map motion record: +0 name, +4 file name (big-endian file data) */
+namespace {
+float gIdleStep = 1.f;
+bool gIdleTrace = getenv("FE10_TRACE_IDLE") != nullptr;
+void idleFrame() {
+    using clk = std::chrono::steady_clock;
+    static clk::time_point sLast;
+    static bool sWas;
+    static double sOwed;   /* frames of real time not played yet: evens out frames that come in bursts */
+    clk::time_point now = clk::now();
+    double dt = std::chrono::duration<double>(now - sLast).count() * 60000. / 1001.;
+    sLast = now;
+    bool fast = fe10_input_sped_up() != 0;
+    if (!fast || !sWas) {
+        gIdleStep = 1.f;
+        sOwed = 0.;
+    } else {
+        sOwed += dt;
+        if (sOwed > 2.) sOwed = 2.;   /* a loading pause is not caught up */
+        gIdleStep = (float)(sOwed < 1. ? sOwed : 1.);   /* never faster than the original's one frame */
+        sOwed -= gIdleStep;
+    }
+    sWas = fast;
+    if (gIdleTrace) {
+        static clk::time_point sT0 = now;
+        static int sN;
+        static double sSum;
+        sN++, sSum += gIdleStep;
+        double t = std::chrono::duration<double>(now - sT0).count();
+        if (t >= 1.) {
+            fprintf(stderr, "fe10: idle %.1f game frames/s, idle motions %.1f frames/s\n", sN / t, sSum / t);
+            sT0 = now, sN = 0, sSum = 0.;
+        }
+    }
+}
+/* standing (wait_N, also the wounded stance, kind 2 of fn_800F760C) or selected (twait_N) */
+bool idleKind(int kind) {
+    static signed char sIdle[0x30];   /* 0 = not looked up yet, 1 = idle, -1 = other */
+    if (kind < 0 || kind >= 0x30) return false;
+    if (!sIdle[kind]) {
+        const uint8_t* e = fn_800F0AA8(kind);
+        const char* ga = e ? (const char*)fe10_p32(fe10_ld32(e + 4)) : nullptr;
+        bool idle = kind == 0 || kind == 2 || (ga && (strncmp(ga, "wait", 4) == 0 || strncmp(ga, "twait", 5) == 0));
+        sIdle[kind] = idle ? 1 : -1;
+        if (gIdleTrace) fprintf(stderr, "fe10: map motion %d \"%s\": %s\n", kind, ga ? ga : "", idle ? "idle" : "other");
+    }
+    return sIdle[kind] > 0;
+}
+} // namespace
+extern "C" float fe10_map_idle_step(int kind) {
+    if (gIdleTrace) idleKind(kind);
+    return gIdleStep != 1.f && idleKind(kind) ? gIdleStep : 1.f;
+}
+
 extern "C" {
 /* mods.cpp badge: text of the enemy phase speed badge, 0 = none */
 int fe10_enemy_speed_badge(char* buf, int n) {
@@ -228,6 +289,7 @@ int fe10_enemy_speed_badge(char* buf, int n) {
 void fe10_talk_end(void);
 /* gx/mods frame (game thread): settings into the cache, clock factor for the current scene */
 float fe10_gameplay_frame(void) {
+    idleFrame();
     int dangerBefore = gCfg.danger;
     bool first = gCfgGen.load() == 0;
     refresh();

@@ -208,6 +208,13 @@ up; sound keeps playing at normal pitch. Settings `[speed] turbo_factor = 1.5|2|
 normally and 12 s with Tab held at 3x (including ~4 s start-up). A "Turbo 3x" badge shows in the
 top right corner while it is on.
 
+Units standing on the map keep their normal tempo while turbo or a scene tempo (`speed.enemy`
+etc.) is on: rE fn_800F7D04 steps every map unit, original map model or battle model, and
+advances idle motions (`wait_N`, `twait_N`, the wounded stance) by the real time since the last game
+frame (`fe10_map_idle_step`, gameplay.cpp) instead of one frame. Walking, attacks and everything
+else run at the turbo speed. At normal speed and in `FE10_FAST` runs the step is exactly one
+frame. `FE10_TRACE_IDLE=1` prints the game frames and idle frames per second once a second.
+
 ## Level-ups (item 17, 2026-11-19)
 
 Menu section "Game rules", settings.ini `[rules] levelups = original | fixed | max` (default

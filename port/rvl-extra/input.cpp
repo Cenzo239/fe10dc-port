@@ -1252,6 +1252,10 @@ const char* fe10_input_status_glyph(void) {
 int fe10_input_virtual_remote(void) { return gLayer || fe10_touch_enabled(); }
 int fe10_input_layer(void) { return gLayer ? 1 : 0; }
 int fe10_input_turbo(void) { return gTurboOn ? 1 : 0; }
+int fe10_input_sped_up(void) {
+    static const bool envFast = getenv("FE10_FAST") && atoi(getenv("FE10_FAST")) > 0;
+    return !envFast && (gTurboOn || gSceneSpeed.load() > 1.f) ? 1 : 0;
+}
 /* game thread, every frame: clock factor of the mod menu's per-scene tempo (battle, enemy
    phase, windows); the turbo key wins while it is held */
 void fe10_input_set_scene_speed(float f) {
