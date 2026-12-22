@@ -34,12 +34,11 @@ To build it yourself instead, see [below](#building-it-yourself).
 
 On the first start one window asks for everything, then **Start** does the rest:
 
-- **Your game:** the disc image (ISO, WBFS, RVZ, WIA, CISO or GCZ) or the extracted disc folder.
-- **Generate HD Pack:** sharp fonts, controller button icons, rounder map props and battle models on the
-  map, made from your own disc. Takes about 10 to 25 minutes, once.
-- **Mod folder** (optional): put your HD texture pack (Dolphin format) or your Blu-ray
-  *Fire Emblem HD Movie Collection* into this folder. The Blu-ray can be an ISO, the disc's folder (BDMV), M2TS,
-  MKV or MP4 files, or a ZIP of the disc, without copy protection.
+- **Your game:** ISO, WBFS, RVZ, WIA, CISO, GCZ or an extracted disc folder.
+- **Generate HD Pack:** battle models on the map, so your units appear in full battle detail right on the map, plus
+  sharp fonts, button icons and other improved 3D models. Takes 10 to 25 minutes, once.
+- **Mod folder** (optional): put in your HD texture pack (Dolphin format) or your Blu-ray
+  *Fire Emblem HD Movie Collection* (ISO, BDMV folder, M2TS, MKV, MP4 or ZIP, without copy protection).
 
 **F11** switches between window and fullscreen.
 

@@ -83,7 +83,7 @@ struct Step {
 Step gSteps[] = {
     {"font", "Sharp fonts", 30},
     {"icons", "Controller button icons", 150},
-    {"props", "Rounder map props", 190},
+    {"props", "Other improved 3D models", 190},
     {"models", "Battle models on the map", 1440},   /* / (cores - 1): packShare() */
     {"movies", "HD movies", 0, false},
 };
@@ -655,13 +655,12 @@ void fe10_modbuild_options(void) {
     if (frames++ % 180 == 0) lookAgain();
     if (fe10ui::autoPress("nopack")) gPackWant = false;
     fe10ui::checkbox("Generate HD Pack", &gPackWant);
-    fe10ui::hint("Sharp fonts, controller button icons, rounder map props and battle models on the map, made from your "
-                 "own game. Takes about 10 to 25 minutes, only once.");
+    fe10ui::text("Battle models on the map: see every unit in full battle detail!");
+    fe10ui::hint("Plus sharp fonts, button icons and other improved 3D models. Takes 10 to 25 minutes, once.");
     fe10ui::gap(6);
     fe10ui::heading("Mod folder (optional)");
-    fe10ui::hint("Put your HD texture pack (Dolphin format) or your Blu-ray \"Fire Emblem HD Movie Collection\" into this "
-                 "folder. The Blu-ray can be an ISO, the disc's folder (BDMV), M2TS, MKV or MP4 files, or a ZIP of the disc, "
-                 "without copy protection. Its movies are converted for the game once.");
+    fe10ui::hint("Put in your HD texture pack or your Blu-ray \"Fire Emblem HD Movie Collection\".");
+    fe10ui::hint("Blu-ray as ISO, BDMV folder, M2TS, MKV, MP4 or ZIP, without copy protection.");
     const std::string dir = modFolder();
     ImGui::BeginDisabled(gChoosing.load());
     if (fe10ui::button(dir.empty() ? "Choose Mod Folder..." : "Change Folder...", fe10ui::Secondary) || fe10ui::autoPress("mods"))

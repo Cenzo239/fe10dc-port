@@ -379,8 +379,8 @@ bool choosePage() {
     const bool busy = work != 0;
     fe10ui::beginPanel("Set Up Radiant Dawn", true);
     fe10ui::heading("Your game");
-    fe10ui::hint("Your own copy of Fire Emblem: Radiant Dawn for the Wii (US version, RFEE01, revision 1): a disc image "
-                 "(ISO, WBFS, RVZ, WIA, CISO or GCZ) or the folder of an extracted disc. It is only read.");
+    fe10ui::hint("Fire Emblem: Radiant Dawn for Wii (US version, revision 1).");
+    fe10ui::hint("ISO, WBFS, RVZ, WIA, CISO, GCZ or an extracted disc folder.");
     ImGui::BeginDisabled(busy);
     bool image = fe10ui::button("Choose Disc Image...", gDisc.empty() ? fe10ui::Primary : fe10ui::Secondary);
     ImGui::SameLine();

@@ -270,8 +270,8 @@ How to start
      signed): More info > Run anyway.
   2. On the first start one window asks for everything:
      - your disc, which is unpacked once (about 3 GB)
-     - Generate HD Pack: sharp fonts, controller button icons, rounder map props and battle
-       models on the map, made from your disc
+     - Generate HD Pack: battle models on the map (your units in full battle detail), plus
+       sharp fonts, button icons and other improved 3D models
      - a mod folder (optional): put your HD texture pack (Dolphin format) or your Blu-ray
        "Fire Emblem HD Movie Collection" into it (ISO, BDMV folder, M2TS, MKV, MP4 or a ZIP
        of the disc, without copy protection)
