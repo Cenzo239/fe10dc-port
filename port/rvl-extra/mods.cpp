@@ -1157,9 +1157,14 @@ void fe10_rows_textures(GRows& r) {
 
 /* below the (last) mod with replacement movies, so that everything about the movies is in one place */
 static void rowsMovies(GRows& r, bool on) {
-    GRow sound = grow_choice("Movie sound", "textures.movie_sound", {"video", "game"}, {"Video", "Game"},
-                             "The sound of the replacement movie, or the game's own. A video without sound always "
-                             "plays with the game's.", "video");
+    /* the Blu-ray has only Japanese sound, the supported disc (US) only English; other videos: unknown */
+    const bool bluray = fe10_modbuild_movies() > 0;
+    GRow sound = grow_choice("Movie sound", "textures.movie_sound", {"video", "game"},
+                             {bluray ? "Japanese" : "Video", "English"},
+                             bluray ? "Japanese: the sound of the Blu-ray. English: the sound of the original game."
+                                    : "Video: the sound of the replacement movie. English: the sound of the original "
+                                      "game, also for a video without sound.", "video");
+    if (!on) sound.cur = 1;   /* the original movies play */
     sound.enabled = on;
     r.push_back(sound);
     r.push_back(grow_choice("Subtitles", "textures.movie_subtitles", {"off", "on"}, {"Off", "On"},
@@ -1215,7 +1220,10 @@ void fe10_rows_mods(GRows& r) {
         row.set = [id, videos](int v) {
             fe10_setting_set(("mods." + id).c_str(), v ? "on" : "off");
             if (videos) {
-                if (v) fe10_setting_set("textures.movies", "hd");
+                if (v) {   /* switched on: with their own sound */
+                    fe10_setting_set("textures.movies", "hd");
+                    fe10_setting_set("textures.movie_sound", "video");
+                }
                 fe10_hdmovie_switch(id.c_str(), v);
             }
             fe10_settings_save();

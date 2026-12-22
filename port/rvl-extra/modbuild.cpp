@@ -730,6 +730,10 @@ bool fe10_modbuild_start(void) {
     gSteps[kPack].want = movies;
     gMoviesFrom = dir;
     if (!pack && !movies) return false;
+    if (movies && !fe10_modbuild_movies()) {   /* the first import: with the Blu-ray's sound */
+        fe10_setting_set("textures.movie_sound", "video");
+        fe10_settings_save();
+    }
     start();
     return true;
 }

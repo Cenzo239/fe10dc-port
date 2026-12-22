@@ -40,7 +40,7 @@ other = hd
 icons = hd
 labels = hd
 movies = hd             ; replacement movies (HD_MOVIES.md)
-movie_sound = video     ; video | game
+movie_sound = video     ; video (menu: Japanese) | game (menu: English)
 movie_subtitles = on    ; on | off
 [mods]
 hd-textures = on        ; one line per mod folder, default on
