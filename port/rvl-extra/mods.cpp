@@ -1159,7 +1159,7 @@ void fe10_rows_textures(GRows& r) {
 static void rowsMovies(GRows& r, bool on) {
     /* the Blu-ray has only Japanese sound, the supported disc (US) only English; other videos: unknown */
     const bool bluray = fe10_modbuild_movies() > 0;
-    GRow sound = grow_choice("Movie sound", "textures.movie_sound", {"video", "game"},
+    GRow sound = grow_choice("Movie language", "textures.movie_sound", {"video", "game"},
                              {bluray ? "Japanese" : "Video", "English"},
                              bluray ? "Japanese: the sound of the Blu-ray. English: the sound of the original game."
                                     : "Video: the sound of the replacement movie. English: the sound of the original "

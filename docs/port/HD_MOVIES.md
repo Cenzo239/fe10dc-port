@@ -24,7 +24,7 @@ Everything about the movies is on the page **Mods** of the mod menu, below the m
 
 - **my-movies** (On / Off) switches between your movies and the original ones, also in the middle of
   a movie (your file is read along unseen while it is off). The Original/HD compare key (F2) includes the movies.
-- **Movie sound**: *Japanese* (default; the Blu-ray has no other language) plays the Blu-ray's sound,
+- **Movie language**: *Japanese* (default; the Blu-ray has no other language) plays the Blu-ray's sound,
   *English* the game's own under the HD picture. For videos that are not from the Blu-ray the first
   choice is called *Video*. Switching the movies on sets it back to the video's sound.
 - **Subtitles**: the game's own English subtitles for the story movies (`s1`, `s3`, `s4`, `s6`,
