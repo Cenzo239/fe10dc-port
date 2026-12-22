@@ -29,6 +29,7 @@
 #include "fe10/mods.h"
 #include "fe10/input.h"
 #include "fe10/setup.h"
+#include "fe10/restart.h"
 #include <SDL3/SDL_video.h>
 #include <filesystem>
 
@@ -573,6 +574,12 @@ static int renderEvery() {
     int s = gSceneEvery.load(std::memory_order_relaxed);
     return s > gRenderEvery ? s : gRenderEvery;
 }
+/* a chapter restart takes the map down (restart.cpp): the last picture stays; at most two seconds */
+static bool restartLeaving() {
+    static int n;
+    n = fe10_restart_leaving() ? n + 1 : 0;
+    return n > 0 && n <= 120;
+}
 static bool renderFrame(int frame) {
     int every = renderEvery();
     return every <= 1 || frame % every == 0 || shotFrame(frame) || fe10_bot_shot_pending() || fe10_lineup_shot_pending();
@@ -609,8 +616,9 @@ void fe10_gfx_frame(void) {
        fast forward a slow host frame, mostly at boot, can let an extra retrace pass, which
        shifts every retrace-timed animation of the run by one; docs/port/P4_GFX.md) */
     if (static bool tr = getenv("FE10_TRACE_RETRACE"); tr) fprintf(stderr, "fe10: frame %d retrace %u\n", sFrames, VIGetRetraceCount());
-    if ((renderEvery() > 1 || gSkipping) && gInFrame) {
-        const bool skip = !renderFrame(sFrames);
+    const bool leaving = restartLeaving();
+    if ((renderEvery() > 1 || gSkipping || leaving) && gInFrame) {
+        const bool skip = leaving || !renderFrame(sFrames);
         if (skip != gSkipping) {
             AuroraSetSkipDraws(skip);
             gSkipping = skip;

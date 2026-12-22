@@ -313,6 +313,11 @@ int fe10_restart_have(int point) {
 }
 int fe10_restart_ready(void) { return fe10_map_free_cursor() && gPending.empty(); }
 
+/* From fe10_restart_go to fe10_restart_dispatch the map's processes are already gone, but the pass
+   of the water height map (fn_80140E68) still runs: it cleared half the picture to the map's
+   background colour, which the terrain otherwise covers (1-9: an orange block for two frames). */
+int fe10_restart_leaving(void) { return !gPending.empty(); }
+
 int fe10_restart_go(int point) {
     if (!fe10_restart_ready() || !fe10_restart_have(point)) return 0;
     std::vector<uint8_t> v;

@@ -28,6 +28,10 @@ A restart is the load of a save that was made at that place.
   0x1F (dispatch after a load) as target. The hook in `fn_800CD5F4` puts the image into the load buffer
   `lbl_804CBFD0`, reads it with `fn_8024BCAC`, and the game enters the chapter as after a load. Options,
   slot number and save counter are kept from the running game.
+- **Picture.** From the restart to the dispatch the last map picture stays (`fe10_restart_leaving`,
+  `gx_aurora.cpp`). The map's processes are gone by then, but the pass of the water height map
+  (`fn_80140E68`) still runs and cleared half the picture to the map's background colour: an orange block
+  for two frames in 1-9 (2026-12-22).
 - **Files.** The feature never writes `FE10_US.dat`. The checkpoints of a chapter are stored next to the
   settings, `restart/slot<N>.rst` and `restart/battle<N>.rst`, when the game writes the slot or Battle
   Save N, so that Restart also works after loading it. A Battle Save without such a file (made by an older

@@ -23,6 +23,7 @@ void fe10_restart_frame(void);              /* once per frame: checkpoints in th
 int fe10_restart_have(int point);           /* 1: this chapter can be restarted from there */
 int fe10_restart_ready(void);               /* 1: free map cursor, a restart may begin now */
 int fe10_restart_go(int point);             /* leave the map and restart; 0 = refused */
+int fe10_restart_leaving(void);             /* the old map is being taken down: keep the last picture */
 
 /* ---- window (restart_ui.cpp) ---- */
 void fe10_restart_request(void);            /* open it at the next free map cursor */
