@@ -43,7 +43,7 @@ void fe10_modbuild_background(void);      /* the game starts while the movies ar
 void fe10_modbuild_resume(void);          /* go on with movies left over from the last session */
 void fe10_modbuild_stop(void);            /* the window was closed: stop a running build */
 void fe10_modbuild_frame(void);           /* game thread, inside an ImGui frame (mods.cpp) */
-void fe10_modbuild_show(bool movies = false);  /* the mod menu's "HD Pack and Mod Folder" / "HD Movies from Blu-ray" */
+void fe10_modbuild_show(bool movies = false);  /* the mod menu's "HD Pack and Mod Folder" / "Import HD Movies from Blu-ray" */
 int fe10_modbuild_movies(void);           /* how many of the Blu-ray's ten movies are converted */
 int fe10_modbuild_open(void);             /* the window is shown (the game ignores its input) */
 bool fe10_modbuild_choosing(void);        /* its folder dialog is open: the result is not for mods.cpp */

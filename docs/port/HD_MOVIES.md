@@ -35,7 +35,7 @@ A file `mod.ini` in the mod folder can give the mod a name for the menu (`name =
 
 The Blu-ray "Fire Emblem HD Movie Collection" holds ten of the game's long movies in 1080p (`s1`, `s3`, `s4`, `s6`,
 `s6_2`, `s7`, `s8`, `s9`, `gop_no_g`, `gop`). Put it into the **mod folder** you choose on the first start
-or later in the mod menu under Mods > **HD Movies from Blu-ray** (below the movies mod, grey once all ten are there), and the port converts them for you, into the mod
+or later in the mod menu under Mods > **Import HD Movies from Blu-ray** (gone once all ten are there), and the port converts them for you, into the mod
 `hd-movies`. The folder and its subfolders are searched for:
 
 | Form | Files |

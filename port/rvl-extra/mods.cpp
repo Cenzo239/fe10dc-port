@@ -1039,7 +1039,7 @@ void fe10_rows_graphics(GRows& r) {
 static void fe10_rows_bmgen(GRows& r, bool have) {
     char why[1024] = "";
     bool can = fe10_bmgen_available(why, sizeof why) != 0;
-    GRow g = grow_action(std::string("   ") + (have ? "Regenerate Battle Models" : "Generate Battle Models"), [] {
+    GRow g = grow_action(have ? "Regenerate Battle Models" : "Generate Battle Models", [] {
         if (gGenState == 1) return;
         if (fe10_bmgen_start()) gGenState = 1, gGenStatus = "Generating battle models: starting ...";
         else {
@@ -1155,26 +1155,24 @@ void fe10_rows_textures(GRows& r) {
 
 /* below the (last) mod with replacement movies, so that everything about the movies is in one place */
 static void rowsMovies(GRows& r, bool on) {
-    GRow sound = grow_choice("   Movie sound", "textures.movie_sound", {"video", "game"}, {"Video", "Game"},
+    GRow sound = grow_choice("Movie sound", "textures.movie_sound", {"video", "game"}, {"Video", "Game"},
                              "The sound of the replacement movie, or the game's own. A video without sound always "
                              "plays with the game's.", "video");
     sound.enabled = on;
     r.push_back(sound);
-    r.push_back(grow_choice("   Subtitles", "textures.movie_subtitles", {"off", "on"}, {"Off", "On"},
+    r.push_back(grow_choice("Subtitles", "textures.movie_subtitles", {"off", "on"}, {"Off", "On"},
                             "The game's English subtitles for the story movies.", "on"));
 }
-/* the movies from the player's Blu-ray (modbuild.cpp); grey when all of them are there */
+/* the movies from the player's Blu-ray (modbuild.cpp); not there once all of them are */
 static void rowBluray(GRows& r) {
-    const int n = fe10_modbuild_movies(), st = fe10_modbuild_state();
+    const int st = fe10_modbuild_state();
     const bool busy = st == FE10_BUILD_RUNNING || st == FE10_BUILD_MOVIES;
-    GRow row = grow_action(busy ? "   HD Movies from Blu-ray (working ...)" : "   HD Movies from Blu-ray", [] {
+    if (!busy && fe10_modbuild_movies() == 10) return;
+    r.push_back(grow_action(busy ? "Import HD Movies (working ...)" : "Import HD Movies from Blu-ray", [] {
         fe10_modbuild_show(true);
         fe10_menu_sound("SFX_SYS_SELECT1");
-    }, busy      ? "Shows how far it is. Each movie is used as soon as it is done."
-       : n == 10 ? "All ten movies are already there."
-                 : "Converts the movies of your own Blu-ray \"Fire Emblem HD Movie Collection\" for the game.");
-    row.enabled = busy || n < 10;
-    r.push_back(row);
+    }, busy ? "Shows how far it is. Each movie is used as soon as it is done."
+            : "Converts the movies of your own Blu-ray \"Fire Emblem HD Movie Collection\" for the game."));
 }
 
 void fe10_rows_mods(GRows& r) {
@@ -1182,17 +1180,32 @@ void fe10_rows_mods(GRows& r) {
     const bool hd = strcmp(fe10_setting("textures.movies", "hd"), "original") != 0;   /* F2 */
     const Mod* lastMovies = nullptr;
     bool moviesOn = false;
+    /* the converter's folder is there before its first movie */
+    auto noMovies = [](const Mod& m) { return m.hasVideos && m.id == "hd-movies" && !fe10_modbuild_movies(); };
     for (const Mod& m : gMods)
-        if (m.hasVideos) {
+        if (m.hasVideos && !noMovies(m)) {
             lastMovies = &m;
             moviesOn |= hd && modOn(m);
         }
     for (Mod& m : gMods) {
         if (!m.hasVideos && (isTexPack(m) || m.id == kButtonIcons || m.id == kSharpFont)) continue;   /* Textures page */
+        if (noMovies(m)) continue;
         any = true;
+        if (m.id == kBattleModels) {   /* one switch: the models (as on the Graphics page) with their map animations */
+            GRow row = grow_toggle("Battle Models", "map.battle_models_on_map",
+                                   "Draws units on the map with their detailed battle models (restart needed).", 1);
+            auto set = row.set;
+            row.set = [set](int v) {
+                if (v) fe10_setting_set((std::string("mods.") + kBattleModels).c_str(), "on"), gDirty = true;
+                set(v);
+            };
+            r.push_back(row);
+            fe10_rows_bmgen(r, true);
+            continue;
+        }
         GRow row;
         row.kind = GRow::Toggle;
-        row.label = m.id == kBattleModels ? "Battle Models Settings" : m.name;
+        row.label = m.name;
         row.names = {"Off", "On"};
         row.cur = modOn(m) && (hd || !m.hasVideos) ? 1 : 0;
         std::string id = m.id;
@@ -1206,10 +1219,7 @@ void fe10_rows_mods(GRows& r) {
             fe10_settings_save();
             gDirty = true;
         };
-        row.help = m.id == kBattleModels
-                       ? "The map animations for the battle models on the map (Graphics > Battle models on the map). "
-                         "Off: the battle models use their battle poses."
-                   : !m.description.empty() ? m.description
+        row.help = !m.description.empty() ? m.description
                    : m.hasVideos ? "Movies from the mod folder \"" + m.id + "\" in place of the original ones."
                                  : "Mod folder \"" + m.id + "\".";
         r.push_back(row);
@@ -1236,27 +1246,12 @@ void fe10_rows_mods(GRows& r) {
             rowsMovies(r, moviesOn);
             rowBluray(r);
         }
-        if (m.id == kBattleModels) fe10_rows_bmgen(r, true);
     }
     if (!findMod(kBattleModels)) {
-        GRow row;
-        row.kind = GRow::Toggle;
-        row.label = "Battle Models Settings";
-        row.names = {"Off", "On"};
-        row.enabled = false;
-        row.help = "The map animations for the battle models on the map have not been generated yet.";
-        r.push_back(row);
         fe10_rows_bmgen(r, false);
         any = true;
     }
     if (!lastMovies) {
-        GRow row;
-        row.kind = GRow::Toggle;
-        row.label = "HD Movies";
-        row.names = {"Off", "On"};
-        row.enabled = false;
-        row.help = "There are no HD movies yet.";
-        r.push_back(row);
         rowBluray(r);
         any = true;
     }

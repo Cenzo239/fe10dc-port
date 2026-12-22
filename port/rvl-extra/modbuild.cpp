@@ -10,7 +10,7 @@
  * Part of the page before the game on the first start (setupui.cpp; the game then starts with the
  * new mods) and a window from the mod menu ("HD Pack and Mod Folder"), where new mods are used
  * after a restart. Settings: mods.folder = the mod folder, mods.movies_folder = the Blu-ray's own
- * folder ("HD Movies from Blu-ray" in the mod menu), mods.movies_pending = the folder while the
+ * folder ("Import HD Movies from Blu-ray" in the mod menu), mods.movies_pending = the folder while the
  * movies are converted in the background (the next start goes on with them).
  *
  * Where the builder is (fe10_modbuilder_dir):
@@ -421,7 +421,7 @@ void runBuilder(std::vector<std::string> args) {
 }
 #endif
 
-bool gMoviesOnly;         /* the window is "HD Movies from Blu-ray" */
+bool gMoviesOnly;         /* the window is "Import HD Movies from Blu-ray" */
 std::string gMoviesFrom;  /* the folder the movies are converted from */
 std::string modFolder() {
     if (gMoviesOnly)
@@ -612,7 +612,7 @@ bool drawWindow() {
     const int st = fe10_modbuild_state();
     bool leave = false;
     if (st == FE10_BUILD_IDLE) {
-        fe10ui::beginPanel(gMoviesOnly ? "HD Movies from Blu-ray" : "HD Pack and Mod Folder", false);
+        fe10ui::beginPanel(gMoviesOnly ? "Import HD Movies from Blu-ray" : "HD Pack and Mod Folder", false);
         fe10_modbuild_options();
         fe10ui::beginFooter();
         ImGui::BeginDisabled(!fe10_modbuild_wanted() || gChoosing.load());
