@@ -99,7 +99,8 @@ of the pictures work on it as before.
 The subtitles are pictures on the disc (`Movie/Caption/e_*.cms`) with a list of times
 (`Movie/caption_data.bin`), shown by the game's process `MovieCaption`. Its draw function asks
 `port/rvl-extra/moviesubs.cpp`, which switches them and redraws a line at four times the size with
-sharp edges when a replacement movie runs.
+sharp edges when a replacement movie runs. The times follow the picture number of the movie
+(`fe10_movie_subtitle_tick`), so the lines stay with the sound to its end.
 
 libvpx is compiled as portable C, without its assembly, so that no platform needs an extra tool.
 `-DFE10_HD_MOVIES=OFF` builds the port without the decoder.

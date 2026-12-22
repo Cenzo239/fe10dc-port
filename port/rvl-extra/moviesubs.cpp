@@ -8,6 +8,7 @@
 #include "fe10/mods.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -100,4 +101,22 @@ extern "C" int fe10_movie_subtitle(void* obj, const void* texels, int w, int h, 
     fn_80305A40(obj, l->tex.data(), (unsigned short)(w * kScale), (unsigned short)(h * kScale), kIA8, 0, 0, 0);
     fn_80305C94(obj, 1, 1, 0.0f, 0.0f, 0.0f, 0, 0, 0);
     return 1;
+}
+
+/* The Wii counts game frames and spends at least one on every phase, also on those of length 0, so
+   the lines slip behind the voices by about a frame each, up to 0.7 s in s1. Here the clock is the
+   picture of the movie, and each line gives that one frame back; the starts then stay with the
+   voices of the disc's sound to the end of all seven movies. */
+static int gPicture = 0, gHalf = 0, gBase = 0;
+
+extern "C" void fe10_movie_subtitle_picture(int frame) {
+    gHalf = frame == gPicture;   /* a picture lasts two game frames */
+    gPicture = frame;
+}
+extern "C" unsigned fe10_movie_subtitle_tick(int first) {
+    if (first) gPicture = gHalf = gBase = 0;
+    return (unsigned)std::max(1, gPicture * 2 + gHalf - gBase + 1);
+}
+extern "C" void fe10_movie_subtitle_next(float frames, int line_end) {
+    gBase += std::max(1, (int)std::ceil(frames)) - (line_end ? 1 : 0);
 }

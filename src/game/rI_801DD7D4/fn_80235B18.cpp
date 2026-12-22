@@ -120,7 +120,9 @@ void* y, void* u, void* v, s16 x0, s16 y0, s16 z0, const C4* c, s16 w, s16 h, s1
 #if TARGET_PC   /* host: the picture of a replacement movie, any size (the quad stays the same) */
     {
         int hw, hh;
-        if (fe10_hdmovie_planes((u32)(lbl_80420420.fc[3] + lbl_80420420.c0) % lbl_80420420.a50, &y, &u, &v, &hw, &hh)) {
+        const int frame = (u32)(lbl_80420420.fc[3] + lbl_80420420.c0) % lbl_80420420.a50;
+        fe10_movie_subtitle_picture(frame);
+        if (fe10_hdmovie_planes(frame, &y, &u, &v, &hw, &hh)) {
             w = hw; h = hh; wr = 1;
         }
     }

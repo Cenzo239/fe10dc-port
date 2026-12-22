@@ -23,6 +23,12 @@ int fe10_hdmovie_active(void);
    exchanged for a sharper picture of the same line; texels, w, h, fmt describe the one in it.
    Returns 0 when subtitles are off. */
 int fe10_movie_subtitle(void* obj, const void* texels, int w, int h, int fmt);
+/* Clock of the subtitles: the movie player reports the THP frame it draws; the subtitle process asks
+   for its frame (1/59.94 s) in the running phase (wait, fade in, hold, fade out), counted from 1, and
+   says when a phase of that many frames is over (line_end = the last one of a line). */
+void fe10_movie_subtitle_picture(int frame);
+unsigned fe10_movie_subtitle_tick(int first);
+void fe10_movie_subtitle_next(float frames, int line_end);
 
 #ifdef __cplusplus
 }
