@@ -1,12 +1,15 @@
 # Fire Emblem: Radiant Dawn – native port
 
+**Playable start to finish**, from the prologue to the ending.
+
+[![Install With Decomp Buddy](https://decompbuddy.com/install-button.svg)](https://decompbuddy.com/games/fire-emblem-radiant-dawn-wii?install)
+
 Radiant Dawn, running natively on Mac, Linux and Windows. No emulator: the game code comes from
 the [Radiant Dawn decompilation](https://github.com/Cenzo239/radiant-dawn-decomp) and is compiled
 into a regular program, with modern graphics, sound and controller support.
 
 It's the sister project of the Path of Radiance port
-([fe9-port](https://github.com/Cenzo239/fe9-port)). The game has been played through from the
-prologue to the ending on it.
+([fe9-port](https://github.com/Cenzo239/fe9-port)).
 
 ## You need your own copy
 
