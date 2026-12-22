@@ -669,6 +669,7 @@ void fe10_modbuild_options(void) {
         fe10ui::text("Battle models on the map: see every unit in full battle detail!");
         fe10ui::hint("Plus sharp fonts, button icons and other improved 3D models.");
         fe10ui::hint("Takes 10 to 25 minutes, once, and 300 to 500 MB of disk space.");
+        fe10ui::hint("Want to play the original? You can turn it off in the mod menu at any time.");
         fe10ui::gap(6);
         fe10ui::heading("Mod folder (optional)");
         fe10ui::text("In this folder you can put your mods, for example:");
