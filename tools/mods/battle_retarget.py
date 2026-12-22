@@ -54,6 +54,7 @@ REVIEW = {
     "sworder3_r": {"stand_yaw": 45.0}, "sworder3_w": {"stand_yaw": 45.0},   # Lucia, Mia: front-left -> front
     # Danved as Sentinel: battle motions since round 4 (shield over his head: track_euler()), walk clips from the map
     "soldier3_u": {"battle_motions": True, "cloth_held": True},
+    "nesara": {"cape_flight": (25.0, 55.0)},   # Naesala: coat along the back when he flies
     "mage2_w_s": {"arm_r_rest": True},   # Soren: right arm relaxed when standing (round 4)
     "thief2_s": {"arm_l_from": "thief3_s"},              # Sothe: left arm like Whisper (round 3)
     "kainegis": {"cloth_bind": True},                    # Caineghis: cape hangs straight (round 3)
@@ -198,6 +199,22 @@ def euler_to_m(e):
     ry = [[math.cos(y), 0, math.sin(y)], [0, 1, 0], [-math.sin(y), 0, math.cos(y)]]
     rz = [[math.cos(z), -math.sin(z), 0], [math.sin(z), math.cos(z), 0], [0, 0, 1]]
     return mul(rz, mul(ry, rx))
+
+
+def turn_part(a, b, t):
+    """rotation a turned the part t (0..1) of the way to rotation b"""
+    if t <= 0:
+        return a
+    d = mul(tr(a), b)
+    ang = math.acos(max(-1.0, min(1.0, (d[0][0] + d[1][1] + d[2][2] - 1) / 2)))
+    if t >= 1 or ang < 1e-4 or ang > math.pi - 1e-3:
+        return b if t >= 0.5 else a
+    x, y, z = norm([d[2][1] - d[1][2], d[0][2] - d[2][0], d[1][0] - d[0][1]])
+    c, s = math.cos(ang * t), math.sin(ang * t)
+    k = 1 - c
+    return mul(a, [[c + x * x * k, x * y * k - z * s, x * z * k + y * s],
+                   [x * y * k + z * s, c + y * y * k, y * z * k - x * s],
+                   [x * z * k - y * s, y * z * k + x * s, c + z * z * k]])
 
 
 # ---------------------------------------------------------------- shields
@@ -504,7 +521,8 @@ def wing_chain_by_shape(scene, side):
     """unnamed map wing (Tibarn: joint3..joint6 under chest): the longest straight chain under
     chest that reaches out to |x| > 8 on the given side ("L" = +x)"""
     W = scene.world_matrices()
-    ch = canonical_names(scene).get("chest")
+    cn = canonical_names(scene)
+    ch = cn.get("chest")
     if ch is None:
         return []
     best = []
@@ -517,7 +535,8 @@ def wing_chain_by_shape(scene, side):
             if i >= 0 and scene.nodes[i].next >= 0:
                 break
         xs = [W[k][0][3] for k in [c] + chain]
-        named = [scene.nodes[k].name for k in chain]
+        # (Naesala: joint4..joint6 also name his hair and coat joints: "#<index>" is unambiguous)
+        named = [nm if cn.get(nm) == k else "#%d" % k for k, nm in ((k, scene.nodes[k].name) for k in chain)]
         # only chains without arm/leg names (those are mapped already)
         if chain and not any(t in nm for nm in named for t in ("shoulder", "arm", "hand", "thigh", "knee", "foot")) \
                 and (max(xs) > 8 if side == "L" else min(xs) < -8) and len(chain) > len(best):
@@ -548,6 +567,8 @@ def wing_joints(mscene, bscene):
         c = ([lw] if lw in bn else []) + [lw + str(i) for i in range(2, 10) if lw + str(i) in bn]
         if len(c) > len(bchain):
             bchain = c
+        if not bchain:   # ravens with a cloak or skirt of their own (Naesala, Vika): l_wind1..6
+            bchain = [w for w in (side.lower() + "_wind%d" % i for i in range(1, 10)) if w in bn]
         if not mchain:
             mchain = wing_chain_by_shape(mscene, side)
         if len(mchain) >= 3 and len(bchain) >= len(mchain) + 2:
@@ -586,6 +607,10 @@ class Retarget:
         cs = {}
         # wings="bind" (folded on the back) / "idle" (the battle idle's spread wings): review fixes
         wj = [] if joints or wings in ("bind", "idle") else wing_joints(mscene, bscene)
+        for t in wj:
+            for k in t[0], t[2]:
+                if k and k[0] == "#":
+                    self.mi[k] = int(k[1:])
         for mj, bj, mc, bc in (joints or (JOINTS + wj)):
             if mj not in self.mi or bj not in self.bi:
                 continue
@@ -696,7 +721,7 @@ class Retarget:
         # bones (and their feathers) are not held from the idle
         def winged(i):
             while i >= 0:
-                if "wing" in self.b.nodes[i].name.lower():
+                if "wing" in self.b.nodes[i].name.lower() or self.b.nodes[i].name[:6] in ("l_wind", "r_wind"):
                     return True
                 i = self.b.nodes[i].parent
             return False
@@ -995,7 +1020,16 @@ class Retarget:
                     nd = norm([cl(ax1), -1.0, cl(az1)])
                     gcorr[gid] = align(wd, nd)
                     rel = mul(gcorr[gid], rel)
-            out[i] = euler_xyz(mul(tr(bw[p]), mul(y, rel)))   # (joint orient left in: capes were approved like this)
+            loc = mul(tr(bw[p]), mul(y, rel))   # (joint orient left in: capes were approved like this)
+            fl = getattr(self, "cape_flight", None)
+            if fl and self.b.nodes[p].name != "Hips":
+                # Naesala: flying, his body lies flat and the hanging coat fell over his head; the
+                # further the back leans, the more the coat lies along it (upright: unchanged)
+                up = mul(bw[p], tr(rot(self.brest[p])))[1][1]
+                t = (math.degrees(math.acos(max(-1.0, min(1.0, up)))) - fl[0]) / (fl[1] - fl[0])
+                t = max(0.0, min(1.0, t))
+                loc = turn_part(loc, euler_to_m(self.b.nodes[i].values[3:6]), t * t * (3 - 2 * t))
+            out[i] = euler_xyz(loc)
         # round-2 review (Laura, Zihark...: the head looked 50-60 degrees to the side): the map
         # neck/head motion carries the map model's head turn toward the camera on top of its
         # body; on the battle body that reads as looking sideways. Gaze straight ahead like the
@@ -2178,6 +2212,7 @@ def main():
             Retarget.cape_back = float(os.environ.get("BM_CAPE_BACK", REVIEW.get(rvk, {}).get("cape_back", 0.0)))
             Retarget.cape_close = REVIEW.get(rvk, {}).get("cape_close")
             Retarget.cloth_held = bool(REVIEW.get(rvk, {}).get("cloth_held"))   # (round 7: Black Knight, cloth as in round 1)
+            Retarget.cape_flight = REVIEW.get(rvk, {}).get("cape_flight")
             Retarget.cloth_spread = REVIEW.get(rvk, {}).get("cloth_spread")
             if bkind:
                 rt = Retarget(ms, bs, base, BEAST_JOINTS[bkind], (BEAST_ROOT[bkind], "Hips"))
