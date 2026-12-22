@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -642,6 +643,10 @@ std::string importSaves(const std::string& path, int from, int to) {
     }
     _exit(0);
 #else
+    /* the timer thread pokes game threads with SIGUSR2 (os_rvl.cpp, initPreempt). One that is still
+       pending at execv reaches the new program before it has a handler and ends it. An ignored
+       signal stays ignored across execv, until initPreempt sets the handler again. */
+    signal(SIGUSR2, SIG_IGN);
     unsetenv("FE10_SAVES_AT");          /* tests: do not import again */
     unsetenv("FE10_NAND_TEMPLATE");     /* tests: keep the imported saves */
     unsetenv("FE10_SAVES_PICK");
