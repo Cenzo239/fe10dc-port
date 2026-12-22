@@ -53,12 +53,14 @@ REVIEW = {
     "rafiel": {"wings": "bind", "hide_wings": True, "arm_r_rest": "in_all"}, "rieusion": {"wings": "idle"},   # Rafiel folded, Reyson spread
     "sworder3_r": {"stand_yaw": 45.0}, "sworder3_w": {"stand_yaw": 45.0},   # Lucia, Mia: front-left -> front
     # Danved as Sentinel: battle motions since round 4 (shield over his head: track_euler()), walk clips from the map
-    "soldier3_u": {"battle_motions": True, "cloth_orient": True},
+    "soldier3_u": {"battle_motions": True, "cloth_held": True},
     "mage2_w_s": {"arm_r_rest": True},   # Soren: right arm relaxed when standing (round 4)
     "thief2_s": {"arm_l_from": "thief3_s"},              # Sothe: left arm like Whisper (round 3)
     "kainegis": {"cloth_bind": True},                    # Caineghis: cape hangs straight (round 3)
     "sanaki": {"cloth_r4": True, "use_r1": True},   # round 7: Enzo wants these three as in round 1 -> battle_retarget_r1.py
-    "magef": {"battle_motions": True},   # Ilyana as Thunder Mage: standing and fighting as in battle, walking as on the map
+    # Ilyana as Thunder Mage: standing and fighting as in battle, walking as on the map; the cape
+    # stays around the shoulders like in the battle stance (bind pose: spread like wings)
+    "magef": {"battle_motions": True, "cloth_held": True},
     "thief2_h": {"arm_r_rest": "left", "cape_back": 0.8, "cape_close": 0.0, "cloth_spread": 0.3},   # round 7: cape off the back, no clipping
     "nasir": {"cape_back": 0.6}, "priest3_k": {"cape_back": 0.25},   # round 6: back / shoulder through the cape
     "p_knight2_m": {"weapon_turn": [("x", -90.0)]},   # v055: lance tip down, not through the cape (round 6)   # Heather: right hand off the hair (round 6)
@@ -993,8 +995,7 @@ class Retarget:
                     nd = norm([cl(ax1), -1.0, cl(az1)])
                     gcorr[gid] = align(wd, nd)
                     rel = mul(gcorr[gid], rel)
-            lr = mul(tr(bw[p]), mul(y, rel))
-            out[i] = track_euler(self.b.nodes[i], lr) if getattr(self, "cloth_orient", False) else euler_xyz(lr)
+            out[i] = euler_xyz(mul(tr(bw[p]), mul(y, rel)))   # (joint orient left in: capes were approved like this)
         # round-2 review (Laura, Zihark...: the head looked 50-60 degrees to the side): the map
         # neck/head motion carries the map model's head turn toward the camera on top of its
         # body; on the battle body that reads as looking sideways. Gaze straight ahead like the
@@ -1656,8 +1657,7 @@ def retarget_anim(rt, anim, ik=False, yaw=0.0):
             done[i] = len(tracks) - 1
     for i in getattr(rt, "bind_nodes", []):
         if i not in done and i not in rt.held:
-            m_ = rot(rt.b.nodes[i].local_matrix())
-            e = track_euler(rt.b.nodes[i], m_) if getattr(rt, "cloth_orient", False) else euler_xyz(m_)
+            e = euler_xyz(rot(rt.b.nodes[i].local_matrix()))
             tracks.append((i, 0x10, {3 + k: [e[k]] * n for k in range(3)}))
             done[i] = len(tracks) - 1
     for i, t in sorted(rt.held.items()):
@@ -2178,8 +2178,6 @@ def main():
             Retarget.cape_back = float(os.environ.get("BM_CAPE_BACK", REVIEW.get(rvk, {}).get("cape_back", 0.0)))
             Retarget.cape_close = REVIEW.get(rvk, {}).get("cape_close")
             Retarget.cloth_held = bool(REVIEW.get(rvk, {}).get("cloth_held"))   # (round 7: Black Knight, cloth as in round 1)
-            # capes and skirts of other models have such joints too, but were approved as they are
-            Retarget.cloth_orient = bool(REVIEW.get(rvk, {}).get("cloth_orient"))
             Retarget.cloth_spread = REVIEW.get(rvk, {}).get("cloth_spread")
             if bkind:
                 rt = Retarget(ms, bs, base, BEAST_JOINTS[bkind], (BEAST_ROOT[bkind], "Hips"))
