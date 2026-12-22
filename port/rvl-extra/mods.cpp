@@ -1163,6 +1163,19 @@ static void rowsMovies(GRows& r, bool on) {
     r.push_back(grow_choice("   Subtitles", "textures.movie_subtitles", {"off", "on"}, {"Off", "On"},
                             "The game's English subtitles for the story movies.", "on"));
 }
+/* the movies from the player's Blu-ray (modbuild.cpp); grey when all of them are there */
+static void rowBluray(GRows& r) {
+    const int n = fe10_modbuild_movies(), st = fe10_modbuild_state();
+    const bool busy = st == FE10_BUILD_RUNNING || st == FE10_BUILD_MOVIES;
+    GRow row = grow_action(busy ? "   HD Movies from Blu-ray (working ...)" : "   HD Movies from Blu-ray", [] {
+        fe10_modbuild_show(true);
+        fe10_menu_sound("SFX_SYS_SELECT1");
+    }, busy      ? "Shows how far it is. Each movie is used as soon as it is done."
+       : n == 10 ? "All ten movies are already there."
+                 : "Converts the movies of your own Blu-ray \"Fire Emblem HD Movie Collection\" for the game.");
+    row.enabled = busy || n < 10;
+    r.push_back(row);
+}
 
 void fe10_rows_mods(GRows& r) {
     bool any = false;
@@ -1219,7 +1232,10 @@ void fe10_rows_mods(GRows& r) {
             v.help = m.hasFiles ? "Replaced game files (fonts, models) switch after a restart." : "Switches right away.";
             r.push_back(v);
         }
-        if (&m == lastMovies) rowsMovies(r, moviesOn);
+        if (&m == lastMovies) {
+            rowsMovies(r, moviesOn);
+            rowBluray(r);
+        }
         if (m.id == kBattleModels) fe10_rows_bmgen(r, true);
     }
     if (!findMod(kBattleModels)) {
@@ -1231,6 +1247,17 @@ void fe10_rows_mods(GRows& r) {
         row.help = "The map animations for the battle models on the map have not been generated yet.";
         r.push_back(row);
         fe10_rows_bmgen(r, false);
+        any = true;
+    }
+    if (!lastMovies) {
+        GRow row;
+        row.kind = GRow::Toggle;
+        row.label = "HD Movies";
+        row.names = {"Off", "On"};
+        row.enabled = false;
+        row.help = "There are no HD movies yet.";
+        r.push_back(row);
+        rowBluray(r);
         any = true;
     }
     if (!any) r.push_back(grow_info("No mods in " + gModsDir));

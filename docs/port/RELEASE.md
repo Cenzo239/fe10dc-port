@@ -100,8 +100,7 @@ scripts run with `-B -E -s -X utf8` (no `-I`: build_all.py imports its sibling s
 pinned sources: only the parts `hd_movies.py` needs, LGPL without GPL parts, run as a separate
 program (`FE10_FFMPEG` overrides it). The packaging scripts take it from `build/ffmpeg` (Mac),
 `build/ffmpeg-linux` (Linux; both are built when missing) and `build\ffmpeg-windows` (Windows;
-cross-built beforehand with `tools/ffmpeg/build.sh --windows -o build/ffmpeg-windows`, which needs
-mingw-w64 and nasm, e.g. in the container of `tools/linux/container_build.sh`). For the LGPL, add
+built beforehand). `tools/ffmpeg/container_build.sh` makes the Linux and Windows ones with docker. For the LGPL, add
 the source archive `build/dl/ffmpeg-9.0.3.tar.xz` to the files of a release.
 
 ## macOS package
