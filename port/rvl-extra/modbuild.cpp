@@ -500,7 +500,7 @@ bool draw(bool setup) {
     if (phase == 0) {
         fe10ui::beginPanel("Mods from your disc", setup);
         fe10ui::text("These extras are made from your own copy of the game and saved only on this computer. "
-                    "You can switch each one on or off in the mod menu (F1) later.");
+                    "You can switch each one on or off in the mod menu later.");
         fe10ui::gap(4);
         bool any = false;
         for (auto& s : gSteps) {
@@ -534,9 +534,9 @@ bool draw(bool setup) {
         fe10ui::text(setup ? "This takes a few minutes. The game starts as soon as they are ready."
                           : "This takes a few minutes. The game waits.");
     else if (setup)
-        fe10ui::text(allOk ? "Starting the game..." : "You can start the game anyway and try again later from the mod menu (F1).");
+        fe10ui::text(allOk ? "Starting the game..." : "You can start the game anyway and try again later from the mod menu.");
     else
-        fe10ui::text(anyOk ? "The new mods are used after a restart of the game." : "You can try again from the mod menu (F1).");
+        fe10ui::text(anyOk ? "The new mods are used after a restart of the game." : "You can try again from the mod menu.");
     fe10ui::gap(8);
     for (auto& s : gSteps) {
         if (s.state == 4) continue;

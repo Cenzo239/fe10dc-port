@@ -42,6 +42,8 @@ enum {
                            game's second stick (Wii B + d-pad on the remote), analogue on a stick */
     FE10_ACT_CAM_MODE,  /* map camera mode (Wii B + A on the remote) */
     FE10_ACT_STATUS,    /* unit status / help in one press: the game's Wii B + 1 */
+    FE10_ACT_PAN_UP, FE10_ACT_PAN_DOWN, FE10_ACT_PAN_LEFT, FE10_ACT_PAN_RIGHT,   /* arrow keys: move
+                           the camera over the map; the screen directions everywhere else */
     FE10_ACT_COUNT
 };
 
@@ -57,7 +59,8 @@ const char* fe10_input_status_glyph(void); /* help bar cell for the Status actio
 int fe10_input_virtual_remote(void);    /* 1: report a connected Wii Remote on channel 0 even
                                            without a controller (port input layer / touch) */
 int fe10_input_layer(void);             /* 1: the port layer replaces Aurora's own mapping */
-uint32_t fe10_input_actions(void);      /* bit per FE10_ACT_* held */
+uint32_t fe10_input_actions(void);      /* bit per FE10_ACT_* held (PAN_* also as directions) */
+int fe10_input_capturing(void);         /* 1: "Change Control" waits for an input or its release */
 int fe10_input_turbo(void);             /* turbo active right now */
 float fe10_input_turbo_factor(void);  /* 0 = "Max" (fast forward) */
 void fe10_os_set_fast(int on);          /* os_rvl.cpp: fast forward (FE10_FAST) */
@@ -99,7 +102,9 @@ void fe10_mouse_index(int ca, int cb, int ta, int tb, int mr);
 void fe10_mouse_wheel(int d);           /* main thread: wheel notch, d > 0 up */
 void fe10_mouse_confirm(void);          /* after fe10_mouse_point's click: press the button */
 uint32_t fe10_mouse_pad(void);         /* game thread: d-pad presses of the gauntlet chase */
-void fe10_mouse_cursor_after(void);
+void fe10_mouse_cursor_after(int held);  /* the game's pad bits held */
+void fe10_mouse_pan(float x, float y);  /* camera keys: right / up on the picture, -1..1 */
+int fe10_mouse_map_free(void);          /* 1 while the player moves the map cursor (not target choice) */
 /* ---- mouse pointer (pointer.cpp, main thread) ---- */
 void fe10_pointer_update(int modMenuOpen); /* every mouse motion: gauntlet or system arrow */
 int fe10_pointer_gauntlet(void);        /* settings.ini [input] pointer = gauntlet|system */

@@ -38,6 +38,21 @@ untick what you don't want, or skip the page. You can also point the game to an 
 you have one. **F11** switches between window and
 fullscreen.
 
+### Keyboard
+
+| Keys | |
+|---|---|
+| W A S D | cursor |
+| X, Space or Return | confirm |
+| Z, Backspace or Escape | back |
+| Arrow keys | move the map camera (directions in menus) |
+| C / E / M | next unit / unit status and help / map menu |
+| V / R / Tab | danger zone / rewind / turbo |
+| P / Q | conditions, skip / camera mode |
+| J L I K | turn and tilt the camera |
+
+Every key and controller button can be changed in the mod menu under **Controls > Button Bindings**.
+
 ## What's new compared to the original
 
 Everything is optional and can be switched in the mod menu. A few things are on from the start:
@@ -50,7 +65,7 @@ Create/Options), or from **Mod Settings** in the map menu.
 - **Rewind** a turn or a single action, with a choice whether the RNG rerolls
 - **Speed:** turbo, a separate speed for the enemy phase, faster battle animations, instant text,
   skipping conversations you already read
-- **Mouse control** on the map and in menus
+- **Mouse control** on the map and in menus, **keyboard controls** with your own keys
 - **Danger zone** for enemy ranges, next unit, hidden items
 - **Camera** on the right stick (turn and tilt), unit status on one button
 - **Graphics:** widescreen, higher resolution, MSAA, texture filtering

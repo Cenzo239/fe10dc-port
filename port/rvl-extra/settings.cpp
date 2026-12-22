@@ -122,12 +122,12 @@ void fe10_settings_load(void) {
     std::lock_guard lk{gMu};
     loadLocked();
 }
-void fe10_settings_save(void) {
+int fe10_settings_save(void) {
     std::lock_guard lk{gMu};
     mkdirs(fe10_user_dir());
     std::string tmp = path() + ".tmp";
     FILE* f = fopen(tmp.c_str(), "w");
-    if (!f) return;
+    if (!f) return 0;
     fprintf(f, "; fe10_host settings (written by the game; edit while it is not running)\n");
     std::vector<std::string> secs;
     for (auto& e : gEntries) {
@@ -140,12 +140,27 @@ void fe10_settings_save(void) {
         for (auto& e : gEntries)
             if (e.section == s) fprintf(f, "%s = %s\n", e.key.c_str(), e.value.c_str());
     }
-    fclose(f);
+    bool ok = !ferror(f);
+    ok &= fclose(f) == 0;
+    if (!ok) return 0;   /* disk full: keep the old file */
 #ifdef _WIN32
-    MoveFileExA(tmp.c_str(), path().c_str(), MOVEFILE_REPLACE_EXISTING);
+    return MoveFileExA(tmp.c_str(), path().c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
 #else
-    rename(tmp.c_str(), path().c_str());
+    return rename(tmp.c_str(), path().c_str()) == 0;
 #endif
+}
+/* a copy of settings.ini as it is on disk, next to it; 0 = not copied */
+int fe10_settings_backup(const char* suffix) {
+    std::lock_guard lk{gMu};
+    FILE* a = fopen(path().c_str(), "rb");
+    if (!a) return 0;
+    FILE* b = fopen((path() + suffix).c_str(), "wb");
+    bool ok = b != nullptr;
+    char buf[4096];
+    for (size_t n; b && (n = fread(buf, 1, sizeof buf, a)) > 0;) ok &= fwrite(buf, 1, n, b) == n;
+    if (b) ok &= fclose(b) == 0;
+    fclose(a);
+    return ok;
 }
 const char* fe10_setting(const char* full, const char* def) {
     std::lock_guard lk{gMu};

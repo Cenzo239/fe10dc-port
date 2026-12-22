@@ -12,7 +12,7 @@ screenshot tooling).
 |---|---|
 | anywhere (title, map, cutscenes, movies) | hold **Select+Start** (Wii −/+; Xbox View+Menu, PlayStation Share/Options) for 0.5 s; again to close |
 | anywhere | F1 / the controller's guide button (as before) |
-| title file menu (and the chapter-end save menus) | the game's help bar shows "⊖ Mod Settings"; **Minus** (pad Select, key M) opens the menu |
+| title file menu (and the chapter-end save menus) | the game's help bar shows "⊖ Mod Settings"; **Minus** (pad Select, key 3) opens the menu |
 | map menu (player phase) | entry **Mod Settings** between Battle Save / Rewind / Restart and End |
 
 The game's file menu has six fixed entries filling the screen (Resume Chapter … Extras, six
@@ -80,8 +80,9 @@ the button hints sit at the bottom. Mouse: hovering selects (a resting pointer d
 activates, clicks on the left/right half of a value step it, wheel moves the selection, right
 click = Cancel; the gauntlet stays the mouse pointer.
 
-Button Bindings: Left/Right picks the keyboard or controller column, Confirm waits for the next
-key or button (Esc or 6 s cancels), "Reset all bindings". Restart notes appear as orange rows.
+Button Bindings lists the controls with their inputs, Confirm opens "Change Control" (remove, add,
+default; [INPUT.md](INPUT.md), "Keyboard layout and changing controls"), "Reset all controls" asks
+once more. Restart notes appear as orange rows.
 
 ## Rework (2026-12-20)
 
@@ -92,7 +93,7 @@ key or button (Esc or 6 s cancels), "Reset all bindings". Restart notes appear a
 | Mods | Battle models: **Battle Models Settings** (the mod's on/off), below it **Generate Battle Models** (none installed) or **Regenerate Battle Models**: `tools/mods/build_battle_models.py` runs in the background with Python 3 (`modtools.cpp`, progress in the row, log `<user dir>/battle_models.log`), result = the approved final state (bmreview README), restart to use. |
 | Mods (2026-12-22) | A mod with `videos/` is listed here with everything about the movies below it: **Movie sound** and **Subtitles** ([HD_MOVIES.md](HD_MOVIES.md)). Its On / Off also works in the middle of a movie. |
 | Speed | "Units on the map" removed (key `speed.map` still read). "EXP and level-up" renamed **EXP and level-up animation**. Turbo button default **Toggle**. |
-| Text and Battles | "Battle animations" and "Skip read dialogue" removed (keys `battle.anims`, `text.skip_read` still read). **Danger zone** + colour moved here from Map; the help names the in-game button (Wii B tapped alone: the bound controller button and key, default Y / Triangle and E). |
+| Text and Battles | "Battle animations" and "Skip read dialogue" removed (keys `battle.anims`, `text.skip_read` still read). **Danger zone** + colour moved here from Map; the help names the in-game button (Wii B tapped alone: the bound controller button and key, default Y / Triangle and V). |
 | Rewind | RNG afterwards default **Keep** (`rewind.rng = same`). |
 | Game Rules | Level-ups "Random" renamed **Random (original)**. |
 
@@ -113,7 +114,7 @@ Screenshots: `../private/modmenu_controller/`.
 | Test | Result |
 |---|---|
 | title file menu (prologue_pp1, `P` twice) | help bar "⊖ Mod Settings" drawn by the game (01) |
-| key M in the file menu | menu opens, pages Graphics / Controls / Bindings navigated by arrow keys + Return / Escape (02-05) |
+| key M (now 3) in the file menu | menu opens, pages Graphics / Controls / Bindings navigated by arrow keys + Return / Escape (02-05) |
 | virtual Xbox pad (`FE10_VPAD=xbox`): View+Menu held 40 frames in the file menu | opens (no Minus open/close flicker); bindings page: Confirm, pad press R-stick -> `pad.wii_b = rightstick` saved (06) |
 | map menu (prologue map) | "Mod Settings" listed; with rewind on: Battle Save, Rewind (grey), Mod Settings, End (10, 11) |
 | map menu entry -> Map page -> Danger zone On -> close | `map.danger_zone = on`, map back at the free cursor with the danger zone drawn, map menu opens again (12-14) |
@@ -122,8 +123,7 @@ Screenshots: `../private/modmenu_controller/`.
 | Select+Start held during the intro movie | menu over the movie; after closing the movie keeps playing (30, 31); control run: a plain Start tap at the same frame skips to the title (32) |
 | `FE10_ASPECT=4:3` | panel fits, value column sized to the page (40) |
 
-Test inputs: `FE10_INPUT_SIM` (keys set the state directly, so key *capture* in the bindings page
-can only be tested with the virtual pad), `FE10_VPAD`/`FE10_VPAD_PRESS` (real SDL gamepad
+Test inputs: `FE10_INPUT_SIM` (keys set the state directly; capture in the bindings page sees them), `FE10_VPAD`/`FE10_VPAD_PRESS` (real SDL gamepad
 events), `FE10_TRACE_MENU=1` (page/row changes), `FE10_MENU_PAGE=<title>` (open on a page),
 `FE10_MENU=1` (open at start).
 

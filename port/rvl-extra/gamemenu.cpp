@@ -11,7 +11,7 @@
 
    Drawn with Dear ImGui's foreground draw list (Aurora uploads RGBA textures for it) on the game
    thread inside Aurora's ImGui frame; input comes from the port's logical actions (input.cpp:
-   D-pad / left stick / arrow keys, Confirm, Cancel) plus the mouse. Sounds are the game's own
+   the directions, Confirm, Cancel) plus the mouse. Sounds are the game's own
    SFX_SYS_* effects (fn_80253EE4, as the file menu calls them).
 
    Pages are lists of rows (fe10/gamemenu.h) built every frame by the code that owns the
@@ -26,6 +26,7 @@
 #include <SDL3/SDL_surface.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -576,6 +577,7 @@ const Page kPages[] = {
     {"Button Bindings", fe10_rows_bindings},
     {"Touch", fe10_rows_touch},
     {"Saves", fe10_rows_saves},
+    {"Change Control", fe10_rows_control_edit},
 };
 constexpr int kNumPages = sizeof kPages / sizeof kPages[0];
 enum { P_MAIN = 0, P_BINDINGS = 10, P_SAVES = 12 };
@@ -590,6 +592,7 @@ uint32_t gPrev;
 int gRepeatAct = -1, gRepeatFrames;
 int gOpenHow;
 float gLastMouseX = -1, gLastMouseY = -1;
+std::atomic<const char*> gSelLabel{nullptr};   /* fe10_gamemenu_select: row to select next */
 int gAnim;   /* frames since open (fade/slide in) */
 bool gDrawn; /* this frame's menu was drawn (FE10_TRACE_MENU reports frames without it: flicker) */
 
@@ -615,7 +618,7 @@ void rowsMain(GRows& r) {
     sec(6, "Hidden items and treasure.");
     sec(7, "Undo your last actions on the map.");
     sec(8, "How level-ups decide stat gains.");
-    sec(9, "Mouse, controller layout and button bindings.");
+    sec(9, "Change keys and buttons, arrow keys for the camera or the cursor, mouse.");
 #if !defined(FE10_IOS)
     sec(P_SAVES, "Export your saves to files and import saves (also from Dolphin or a Wii).");
 #endif
@@ -696,12 +699,6 @@ bool change(GRow& r, int d) {
         if (r.set) r.set(v);
         return true;
     }
-    if (r.kind == GRow::Binding) {
-        int v = std::clamp(r.cur + d, 0, 1);
-        if (v == r.cur) return false;
-        if (r.set) r.set(v | 0x10);   /* column change only */
-        return true;
-    }
     return false;
 }
 void activate(GRow& r) {
@@ -717,10 +714,6 @@ void activate(GRow& r) {
     case GRow::Toggle:
     case GRow::Choice:
         if (change(r, 0)) sound("SFX_SYS_SELECT1");
-        break;
-    case GRow::Binding:
-        if (r.set) r.set(r.cur);
-        sound("SFX_SYS_SELECT1");
         break;
     default:
         break;
@@ -751,6 +744,9 @@ void drawAndHandle(bool drawUi, bool input = true) {
     kPages[gPage].build(rows);
     if (rows.empty()) rows.push_back(grow_info("(nothing here)"));
     int& sel = gSel[gPage];
+    if (const char* want = gSelLabel.exchange(nullptr))
+        for (size_t i = 0; i < rows.size(); i++)
+            if (rows[i].label == want) sel = (int)i;
     if (sel < 0 || sel >= (int)rows.size() || !selectable(rows[sel])) sel = firstSel(rows);
 
     ImGuiIO& io = ImGui::GetIO();
@@ -759,6 +755,10 @@ void drawAndHandle(bool drawUi, bool input = true) {
     auto redraw = [&] {
         if (fe10_mods_menu_open() && !gClassic) drawAndHandle(drawUi, false);
     };
+    if (input && fe10_input_capturing()) {   /* "Change Control" waits for a key: it is no press in here */
+        input = false;
+        gPrev = ~0u, gRepeatAct = -1;
+    }
     if (input) {
     /* ---- input: actions with auto-repeat for the directions ---- */
     uint32_t now = fe10_input_actions();
@@ -819,11 +819,9 @@ void drawAndHandle(bool drawUi, bool input = true) {
     /* value column: as wide as the longest value of the page (plus the arrows) */
     float valW = 0;
     for (const GRow& r : rows)
-        if (r.kind == GRow::Toggle || r.kind == GRow::Choice)
+        if (r.kind != GRow::Info)
             for (const std::string& n : r.names) valW = std::max(valW, textW(toGame(n), L.sc));
     valW = std::clamp(valW + 48 * u, (L.x1 - L.x0) * 0.22f, (L.x1 - L.x0) * 0.45f);
-    for (const GRow& r : rows)
-        if (r.kind == GRow::Binding) valW = (L.x1 - L.x0) * 0.42f;
 
     /* row heights (wrapped notes take several lines) */
     std::vector<std::vector<std::string>> lines(rows.size());
@@ -880,10 +878,6 @@ void drawAndHandle(bool drawUi, bool input = true) {
             bool onRight = mp.x >= valR - valW * 0.5f && mp.x <= valR + 20 * u;
             if ((r.kind == GRow::Choice || r.kind == GRow::Toggle) && (onLeft || onRight)) {
                 if (change(r, onLeft ? -1 : 1)) sound("SFX_SYS_CURSOR_WINDOW_MOVE1");
-            } else if (r.kind == GRow::Binding && (onLeft || onRight)) {
-                int col = onLeft ? 0 : 1;
-                if (r.set) r.set(col);
-                sound("SFX_SYS_SELECT1");
             } else {
                 activate(r);
             }
@@ -934,9 +928,7 @@ void drawAndHandle(bool drawUi, bool input = true) {
         if (on) bar(dl, L.x0 + 30 * u, top, L.x1 - 16 * u, top + L.rowH, IM_COL32(255, 255, 255, 70));
         float ty = top + (L.rowH - gFont.lineH * L.sc) * 0.5f;
         ImU32 lc = !r.enabled ? kGrey : kWhite;
-        float lw = r.kind == GRow::Section || r.kind == GRow::Action ? valR - labelX
-                   : r.kind == GRow::Binding                         ? valR - labelX - valW - 64 * u
-                                                                     : valR - labelX - valW - 10 * u;
+        float lw = r.names.empty() ? valR - labelX : valR - labelX - valW - 10 * u;
         text(dl, labelX, ty, L.sc, ellipsize(lines[i][0], L.sc, lw), lc);
         /* value */
         if (r.kind == GRow::Toggle || r.kind == GRow::Choice) {
@@ -955,17 +947,12 @@ void drawAndHandle(bool drawUi, bool input = true) {
                 dl->AddTriangleFilled(ImVec2(lx, ay), ImVec2(lx + as * 1.4f, ay - as), ImVec2(lx + as * 1.4f, ay + as), canL ? ac : off);
                 dl->AddTriangleFilled(ImVec2(rx, ay), ImVec2(rx - as * 1.4f, ay - as), ImVec2(rx - as * 1.4f, ay + as), canR ? ac : off);
             }
-        } else if (r.kind == GRow::Binding) {
-            float cw = (valW + 60 * u) * 0.5f;
-            for (int c = 0; c < 2; c++) {
-                float cx0 = valR - (2 - c) * cw;
-                std::string v = ellipsize(toGame(c < (int)r.names.size() ? r.names[c] : ""), u * 0.95f, cw - 8 * u);
-                bool cs = on && r.cur == c;
-                if (cs) dl->AddRect(ImVec2(cx0 + 1 * u, top + 2 * u), ImVec2(cx0 + cw - 2 * u, top + L.rowH - 2 * u),
-                                    IM_COL32(246, 226, 160, 160), 3 * u, 0, std::max(1.f, u));
-                text(dl, cx0 + (cw - textW(v, u * 0.95f)) * 0.5f, ty + 1.5f * u, u * 0.95f, v, cs ? kGold : kDim);
-            }
-        } else if (r.kind == GRow::Section) {
+        } else if (!r.names.empty()) {   /* Section / Action with a value: right-aligned */
+            const float right = valR - (r.kind == GRow::Section ? 16 : 4) * u;
+            const std::string v = ellipsize(toGame(r.names[0]), L.sc, valW - 26 * u);
+            text(dl, right - textW(v, L.sc), ty, L.sc, v, !r.enabled ? kGrey : on ? kGold : kDim);
+        }
+        if (r.kind == GRow::Section) {
             float ay = top + L.rowH * 0.5f, as = 4.5f * u, rx = valR - 4 * u;
             dl->AddTriangleFilled(ImVec2(rx, ay), ImVec2(rx - as * 1.3f, ay - as), ImVec2(rx - as * 1.3f, ay + as),
                                   on ? kGold : IM_COL32(200, 190, 170, 120));
@@ -1005,9 +992,8 @@ void drawAndHandle(bool drawUi, bool input = true) {
         std::vector<H> hs;
         hs.push_back({IC_DPAD_V, "Select"});
         if (r.kind == GRow::Choice || r.kind == GRow::Toggle) hs.push_back({IC_DPAD_H, "Change"});
-        if (r.kind == GRow::Binding) hs.push_back({IC_DPAD_H, "Keys/Pad"});
         hs.push_back({IC_CANCEL, gStack.empty() ? "Close" : "Back"});
-        if (r.kind != GRow::Info) hs.push_back({IC_CONFIRM, r.kind == GRow::Binding ? "Change" : "Confirm"});
+        if (r.kind != GRow::Info) hs.push_back({IC_CONFIRM, "Confirm"});
         float tw = 0;
         for (auto& h : hs) tw += isz + 3 * u + textW(h.t, hsc) + 12 * u;
         float x = (L.x0 + L.x1) * 0.5f - tw * 0.5f;
@@ -1219,6 +1205,11 @@ void fe10_menu_sound(const char* name) { sound(name); }
 int fe10_gamemenu_classic(void) { return gClassic ? 1 : 0; }
 void fe10_gamemenu_set_classic(int on) { gClassic = on != 0; }
 void fe10_gamemenu_opened(int how) { gOpenHow = how; }
+void fe10_gamemenu_go(const char* title) {
+    for (int i = 0; i < kNumPages; i++)
+        if (strcmp(kPages[i].title, title) == 0) return go(i);
+}
+void fe10_gamemenu_select(const char* label) { gSelLabel = label; }
 
 void fe10_gamemenu_frame(int drawUi) {
     bool open = fe10_mods_menu_open() != 0;
@@ -1244,7 +1235,7 @@ void fe10_gamemenu_frame(int drawUi) {
                     fprintf(stderr, "fe10-menu: [%s] %s%s\n", kPages[i].title, r.label.c_str(),
                             r.kind == GRow::Toggle || r.kind == GRow::Choice
                                 ? (" = " + (r.cur >= 0 && r.cur < (int)r.names.size() ? r.names[r.cur] : std::string("?"))).c_str()
-                                : "");
+                                : r.names.empty() ? "" : (" = " + r.names[0]).c_str());
             }
     } else if (!open && gWasOpen) {
         if (!gClassic) sound("SFX_SYS_WINDOW_CLOSE1");

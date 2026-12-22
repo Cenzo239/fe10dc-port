@@ -682,11 +682,11 @@ void menu() {
         /* at least 60% of the window high and 520 wide (an older imgui.ini may remember less) */
         ImGui::SetNextWindowSizeConstraints(ImVec2(ds.x < 520.f ? ds.x : 520.f, ds.y * 0.6f), ImVec2(FLT_MAX, FLT_MAX));
     }
-    if (ImGui::Begin("FE10 Mods (F1)", &open)) {
+    if (ImGui::Begin("FE10 Mods", &open)) {
         bool changed = false;
         if (ImGui::Button("Back to the game-style menu")) fe10_gamemenu_set_classic(0);
         ImGui::SameLine();
-        ImGui::TextDisabled("Hold Select+Start on a controller, F1 on the keyboard");
+        ImGui::TextDisabled("Hold Select+Start on a controller, %s on the keyboard", fe10_input_key_name(FE10_ACT_MENU).c_str());
         if (header("Graphics")) graphicsMenu(changed);
         if (header("Textures")) {
             if (ImGui::Button(fe10_pick_folder_busy() ? "Load HD Textures (choosing ...)" : "Load HD Textures...") && !fe10_pick_folder_busy())
@@ -1025,7 +1025,7 @@ void fe10_rows_graphics(GRows& r) {
                             "Keeps textures sharp at flat angles (restart needed).", "16"));
     if (fe10_setting_int("graphics.msaa", 1) != gStartMsaa || fe10_setting_int("graphics.anisotropy", 16) != gStartAniso)
         r.push_back(grow_info("Anti-aliasing / texture filter take effect after a restart.", true));
-    r.push_back(grow_toggle("Start in fullscreen", "graphics.fullscreen", "The game starts in fullscreen (F11 switches during play).", 1));
+    r.push_back(grow_toggle("Start in fullscreen", "graphics.fullscreen", "The game starts in fullscreen (" + fe10_input_key_name(FE10_ACT_FULLSCREEN) + " switches during play).", 1));
     r.push_back(grow_toggle("VSync", "graphics.vsync", "Prevents tearing. Turbo turns it off while it is active."));
     /* key stays in [map] (older settings.ini files keep working) */
     r.push_back(grow_toggle("Battle models on the map", "map.battle_models_on_map",
