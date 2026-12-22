@@ -52,12 +52,13 @@ REVIEW = {
     "soldier1~": {"no_shield": True, "shield_turn": [("x", -65.0), ("y", 15.0), ("z", -15.0)]},   # Aran: straight wrist; round 3: shield upright
     "rafiel": {"wings": "bind", "hide_wings": True, "arm_r_rest": "in_all"}, "rieusion": {"wings": "idle"},   # Rafiel folded, Reyson spread
     "sworder3_r": {"stand_yaw": 45.0}, "sworder3_w": {"stand_yaw": 45.0},   # Lucia, Mia: front-left -> front
-    "soldier3_u": {"battle_motions": True},   # Tauroneo: shield arm like Aran (round 4: shield over his head) (round 4: the shield stood above his head)
+    # Danved as Sentinel: battle motions since round 4 (shield over his head: track_euler()), walk clips from the map
+    "soldier3_u": {"battle_motions": True, "cloth_orient": True},
     "mage2_w_s": {"arm_r_rest": True},   # Soren: right arm relaxed when standing (round 4)
     "thief2_s": {"arm_l_from": "thief3_s"},              # Sothe: left arm like Whisper (round 3)
     "kainegis": {"cloth_bind": True},                    # Caineghis: cape hangs straight (round 3)
     "sanaki": {"cloth_r4": True, "use_r1": True},   # round 7: Enzo wants these three as in round 1 -> battle_retarget_r1.py
-    "magef": {"battle_motions": True},
+    "magef": {"battle_motions": True},   # Ilyana as Thunder Mage: standing and fighting as in battle, walking as on the map
     "thief2_h": {"arm_r_rest": "left", "cape_back": 0.8, "cape_close": 0.0, "cloth_spread": 0.3},   # round 7: cape off the back, no clipping
     "nasir": {"cape_back": 0.6}, "priest3_k": {"cape_back": 0.25},   # round 6: back / shoulder through the cape
     "p_knight2_m": {"weapon_turn": [("x", -90.0)]},   # v055: lance tip down, not through the cape (round 6)   # Heather: right hand off the hair (round 6)
@@ -153,6 +154,17 @@ def euler_xyz(m):
         rx = math.atan2(-m[1][2], m[1][1])
         rz = 0.0
     return [math.degrees(rx), math.degrees(ry), math.degrees(rz)]
+
+
+def track_euler(n, m):
+    """rotation track values of battle node n for the local rotation m: the game puts the node's
+    joint orient (flag 0x40) and rotate axis (0x800) around the track again"""
+    f, v = n.flags, n.values
+    if f & 0x40:
+        m = mul(tr(rot(gmodel.mat_euler(v[9], v[10], v[11], n.rot_order))), m)
+    if f & 0x800:
+        m = mul(m, tr(rot(gmodel.mat_euler(v[24], v[25], v[26], n.rot_order))))
+    return euler_xyz(m)
 
 
 def pos(m):
@@ -936,7 +948,7 @@ class Retarget:
             trans[bi] = [base_t[k] + self.hscale * dp[k] for k in range(3)]
         if ik and getattr(self, "legs", None):
             self._foot_ik(mw, bw, local, trans)
-        out = {i: euler_xyz(local[i]) for i in local}
+        out = {i: track_euler(self.b.nodes[i], local[i]) for i in local}
         if getattr(self, "arm_down", None):
             self._arm_down(dict(out), bw)   # (arm pose for the sleeves below; final locals at the end)
         gcorr = {}
@@ -981,7 +993,8 @@ class Retarget:
                     nd = norm([cl(ax1), -1.0, cl(az1)])
                     gcorr[gid] = align(wd, nd)
                     rel = mul(gcorr[gid], rel)
-            out[i] = euler_xyz(mul(tr(bw[p]), mul(y, rel)))
+            lr = mul(tr(bw[p]), mul(y, rel))
+            out[i] = track_euler(self.b.nodes[i], lr) if getattr(self, "cloth_orient", False) else euler_xyz(lr)
         # round-2 review (Laura, Zihark...: the head looked 50-60 degrees to the side): the map
         # neck/head motion carries the map model's head turn toward the camera on top of its
         # body; on the battle body that reads as looking sideways. Gaze straight ahead like the
@@ -1005,7 +1018,7 @@ class Retarget:
                 continue
             if self.b.nodes[nk].name == "Neck":
                 nloc = rot(self.b.nodes[nk].local_matrix())
-                out[nk] = euler_xyz(nloc)
+                out[nk] = track_euler(self.b.nodes[nk], nloc)
                 nw = mul(bw[sp], nloc)
             else:
                 # held neck chain (dragons): world from the held idle rotations up to a posed joint
@@ -1017,7 +1030,7 @@ class Retarget:
                 for j in reversed(chain_):
                     v = self.held[j]["values"]
                     nw = mul(nw, euler_to_m([v.get(3, 0.0), v.get(4, 0.0), v.get(5, 0.0)]))
-            out[hi] = euler_xyz(mul(tr(nw), self._bw0h(hi)))
+            out[hi] = track_euler(self.b.nodes[hi], mul(tr(nw), self._bw0h(hi)))
         self.frame_scale = {}
         bow = getattr(self, "bow", None)
         if bow:
@@ -1628,7 +1641,9 @@ def retarget_anim(rt, anim, ik=False, yaw=0.0):
             # turned hips, while frame() posed everything from Hips at bind)
             while j >= 0 and nodes[j].name != "all":
                 if j not in done and j not in rt.held:
-                    e = euler_xyz(rot(nodes[j].local_matrix()))
+                    # (Danved's Sentinel model: Spine2 and Neck have a joint orient; written on
+                    # top of it, the upper body tipped over and the shield stood above his head)
+                    e = track_euler(nodes[j], rot(nodes[j].local_matrix()))
                     tracks.append((j, 0x10, {3 + k: [e[k]] * n for k in range(3)}))
                     done[j] = len(tracks) - 1
                 j = nodes[j].parent
@@ -1641,7 +1656,8 @@ def retarget_anim(rt, anim, ik=False, yaw=0.0):
             done[i] = len(tracks) - 1
     for i in getattr(rt, "bind_nodes", []):
         if i not in done and i not in rt.held:
-            e = euler_xyz(rot(rt.b.nodes[i].local_matrix()))
+            m_ = rot(rt.b.nodes[i].local_matrix())
+            e = track_euler(rt.b.nodes[i], m_) if getattr(rt, "cloth_orient", False) else euler_xyz(m_)
             tracks.append((i, 0x10, {3 + k: [e[k]] * n for k in range(3)}))
             done[i] = len(tracks) - 1
     for i, t in sorted(rt.held.items()):
@@ -2162,6 +2178,8 @@ def main():
             Retarget.cape_back = float(os.environ.get("BM_CAPE_BACK", REVIEW.get(rvk, {}).get("cape_back", 0.0)))
             Retarget.cape_close = REVIEW.get(rvk, {}).get("cape_close")
             Retarget.cloth_held = bool(REVIEW.get(rvk, {}).get("cloth_held"))   # (round 7: Black Knight, cloth as in round 1)
+            # capes and skirts of other models have such joints too, but were approved as they are
+            Retarget.cloth_orient = bool(REVIEW.get(rvk, {}).get("cloth_orient"))
             Retarget.cloth_spread = REVIEW.get(rvk, {}).get("cloth_spread")
             if bkind:
                 rt = Retarget(ms, bs, base, BEAST_JOINTS[bkind], (BEAST_ROOT[bkind], "Hips"))
@@ -2238,9 +2256,13 @@ def main():
         od = os.path.join(a.out, mid)
         os.makedirs(od, exist_ok=True)
         n = 0
-        # round 6 (Tauroneo: his rigid map arms cannot drive the battle arms, the retargeted pose
-        # looked twisted): battle_motions = no files, the game plays the battle motions instead
-        for name, raw in ([] if rv.get("battle_motions") else motions(a.files, mdir).items()):
+        # round 6 (Danved as Sentinel, Ilyana as Thunder Mage: the retargeted standing pose
+        # looked twisted): battle_motions = no files, the game plays the battle motions instead.
+        # Except the walk clips: the mage and lance paks have no "move", the game then showed the
+        # standing pose and the unit slid over the map (Ilyana, Danved; 2026-12-22)
+        for name, raw in motions(a.files, mdir).items():
+            if rv.get("battle_motions") and not name.startswith(("move", "walk")):
+                continue
             try:
                 anim = gmodel.GAnim(raw)
                 # walk clips: feet on the map footprints (frame(ik=True), _foot_ik)
