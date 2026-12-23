@@ -26,9 +26,15 @@ Not affiliated with Nintendo or Intelligent Systems. *Fire Emblem* is a trademar
 
 ## Getting it
 
-Grab the latest version from the [Releases](../../releases) page:
+**Easy setup in two steps:**
 
-| | |
+1. **Download and open the game** for your system from the [Releases](../../releases) page.
+   The table shows how, including the system's warning on the first start.
+2. **Choose your disc image** in the window that opens and press **Start**.
+
+The game plays straight from your disc image. Nothing gets unpacked.
+
+| Download | Opening it the first time |
 |---|---|
 | **Mac** (Apple Silicon, tested on macOS 26, older versions untested) | `ferd-macOS-arm64.dmg`: drag *Radiant Dawn* to Applications. The first start is blocked because the app isn't signed by Apple: *System Settings* > *Privacy & Security* > *Open Anyway*. |
 | **Windows** (x64) | `ferd-windows-x86_64.zip`: unzip it and run `fe10_host.exe`. On an "unknown publisher" warning: *More info* > *Run anyway*. |
@@ -36,19 +42,17 @@ Grab the latest version from the [Releases](../../releases) page:
 
 To build it yourself instead, see [below](#building-it-yourself).
 
-On the first start one window asks for everything, then **Start** does the rest:
+### Optional extras
 
-- **Your game:** the disc image or folder.
-- **Generate HD Pack:** battle models on the map, so your units appear in full battle detail right
-  on the map, plus sharp fonts, button icons and rounder map props. Takes 3 to 15 minutes once, depending on your machine,
-  and 300 to 500 MB of disk space.
-- **Mod folder** (optional): a folder with your HD texture pack (Dolphin format) or your
+The same window offers two extras. Neither is needed to play, and both can be changed later in the
+mod menu.
+
+- **Generate HD Pack** (ticked; untick it to play right away): battle models on the map, so your
+  units appear in full battle detail right on the map, plus sharp fonts, button icons and rounder
+  map props. Takes 3 to 15 minutes once, depending on your machine, and 300 to 500 MB of disk space.
+- **Mod folder:** a folder with your HD texture pack (Dolphin format) or your
   *Fire Emblem HD Movie Collection* Blu-ray ([formats](docs/port/HD_MOVIES.md#from-the-blu-ray),
   without copy protection). The movies need about 900 MB of extra disk space.
-
-The HD pack can be turned off and the mod folder changed at any time in the mod menu.
-
-**F11** switches between window and fullscreen.
 
 ### Keyboard
 
@@ -62,6 +66,7 @@ The HD pack can be turned off and the mod folder changed at any time in the mod 
 | V / R / Tab | danger zone / rewind / turbo |
 | P / Q | conditions, skip / camera mode |
 | J L I K | turn and tilt the camera |
+| F11 | window / fullscreen |
 
 Every key and controller button can be changed in the mod menu under **Controls > Button Bindings**.
 
