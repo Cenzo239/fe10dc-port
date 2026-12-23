@@ -29,8 +29,8 @@ Not affiliated with Nintendo or Intelligent Systems. *Fire Emblem* is a trademar
 **Easy setup in two steps:**
 
 1. **Download and open the game** for your system from the [Releases](../../releases) page.
-   The table shows how, including the system's warning on the first start.
 2. **Choose your disc image** in the window that opens and press **Start**.
+   Optionally, set your mod folder there too.
 
 The game plays straight from your disc image. Nothing gets unpacked.
 
