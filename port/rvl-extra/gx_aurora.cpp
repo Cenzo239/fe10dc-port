@@ -33,6 +33,7 @@
 #include <SDL3/SDL_video.h>
 #include <filesystem>
 
+#include <algorithm>
 #include <atomic>
 #ifdef _WIN32
 #include <direct.h>
@@ -251,7 +252,7 @@ static void drawsBlockingForFast() {
 static void imguiInit(const AuroraWindowSize*) { fe10ui::initFonts(); }   /* setupui.cpp */
 static bool gSetupWindow;   /* the window was opened for the setup pages (fe10_gfx_setup_open) */
 static void gameConfig(AuroraConfig& cfg);
-/* setupui.cpp: the window for the pages before the game (960x640, never fullscreen) */
+/* setupui.cpp: the window for the pages before the game (as large as the page needs, never fullscreen) */
 int fe10_gfx_setup_open(int argc, char** argv) {
     if (gActive) return 1;
     AuroraConfig cfg{};
@@ -262,7 +263,21 @@ int fe10_gfx_setup_open(int argc, char** argv) {
     aurora_initialize(argc, argv, &cfg);
     if (SDL_Window* w = aurora_get_window()) {
         SDL_SetWindowTitle(w, "Radiant Dawn");
-        SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        /* no larger than the desktop without its bars (and the title bar); the page shrinks then */
+        int ww, wh;
+        fe10ui::windowSize(&ww, &wh);
+        SDL_Rect r;
+        if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(w), &r)) {
+            int top = 0, left = 0, bottom = 0, right = 0;
+            if (!SDL_GetWindowBordersSize(w, &top, &left, &bottom, &right) || !top) top = 32;
+            r.x += left, r.y += top, r.w -= left + right, r.h -= top + bottom;
+            ww = std::min(ww, r.w), wh = std::min(wh, r.h);
+            SDL_SetWindowSize(w, ww, wh);
+            SDL_SetWindowPosition(w, r.x + (r.w - ww) / 2, r.y + (r.h - wh) / 2);
+        } else {
+            SDL_SetWindowSize(w, ww, wh);
+            SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        }
     }
     gActive = true;
     gSetupWindow = true;

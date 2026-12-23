@@ -58,7 +58,8 @@ namespace fe10ui {
 enum Font { Body, Small, Heading, Title, kFonts };
 
 void initFonts(void);      /* inside Aurora's ImGui init callback */
-float scale(void);         /* window units per layout unit (display scaling) */
+float scale(void);         /* window units per layout unit (display scaling, smaller in a small window) */
+void windowSize(int* w, int* h);   /* of the setup window, so that its page fits */
 
 /* the light look of the pages, for the lifetime of the object */
 class Look {
@@ -69,6 +70,7 @@ public:
     Look& operator=(const Look&) = delete;
 private:
     void* old;
+    float oldFontScale;
 };
 
 /* centred panel with a title, scrolling content and a footer for the buttons:

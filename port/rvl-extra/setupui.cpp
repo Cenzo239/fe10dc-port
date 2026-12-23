@@ -69,11 +69,21 @@ static float testScale(void) {
     static const float s = getenv("FE10_SETUP_SCALE") ? (float)atof(getenv("FE10_SETUP_SCALE")) : 0.f;
     return s >= 1.f && s <= 4.f ? s : 0.f;
 }
-float scale(void) {
+/* the display's scale: what the fonts are made for */
+static float displayScale(void) {
     if (float t = testScale(); t > 0.f) return t;
     SDL_Window* w = aurora_get_window();
     float s = w ? SDL_GetWindowDisplayScale(w) / density() : 1.f;
     return s < 1.f ? 1.f : s > 4.f ? 4.f : s;
+}
+/* the panel with a margin all around, at scale 1; the setup window opens at this size or larger */
+constexpr float kPanelW = 880.f, kPanelH = 752.f, kMargin = 24.f;
+static float gFit = 1.f;   /* < 1 in a window too small for the panel: the whole page shrinks */
+float scale(void) { return displayScale() * gFit; }
+void windowSize(int* w, int* h) {
+    const float s = displayScale();
+    *w = (int)(960 * s);
+    *h = (int)((kPanelH + 2 * kMargin) * s);
 }
 
 void initFonts(void) {
@@ -121,7 +131,7 @@ void initFonts(void) {
     for (int i = 0; i < kFonts; i++) {
         ImFontConfig c;
         c.RasterizerDensity = density();
-        c.SizePixels = px[i] * scale();
+        c.SizePixels = px[i] * displayScale();
         const std::string& f = i >= Heading ? bold : reg;
         gFonts[i] = f.empty() ? nullptr : at->AddFontFromFileTTF(f.c_str(), c.SizePixels, &c, ranges);
         if (!gFonts[i]) gFonts[i] = at->AddFontDefault(&c);
@@ -131,6 +141,11 @@ void initFonts(void) {
 Look::Look() {
     ImGuiStyle& st = ImGui::GetStyle();
     old = new ImGuiStyle(st);
+    const ImVec2 ds = ImGui::GetIO().DisplaySize;
+    const float d = displayScale();
+    gFit = std::clamp(std::min(ds.x / ((kPanelW + kMargin) * d), ds.y / ((kPanelH + kMargin) * d)), 0.6f, 1.f);
+    oldFontScale = ImGui::GetIO().FontGlobalScale;
+    ImGui::GetIO().FontGlobalScale = gFit;
     const float s = scale();
     st = ImGuiStyle();
     ImGui::StyleColorsLight(&st);
@@ -159,6 +174,7 @@ Look::Look() {
     ImGui::PushFont(gFonts[Body]);   /* null: the default font */
 }
 Look::~Look() {
+    ImGui::GetIO().FontGlobalScale = oldFontScale;
     ImGui::PopFont();
     ImGui::GetStyle() = *(ImGuiStyle*)old;
     delete (ImGuiStyle*)old;
@@ -168,7 +184,7 @@ void beginPanel(const char* title, bool wholeWindow) {
     const float s = scale();
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
     const ImGuiWindowFlags fl = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
-    const ImVec2 size(std::min(880 * s, ds.x - 24 * s), std::min(752 * s, ds.y - 24 * s));
+    const ImVec2 size(std::min(kPanelW * s, ds.x - kMargin * s), std::min(kPanelH * s, ds.y - kMargin * s));
     if (wholeWindow) {
         ImGui::PushStyleColor(ImGuiCol_WindowBg, kBack);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
@@ -191,7 +207,7 @@ void beginPanel(const char* title, bool wholeWindow) {
     ImGui::TextUnformatted(title);
     ImGui::PopFont();
     gap(4);
-    /* the content scrolls when the window is small; the footer stays */
+    /* the page shrinks with a small window (gFit); below that the content scrolls, the footer stays */
     ImGui::BeginChild("content", ImVec2(0, -(ImGui::GetFrameHeight() + 22 * s)), ImGuiChildFlags_NavFlattened);
 }
 void beginFooter(void) {
