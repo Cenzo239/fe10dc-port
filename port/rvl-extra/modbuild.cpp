@@ -436,7 +436,9 @@ void removeDiscDir() {
     }
     fprintf(stderr, "fe10-modbuild: %s not removed\n", discDir().string().c_str());
 }
+std::atomic<bool> gDiscUsed;   /* this session wrote it */
 void runFromImage(std::vector<std::string> args, std::string image, std::vector<std::string> what) {
+    gDiscUsed = true;
     removeDiscDir();
     fprintf(stderr, "fe10-modbuild: unpacking what the build needs from the disc image\n");
     const std::string err = fe10_disc_unpack(image, discDir().string(), what, nullptr, [] { return gCancelled.load(); });
@@ -878,10 +880,9 @@ void fe10_modbuild_resume(void) {
     start();
 }
 void fe10_modbuild_stop(void) {
-    if (gPhase.load() != 1) return;
-    cancelBuilder();
+    if (gPhase.load() == 1) cancelBuilder();
     for (int k = 0; k < 100 && gPhase.load() == 1; k++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    removeDiscDir();   /* the program ends now, maybe before the build thread gets to it */
+    if (gDiscUsed) removeDiscDir();   /* the program ends now, maybe before the build thread gets to it */
 }
 std::string fe10_modbuilder_dir(void) { return findBuilder().dir; }
 std::string fe10_modbuilder_python(void) { return findBuilder().py; }

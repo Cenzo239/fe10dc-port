@@ -177,6 +177,7 @@ std::string pickFolder(const std::string& prompt) {
 std::mutex gGenMu;
 std::string gGenMsg;   /* last result ("" = none) */
 bool gGenRunning;
+std::atomic<bool> gGenStop;   /* the game is being closed */
 bool gGenUnpacking;    /* playing from a disc image: its files are written for the generator */
 #ifdef _WIN32
 HANDLE gGenProc;
@@ -373,10 +374,11 @@ int fe10_bmgen_start(void) {
             std::error_code ec;
             std::filesystem::remove_all(genDiscDir(), ec);
             std::string err = fe10_disc_unpack(fe10_disc_path(), genDiscDir(),
-                                               {"ymu", "zu", "FE10Anim.cms", "FE10Battle.cms", "FE10Data.cms"});
+                                               {"ymu", "zu", "FE10Anim.cms", "FE10Battle.cms", "FE10Data.cms"},
+                                               nullptr, [] { return gGenStop.load(); });
             std::lock_guard lk{gGenMu};
             gGenUnpacking = false;
-            if (err.empty() && launchGenerator(args, src)) return;
+            if (err.empty() && !gGenStop && launchGenerator(args, src)) return;
             if (!err.empty()) gGenMsg = "Generating failed: " + err;
             gGenRunning = false;
             std::filesystem::remove_all(genDiscDir(), ec);
@@ -386,6 +388,20 @@ int fe10_bmgen_start(void) {
     gGenMsg.clear();
     fprintf(stderr, "fe10: battle models: generating with %s (source %s)\n", py[0].c_str(), src.c_str());
     return 1;
+}
+
+/* the game is being closed or started again (os_rvl.cpp, savetransfer.cpp): stop what would leave
+   disc files behind. A running generator goes on without the game and removes them itself. */
+void fe10_builds_quit(void) {
+    gGenStop = true;
+    fe10_modbuild_stop();
+    for (int k = 0; k < 100; k++) {
+        {
+            std::lock_guard lk{gGenMu};   /* the unpacking thread removes its files under it */
+            if (!gGenUnpacking) return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
 }
 
 /* 0 idle, 1 running, 2 = just finished successfully (once: rescan the mods); text for the menu */
@@ -420,7 +436,7 @@ int fe10_bmgen_poll(char* text, size_t n) {
     std::lock_guard lk{gGenMu};
     if (gGenRunning) {
         if (gGenUnpacking) {
-            snprintf(text, n, "Generating battle models: reading the disc image ...");
+            snprintf(text, n, "Generating battle models: reading the disc ...");
             return 1;
         }
         std::string st = readLine(statusPath());

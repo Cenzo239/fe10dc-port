@@ -30,6 +30,6 @@ in settings.ini. It must stay where it is: when it is gone, the setup page comes
 
 The mod builder's scripts read files. When playing from an image, only the folders a build needs
 are written to `<user folder>/modbuild-disc` (or `battle-models-disc` for **Generate Battle
-Models**) and removed afterwards.
+Models**) and removed afterwards, also when the game is closed in between.
 
 Test hooks: `FE10_DISC=<image>` plays from it without dialogs and `fe10_host <image>` works like `fe10_host <files folder>`.

@@ -30,6 +30,7 @@
                                   Radiance save (card_host.cpp, docs/port/POR_TRANSFER.md) */
 #include "fe10/gamemenu.h"
 #include "fe10/mods.h"
+#include "fe10/setup.h"
 
 #include <imgui.h>
 
@@ -620,6 +621,7 @@ std::string importSaves(const std::string& path, int from, int to) {
 /* restart the program so that the game reads the imported saves from the beginning */
 [[noreturn]] void restart() {
     fprintf(stderr, "fe10-saves: restart\n");
+    fe10_builds_quit();
     fflush(nullptr);
     if (getenv("FE10_SAVES_NO_RESTART")) _exit(0);
 #if defined(_WIN32)
@@ -671,7 +673,14 @@ std::string importSaves(const std::string& path, int from, int to) {
         std::vector<char*> av;
         for (size_t i = 0; i < cl.size(); i += strlen(&cl[i]) + 1) av.push_back(&cl[i]);
         av.push_back(nullptr);
-        for (int fd = 3; fd < 256; fd++) fcntl(fd, F_SETFD, FD_CLOEXEC);
+        /* the package (AppImage) stays mounted as long as the pipe its starter handed over is open;
+           without it libnod.so and the mod builder are gone after the restart */
+        const bool package = getenv("APPIMAGE") != nullptr;
+        for (int fd = 3; fd < 256; fd++) {
+            struct stat st;
+            if (package && fstat(fd, &st) == 0 && S_ISFIFO(st.st_mode)) continue;
+            fcntl(fd, F_SETFD, FD_CLOEXEC);
+        }
         execv("/proc/self/exe", av.data());
         fprintf(stderr, "fe10-saves: restart failed (%s)\n", strerror(errno));
     }

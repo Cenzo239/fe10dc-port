@@ -44,7 +44,8 @@ void fe10_modbuild_background(void);      /* the game starts while the movies ar
 void fe10_modbuild_cleanup(void);         /* at the start: disc files a killed build left */
 void fe10_modbuild_pack_off(void);        /* "Generate HD Pack" is not ticked when the page opens */
 void fe10_modbuild_resume(void);          /* go on with movies left over from the last session */
-void fe10_modbuild_stop(void);            /* the window was closed: stop a running build */
+void fe10_modbuild_stop(void);            /* the program ends: stop a running build, remove its disc files */
+extern "C" void fe10_builds_quit(void);   /* modtools.cpp: the same for the game, with "Generate Battle Models" */
 void fe10_modbuild_frame(void);           /* game thread, inside an ImGui frame (mods.cpp) */
 /* the mod menu's windows: "Generate HD Pack", "Set Mod Folder", "Import HD Movies from Blu-ray" (ALL: first start) */
 enum { FE10_WIN_ALL, FE10_WIN_PACK, FE10_WIN_FOLDER, FE10_WIN_MOVIES };
