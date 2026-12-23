@@ -409,7 +409,14 @@ void handTo(HThread* n) {
         pthread_attr_t at;
         pthread_attr_init(&at);
         pthread_attr_setstack(&at, n->stack, n->stackSize);
+        /* the timer thread's poke waits until the thread is set up (threadMain): the first use of
+           tSelf allocates, and preemptHandler using it inside that allocation locked up malloc */
+        sigset_t usr2, before;
+        sigemptyset(&usr2);
+        sigaddset(&usr2, SIGUSR2);
+        pthread_sigmask(SIG_BLOCK, &usr2, &before);
         if (pthread_create(&n->host, &at, threadMain, n)) { perror("pthread_create"); abort(); }
+        pthread_sigmask(SIG_SETMASK, &before, NULL);
         pthread_attr_destroy(&at);
 #endif
     } else {
@@ -884,6 +891,10 @@ DWORD WINAPI winThreadEntry(LPVOID p) {
 void* threadMain(void* p) {
     HThread* self = (HThread*)p;
     tSelf = self;
+    sigset_t usr2;   /* blocked since handTo */
+    sigemptyset(&usr2);
+    sigaddset(&usr2, SIGUSR2);
+    pthread_sigmask(SIG_UNBLOCK, &usr2, NULL);
     osMutexLock(&gCpu);
     waitCpu(self);
     void* r = self->fn(self->arg);
