@@ -68,12 +68,16 @@ game reads rotated) and the bindings belong in settings.ini next to the other sw
   `leftx+ leftx- lefty+ lefty- rightx+ ... lefttrigger righttrigger`, chord `back+start`),
   comma-separated alternatives. `dpad = sideways|upright`, `layer = on|off` (off = Aurora's
   mapping as before).
+- Hint line of the game-style menu (Select / Change / Back / Confirm): `fe10_input_hint` gives the
+  first binding of the action on the device used last, keyboard at the start (a key before a mouse
+  button), a controller after a press on it, with the names of its make (Xbox, PlayStation,
+  Nintendo). gamemenu.cpp draws the caps itself, so no mod is needed. Touch keeps the Wii cells.
 - Nintendo controllers by label (`[input] pad_labels = label`, default; menu "Controls"):
   on gamepad added, `SDL_GetGamepadButtonLabel` gives each face position its letter; a button
   labelled A/B/X/Y then counts as the Xbox position of that letter (Switch Pro: A on the right =
   "south" = confirm, B at the bottom = cancel). PlayStation labels are left alone. Bindings,
   rebinding capture and ImGui navigation all see the remapped button. `position` = raw SDL
-  positions. Test: `FE10_VPAD=switch|xbox` attaches an SDL virtual gamepad with that
+  positions. Test: `FE10_VPAD=switch|xbox|ps` attaches an SDL virtual gamepad with that
   controller's USB ids (also inits SDL's gamepad subsystem, which Aurora skips offscreen),
   `FE10_VPAD_PRESS="F:POS[:N];..."` holds a physical position; `FE10_TRACE_PADEV=1` prints pad
   SDL events. Verified on the prologue map: virtual Switch "east" (A) selects Micaiah, "south"

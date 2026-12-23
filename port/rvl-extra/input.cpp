@@ -142,6 +142,8 @@ struct PadState {
     int face[4] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST,
                    SDL_GAMEPAD_BUTTON_NORTH};
     bool swapped = false;
+    enum Style : uint8_t { Xbox, PlayStation, Nintendo } style = Xbox;   /* names in the menu's hint line */
+    char label[4] = {'A', 'B', 'X', 'Y'};   /* printed on the button at SDL position 0..3; c o s t = shapes */
 };
 
 std::mutex gMtx;
@@ -150,6 +152,9 @@ bool gKey[SDL_SCANCODE_COUNT];
 bool gMouse[8];
 uint64_t gWheelUntil[2];                      /* [0] up, [1] down: pulse end (ms) */
 std::map<SDL_JoystickID, PadState> gPads;
+enum { DEV_NONE, DEV_KEYS, DEV_PAD, DEV_TOUCH };
+int gLastDev = DEV_NONE;                      /* what was used last (fe10_input_hint) */
+SDL_JoystickID gLastPad;                      /* DEV_PAD: which one */
 bool gHeld[FE10_ACT_COUNT];                   /* last evaluated (main thread) */
 std::atomic<bool> gLayer{true};
 std::atomic<bool> gTurboOn{false};
@@ -687,16 +692,32 @@ bool imguiWantsMouse() { return ImGui::GetCurrentContext() && fe10_mods_menu_ope
 /* face button labels of a newly connected gamepad (see PadState::face) */
 void readLabels(PadState& p, SDL_Gamepad* g) {
     p.swapped = false;
-    for (int b = SDL_GAMEPAD_BUTTON_SOUTH; b <= SDL_GAMEPAD_BUTTON_NORTH; b++) p.face[b] = b;
+    for (int b = SDL_GAMEPAD_BUTTON_SOUTH; b <= SDL_GAMEPAD_BUTTON_NORTH; b++) p.face[b] = b, p.label[b] = "ABXY"[b];
+    p.style = PadState::Xbox;
     if (!g) return;
+    switch (SDL_GetGamepadType(g)) {
+    case SDL_GAMEPAD_TYPE_PS3:
+    case SDL_GAMEPAD_TYPE_PS4:
+    case SDL_GAMEPAD_TYPE_PS5: p.style = PadState::PlayStation; break;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: p.style = PadState::Nintendo; break;
+    default: break;
+    }
     for (int b = SDL_GAMEPAD_BUTTON_SOUTH; b <= SDL_GAMEPAD_BUTTON_NORTH; b++) {
         int to = b;
         switch (SDL_GetGamepadButtonLabel(g, (SDL_GamepadButton)b)) {
-        case SDL_GAMEPAD_BUTTON_LABEL_A: to = SDL_GAMEPAD_BUTTON_SOUTH; break;
-        case SDL_GAMEPAD_BUTTON_LABEL_B: to = SDL_GAMEPAD_BUTTON_EAST; break;
-        case SDL_GAMEPAD_BUTTON_LABEL_X: to = SDL_GAMEPAD_BUTTON_WEST; break;
-        case SDL_GAMEPAD_BUTTON_LABEL_Y: to = SDL_GAMEPAD_BUTTON_NORTH; break;
-        default: break;   /* PlayStation shapes, unknown: keep the position */
+        case SDL_GAMEPAD_BUTTON_LABEL_A: to = SDL_GAMEPAD_BUTTON_SOUTH, p.label[b] = 'A'; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_B: to = SDL_GAMEPAD_BUTTON_EAST, p.label[b] = 'B'; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_X: to = SDL_GAMEPAD_BUTTON_WEST, p.label[b] = 'X'; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_Y: to = SDL_GAMEPAD_BUTTON_NORTH, p.label[b] = 'Y'; break;
+        /* PlayStation shapes, unknown: keep the position */
+        case SDL_GAMEPAD_BUTTON_LABEL_CROSS: p.label[b] = 'c'; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: p.label[b] = 'o'; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: p.label[b] = 's'; break;
+        case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: p.label[b] = 't'; break;
+        default: break;
         }
         p.face[b] = to;
         p.swapped |= to != b;
@@ -870,6 +891,7 @@ void fe10_input_event(const void* ev) {
         /* only a fresh press counts: a Return that switched fullscreen stays without effect until it
            is let go, also when Cmd / Alt goes up first */
         if (e->key.repeat) break;
+        gLastDev = DEV_KEYS;
         const bool gui = (e->key.mod & SDL_KMOD_GUI) != 0, alt = (e->key.mod & SDL_KMOD_ALT) != 0;
         /* Cmd+F / Cmd+Return: fullscreen (Mac shortcuts); Alt+Return elsewhere */
         bool full = gui && (sc == SDL_SCANCODE_F || sc == SDL_SCANCODE_RETURN);
@@ -888,6 +910,7 @@ void fe10_input_event(const void* ev) {
     case SDL_EVENT_MOUSE_BUTTON_UP: {
         if (e->button.which == SDL_TOUCH_MOUSEID) return;   /* synthesized from touch (touch.cpp) */
         bool down = e->type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        gLastDev = DEV_KEYS;
         int b = e->button.button;
         if (gCapBusy) {
             if (b > 0 && b < 8) gMouse[b] = down;
@@ -935,6 +958,7 @@ void fe10_input_event(const void* ev) {
     }
     case SDL_EVENT_GAMEPAD_REMOVED:
         gPads.erase(e->gdevice.which);
+        if (gLastDev == DEV_PAD && gLastPad == e->gdevice.which) gLastDev = DEV_NONE;
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_BUTTON_UP: {
@@ -944,6 +968,7 @@ void fe10_input_event(const void* ev) {
         PadState& p = gPads[e->gbutton.which];
         b = faceButton(p, b);
         p.btn[b] = down;
+        if (down) gLastDev = DEV_PAD, gLastPad = e->gbutton.which;
         if (!down || (menu && !gCapBusy)) imguiPadButton(b, down);
         break;
     }
@@ -953,9 +978,13 @@ void fe10_input_event(const void* ev) {
         float v = e->gaxis.value / 32767.f;
         if (v < -1.f) v = -1.f;
         gPads[e->gaxis.which].axis[a] = v;
+        if (std::fabs(v) > 0.5f) gLastDev = DEV_PAD, gLastPad = e->gaxis.which;
         if (menu && !gCapBusy) imguiPadAxis(a, v);
         break;
     }
+    case SDL_EVENT_FINGER_DOWN:
+        gLastDev = DEV_TOUCH;
+        return;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         memset(gKey, 0, sizeof gKey);
         memset(gMouse, 0, sizeof gMouse);
@@ -988,6 +1017,8 @@ static void simulate(int frame) {
         if (c2 != std::string::npos) n = atoi(rest.c_str() + c2 + 1), rest = rest.substr(0, c2);
         auto set = [&](const In& in, bool on) {
             changed = true;
+            const bool pad = in.kind == In::PadBtn || in.kind == In::PadAxis;
+            if (on) gLastDev = pad ? DEV_PAD : DEV_KEYS, gLastPad = 0x7FFF;
             if (in.kind == In::Key) gKey[in.code] = on;
             else if (in.kind == In::MouseBtn) gMouse[in.code] = on;
             else if (in.kind == In::PadBtn) gPads[0x7FFF].btn[in.code] = on;
@@ -1006,8 +1037,8 @@ static void simulate(int frame) {
     if (changed) evaluate();
 }
 
-/* FE10_VPAD=switch|xbox (tests of the label mapping without real hardware): attach an SDL
-   virtual gamepad with the USB ids of a Switch Pro / Xbox controller at frame 2.
+/* FE10_VPAD=switch|xbox|ps (tests of the label mapping without real hardware): attach an SDL
+   virtual gamepad with the USB ids of a Switch Pro / Xbox / DualSense controller at frame 2.
    FE10_VPAD_PRESS="F:POS[:N];..." holds the gamepad button at SDL POSITION POS (south east west
    north start back ..., or a full axis such as righttrigger / leftx-) for N frames (default 10). The presses run through SDL's own gamepad
    events, so they hit the same label mapping as a real controller. */
@@ -1024,11 +1055,12 @@ static void virtualPad(int frame) {
         SDL_INIT_INTERFACE(&d);
         d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
         bool sw = strcmp(kind, "switch") == 0;
-        d.vendor_id = sw ? 0x057e : 0x045e;
-        d.product_id = sw ? 0x2009 : 0x0b12;
+        const bool ps = strcmp(kind, "ps") == 0;
+        d.vendor_id = sw ? 0x057e : ps ? 0x054c : 0x045e;
+        d.product_id = sw ? 0x2009 : ps ? 0x0ce6 : 0x0b12;
         d.naxes = SDL_GAMEPAD_AXIS_COUNT;
         d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
-        d.name = sw ? "Virtual Switch Pro Controller" : "Virtual Xbox Controller";
+        d.name = sw ? "Virtual Switch Pro Controller" : ps ? "Virtual DualSense Controller" : "Virtual Xbox Controller";
         SDL_JoystickID id = SDL_AttachVirtualJoystick(&d);
         joy = id ? SDL_OpenJoystick(id) : nullptr;
         fprintf(stderr, "fe10: virtual pad %s: %s (gamepad %d, type %d)\n", kind, joy ? "attached" : SDL_GetError(),
@@ -1451,6 +1483,85 @@ GRow reloading(GRow r) {
 std::string fe10_input_bind_text(int a, int col) {
     std::lock_guard lk{gMtx};
     return bindText(a, col);
+}
+
+/* ---- the hint line at the bottom of the game-style menu ---- */
+namespace {
+std::string padText(const In& in, PadState::Style st) {
+    static const struct { In::Kind kind; int code; const char* name[3]; } kNames[] = {   /* Xbox, PlayStation, Nintendo */
+        {In::PadBtn, SDL_GAMEPAD_BUTTON_BACK, {"View", "Share", "-"}},
+        {In::PadBtn, SDL_GAMEPAD_BUTTON_START, {"Menu", "Options", "+"}},
+        {In::PadBtn, SDL_GAMEPAD_BUTTON_GUIDE, {"Xbox", "PS", "Home"}},
+        {In::PadBtn, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, {"LB", "L1", "L"}},
+        {In::PadBtn, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, {"RB", "R1", "R"}},
+        {In::PadAxis, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, {"LT", "L2", "ZL"}},
+        {In::PadAxis, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, {"RT", "R2", "ZR"}},
+    };
+    for (auto& n : kNames)
+        if (n.kind == in.kind && n.code == in.code) return n.name[st];
+    return inLabel(in);
+}
+/* the letter or shape on the button a binding means (the reverse of faceButton) */
+char faceLabel(const PadState& p, int code) {
+    for (int b = SDL_GAMEPAD_BUTTON_SOUTH; b <= SDL_GAMEPAD_BUTTON_NORTH; b++)
+        if (faceButton(p, b) == code) return p.label[b];
+    return 0;
+}
+GKey padKey(const Chord& c, const PadState& p) {
+    GKey k;
+    k.shape = GKey::Pill;
+    for (const In& in : c) {
+        const char l = in.kind == In::PadBtn ? faceLabel(p, in.code) : 0;
+        if (l && c.size() == 1) {
+            k.shape = l == 'c' ? GKey::Cross : l == 'o' ? GKey::Circle : l == 's' ? GKey::Square : l == 't' ? GKey::Triangle : GKey::Face;
+            k.text = l;
+            if (p.style == PadState::Xbox) k.color = l == 'A' ? 1 : l == 'B' ? 2 : l == 'X' ? 3 : 4;
+            return k;
+        }
+        const std::string t = !l ? padText(in, p.style) : l == 'c' ? "Cross" : l == 'o' ? "Circle" : l == 's' ? "Square"
+                            : l == 't' ? "Triangle" : std::string(1, l);
+        k.text += (k.text.empty() ? "" : "+") + t;
+    }
+    return k;
+}
+} // namespace
+
+std::vector<GKey> fe10_input_hint(int a, int b) {
+    std::lock_guard lk{gMtx};
+    std::vector<GKey> out;
+    if (gLastDev == DEV_TOUCH || (gLastDev == DEV_NONE && fe10_touch_enabled())) return out;
+    static const PadState kAny;
+    auto it = gPads.find(gLastPad);
+    const PadState& p = it != gPads.end() ? it->second : kAny;
+    const Chord* first[2] = {};
+    bool pad = gLastDev == DEV_PAD;
+    if (pad && (gBind[a][1].empty() || (b >= 0 && gBind[b][1].empty()))) pad = false;   /* only on the keyboard */
+    const int acts[2] = {a, b};
+    for (int i = 0; i < 2; i++) {
+        if (acts[i] < 0) continue;
+        for (const Chord& c : gBind[acts[i]][pad ? 1 : 0])
+            if (!first[i] || (!pad && !isKey(*first[i]) && isKey(c))) first[i] = &c;   /* a key before a mouse button */
+    }
+    if (pad && first[0] && first[1] && first[0]->size() == 1 && first[1]->size() == 1) {
+        const In &x = first[0]->front(), &y = first[1]->front();
+        auto is = [&](int m, int n) { return x.kind == In::PadBtn && y.kind == In::PadBtn && x.code == m && y.code == n; };
+        GKey k;
+        k.shape = GKey::Pill;
+        if (is(SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) k.shape = GKey::DpadV;
+        else if (is(SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) k.shape = GKey::DpadH;
+        else if (x.kind == In::PadAxis && y.kind == In::PadAxis && x.code == y.code && x.code <= SDL_GAMEPAD_AXIS_RIGHTY)
+            k.text = x.code <= SDL_GAMEPAD_AXIS_LEFTY ? "L-Stick" : "R-Stick";
+        if (k.shape != GKey::Pill || !k.text.empty()) return {k};
+    }
+    for (int i = 0; i < 2; i++) {
+        if (acts[i] < 0) continue;
+        GKey k;
+        k.text = "-";
+        if (first[i] && pad) k = padKey(*first[i], p);
+        else if (first[i]) k.text = chordName(*first[i], true);
+        out.push_back(k);
+    }
+    return out;
 }
 
 /* the first key of an action, "" without one */

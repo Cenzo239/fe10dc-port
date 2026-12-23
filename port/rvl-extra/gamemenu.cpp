@@ -537,6 +537,108 @@ float icon(ImDrawList* dl, int col, float x, float y, float sz) {
     return sz;
 }
 
+/* ---- the hint line at the bottom: the keys or buttons of the device used last (input.cpp), drawn
+   here, so that they are right without the button-icons mod and with changed bindings ---- */
+enum { H_SELECT, H_CHANGE, H_BACK, H_CONFIRM };
+struct Hint { int what; std::string text; };   /* text in game codes */
+
+float keyW(const GKey& k, float h) {
+    if (k.shape != GKey::Cap && k.shape != GKey::Pill) return h;
+    return std::max(h, textW(toGame(k.text), h * 0.72f / gFont.lineH) + h * 0.55f);
+}
+void drawKey(ImDrawList* dl, const GKey& k, float x, float y, float h) {
+    const float w = keyW(k, h), cx = x + w * 0.5f, cy = y + h * 0.5f, line = std::max(1.f, h * 0.06f);
+    const ImU32 kDark = IM_COL32(38, 36, 34, 255), kLight = IM_COL32(238, 234, 224, 255), kEdge = IM_COL32(170, 164, 150, 255);
+    auto label = [&](ImU32 col, float up) {
+        const std::string g = toGame(k.text);
+        const float sc = h * 0.72f / gFont.lineH;
+        text(dl, cx - textW(g, sc) * 0.5f, cy - gFont.lineH * sc * 0.5f - up, sc, g, col, false);
+    };
+    switch (k.shape) {
+    case GKey::Cap:
+        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), kEdge, h * 0.2f);
+        dl->AddRectFilled(ImVec2(x + line, y + line), ImVec2(x + w - line, y + h - h * 0.14f), kLight, h * 0.16f);
+        label(kDark, h * 0.04f);
+        return;
+    case GKey::Pill:
+        dl->AddRectFilled(ImVec2(x, y + h * 0.08f), ImVec2(x + w, y + h * 0.92f), kDark, h * 0.3f);
+        dl->AddRect(ImVec2(x, y + h * 0.08f), ImVec2(x + w, y + h * 0.92f), kEdge, h * 0.3f, 0, line);
+        label(kLight, 0);
+        return;
+    case GKey::DpadV:
+    case GKey::DpadH: {
+        const float a = h * 0.17f, r = h * 0.48f, t = h * 0.13f;
+        for (int pass = 0; pass < 2; pass++) {   /* the light edge, then the cross */
+            const float e = pass ? 0.f : line;
+            const ImU32 c = pass ? kDark : kEdge;
+            dl->AddRectFilled(ImVec2(cx - a - e, cy - r - e), ImVec2(cx + a + e, cy + r + e), c, h * 0.06f);
+            dl->AddRectFilled(ImVec2(cx - r - e, cy - a - e), ImVec2(cx + r + e, cy + a + e), c, h * 0.06f);
+        }
+        for (int s = -1; s <= 1; s += 2) {
+            const float p = s * h * 0.40f, q = s * h * 0.22f;
+            if (k.shape == GKey::DpadV) dl->AddTriangleFilled(ImVec2(cx, cy + p), ImVec2(cx - t, cy + q), ImVec2(cx + t, cy + q), kLight);
+            else dl->AddTriangleFilled(ImVec2(cx + p, cy), ImVec2(cx + q, cy - t), ImVec2(cx + q, cy + t), kLight);
+        }
+        return;
+    }
+    default: break;
+    }
+    /* a round button */
+    dl->AddCircleFilled(ImVec2(cx, cy), h * 0.48f, kDark);
+    dl->AddCircle(ImVec2(cx, cy), h * 0.48f, kEdge, 0, line);
+    const float r = h * 0.21f, th = std::max(1.f, h * 0.09f);
+    if (k.shape == GKey::Cross) {
+        dl->AddLine(ImVec2(cx - r, cy - r), ImVec2(cx + r, cy + r), IM_COL32(140, 180, 240, 255), th);
+        dl->AddLine(ImVec2(cx - r, cy + r), ImVec2(cx + r, cy - r), IM_COL32(140, 180, 240, 255), th);
+    } else if (k.shape == GKey::Circle) {
+        dl->AddCircle(ImVec2(cx, cy), r * 1.15f, IM_COL32(245, 120, 110, 255), 0, th);
+    } else if (k.shape == GKey::Square) {
+        dl->AddRect(ImVec2(cx - r, cy - r), ImVec2(cx + r, cy + r), IM_COL32(235, 150, 205, 255), 0, 0, th);
+    } else if (k.shape == GKey::Triangle) {
+        dl->AddTriangle(ImVec2(cx, cy - r * 1.25f), ImVec2(cx - r * 1.2f, cy + r * 0.8f), ImVec2(cx + r * 1.2f, cy + r * 0.8f),
+                        IM_COL32(110, 215, 175, 255), th);
+    } else {
+        static const ImU32 kCol[5] = {IM_COL32(238, 234, 224, 255), IM_COL32(130, 215, 100, 255), IM_COL32(245, 110, 95, 255),
+                                      IM_COL32(110, 170, 250, 255), IM_COL32(250, 205, 80, 255)};
+        label(kCol[std::clamp(k.color, 0, 4)], 0);
+    }
+}
+/* centred on cx, h = size of the glyphs, sc = text scale, gap between the hints; smaller when
+   long key names do not fit into maxW */
+void drawHints(ImDrawList* dl, const std::vector<Hint>& hs, float cx, float y, float h, float sc, float gap, float maxW) {
+    static const int kAct[4][2] = {{FE10_ACT_UP, FE10_ACT_DOWN}, {FE10_ACT_LEFT, FE10_ACT_RIGHT}, {FE10_ACT_CANCEL, -1}, {FE10_ACT_CONFIRM, -1}};
+    static const int kWii[4] = {IC_DPAD_V, IC_DPAD_H, IC_CANCEL, IC_CONFIRM};   /* touch overlay */
+    std::vector<std::vector<GKey>> keys;
+    for (const Hint& x : hs) keys.push_back(fe10_input_hint(kAct[x.what & 3][0], kAct[x.what & 3][1]));
+    auto width = [&] {
+        float w = -gap;
+        for (size_t i = 0; i < hs.size(); i++) {
+            for (const GKey& k : keys[i]) w += keyW(k, h) + h * 0.12f;
+            if (keys[i].empty()) w += h + h * 0.12f;
+            w += h * 0.08f + textW(hs[i].text, sc) + gap;
+        }
+        return w;
+    };
+    float w = width();
+    if (w > maxW && w > 0) {
+        const float f = maxW / w;
+        y += h * (1.f - f) * 0.5f;
+        h *= f, sc *= f, gap *= f;
+        w = width();
+    }
+    float x = cx - w * 0.5f;
+    for (size_t i = 0; i < hs.size(); i++) {
+        for (const GKey& k : keys[i]) {
+            drawKey(dl, k, x, y, h);
+            x += keyW(k, h) + h * 0.12f;
+        }
+        if (keys[i].empty()) icon(dl, kWii[hs[i].what & 3], x, y, h), x += h + h * 0.12f;
+        x += h * 0.08f;
+        text(dl, x, y + (h - gFont.lineH * sc) * 0.5f, sc, hs[i].text, IM_COL32(255, 255, 255, 255));
+        x += textW(hs[i].text, sc) + gap;
+    }
+}
+
 /* ------------------------------------------------------------------ sounds */
 
 void sound(const char* name) {
@@ -988,21 +1090,12 @@ void drawAndHandle(bool drawUi, bool input = true) {
     /* button hints, as in the game's help bars */
     {
         const GRow& r = rows[sel];
-        float isz = 20 * u, hsc = u * 0.9f, y = L.y1 - 44 * u;
-        struct H { int ic; const char* t; };
-        std::vector<H> hs;
-        hs.push_back({IC_DPAD_V, "Select"});
-        if (r.kind == GRow::Choice || r.kind == GRow::Toggle) hs.push_back({IC_DPAD_H, "Change"});
-        hs.push_back({IC_CANCEL, gStack.empty() ? "Close" : "Back"});
-        if (r.kind != GRow::Info) hs.push_back({IC_CONFIRM, "Confirm"});
-        float tw = 0;
-        for (auto& h : hs) tw += isz + 3 * u + textW(h.t, hsc) + 12 * u;
-        float x = (L.x0 + L.x1) * 0.5f - tw * 0.5f;
-        for (auto& h : hs) {
-            x += icon(dl, h.ic, x, y, isz) + 3 * u;
-            text(dl, x, y + (isz - gFont.lineH * hsc) * 0.5f, hsc, h.t, kWhite);
-            x += textW(h.t, hsc) + 12 * u;
-        }
+        std::vector<Hint> hs;
+        hs.push_back({H_SELECT, "Select"});
+        if (r.kind == GRow::Choice || r.kind == GRow::Toggle) hs.push_back({H_CHANGE, "Change"});
+        hs.push_back({H_BACK, gStack.empty() ? "Close" : "Back"});
+        if (r.kind != GRow::Info) hs.push_back({H_CONFIRM, "Confirm"});
+        drawHints(dl, hs, (L.x0 + L.x1) * 0.5f, L.y1 - 44 * u, 20 * u, u * 0.9f, 12 * u, L.x1 - L.x0 - 60 * u);
     }
 }
 
@@ -1154,17 +1247,9 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
         text(dl, labelX - 6 * u, ny + k * noteH, noteSc, g, (int)k == p.warnNote ? kWarn : kDim);
     }
     {   /* button hints */
-        float isz = 18 * u, hsc = u * 0.85f, y = y1 - 42 * u;
-        float tw = 0;
-        for (auto& h : p.hints) tw += isz + 3 * u + textW(toGame(h.text), hsc) + 10 * u;
-        float x = (x0 + x1) * 0.5f - tw * 0.5f;
-        static const int kGl[4] = {IC_DPAD_V, IC_DPAD_H, IC_CANCEL, IC_CONFIRM};
-        for (auto& h : p.hints) {
-            x += icon(dl, kGl[std::clamp(h.glyph, 0, 3)], x, y, isz) + 3 * u;
-            std::string g = toGame(h.text);
-            text(dl, x, y + (isz - gFont.lineH * hsc) * 0.5f, hsc, g, kWhite);
-            x += textW(g, hsc) + 10 * u;
-        }
+        std::vector<Hint> hs;
+        for (auto& h : p.hints) hs.push_back({std::clamp(h.glyph, 0, 3), toGame(h.text)});
+        drawHints(dl, hs, (x0 + x1) * 0.5f, y1 - 42 * u, 18 * u, u * 0.85f, 10 * u, x1 - x0 - 50 * u);
     }
     if (io.MouseWheel != 0.f && mp.x >= x0 && mp.x <= x1 && mp.y >= y0 && mp.y <= y1) res.wheel = io.MouseWheel > 0 ? -1 : 1;
     return res;
