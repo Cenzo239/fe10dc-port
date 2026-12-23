@@ -14,7 +14,7 @@ and do not share game files or mods made from them.
 
 ### Requirements
 
-- A Mac with Apple Silicon and macOS 13 or later (tested on macOS 26).
+- A Mac with Apple Silicon (tested on macOS 26, older versions untested).
 - Xcode Command Line Tools (`xcode-select --install`) and [Homebrew](https://brew.sh):
 
   ```sh
