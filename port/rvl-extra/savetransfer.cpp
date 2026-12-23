@@ -100,6 +100,9 @@ extern "C" int fe10_por_info(char* text, int size);
 extern "C" int fe10_por_probe(const char* path);
 extern "C" int fe10_por_remove(void);
 #ifndef _WIN32
+extern "C" void fe10_crash_log_end(void);                     /* crashreport.cpp */
+#endif
+#ifndef _WIN32
 extern char** environ;
 #endif
 
@@ -652,6 +655,7 @@ std::string importSaves(const std::string& path, int from, int to) {
        pending at execv reaches the new program before it has a handler and ends it. An ignored
        signal stays ignored across execv, until initPreempt sets the handler again. */
     signal(SIGUSR2, SIG_IGN);
+    fe10_crash_log_end();
     unsetenv("FE10_SAVES_AT");          /* tests: do not import again */
     unsetenv("FE10_NAND_TEMPLATE");     /* tests: keep the imported saves */
     unsetenv("FE10_SAVES_PICK");

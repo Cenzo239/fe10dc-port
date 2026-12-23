@@ -245,7 +245,7 @@ struct Status {
 };
 std::mutex gLock;
 Status gStatus;                      /* gLock */
-std::atomic<bool> gBusy{false}, gCancel{false};
+std::atomic<bool> gBusy{false};
 std::string gRolledBack;             /* boot: the version that did not start (game thread) */
 int gFrame, gPageFrame = -100;       /* game thread */
 
@@ -284,13 +284,6 @@ void handleLine(const std::string& l, std::vector<std::string>& notes, std::stri
     }
 }
 
-/* app_update.py `cancel`: this file in the user folder stops the download */
-fs::path cancelPath() { return fs::path(fe10_user_dir()) / "update-cancel"; }
-void removeCancel() {
-    std::error_code ec;
-    fs::remove(cancelPath(), ec);
-}
-
 void runScript(std::vector<std::string> args) {
     std::vector<const char*> av;
     for (auto& s : args) av.push_back(s.c_str());
@@ -306,14 +299,8 @@ void runScript(std::vector<std::string> args) {
     if (!proc) fprintf(stderr, "fe10-update: cannot start %s: %s\n", args[0].c_str(), SDL_GetError());
     std::vector<std::string> notes;
     std::string buf, url;
-    bool ended = false, told = false;
+    bool ended = false;
     for (SDL_IOStream* io = proc ? SDL_GetProcessOutput(proc) : nullptr; io;) {
-        if (gCancel && !told) {   /* the script sees the file, cleans up and ends: until then nothing new starts */
-            told = true;
-            std::ofstream f(cancelPath());
-            std::lock_guard<std::mutex> g(gLock);
-            gStatus.phase = Available;
-        }
         char tmp[4096];
         size_t n = SDL_ReadIO(io, tmp, sizeof tmp);
         if (!n) {
@@ -332,12 +319,9 @@ void runScript(std::vector<std::string> args) {
         }
     }
     if (proc) SDL_DestroyProcess(proc);
-    removeCancel();
     {
         std::lock_guard<std::mutex> g(gLock);
-        if (gCancel) {
-            gStatus.phase = Available;
-        } else if (gStatus.phase == Checking || gStatus.phase == Loading) {
+        if (gStatus.phase == Checking || gStatus.phase == Loading) {
             gStatus.phase = Failed;
             gStatus.error = "The updater could not be started.";
         }
@@ -368,8 +352,6 @@ bool start(const char* what, const std::string& want = {}) {
         a.insert(a.end(), {"--want", want, "--dir", app().dir.string()});
         if (!app().name.empty()) a.insert(a.end(), {"--name", app().name});
     }
-    gCancel = false;
-    removeCancel();
     std::thread(runScript, a).detach();
     return true;
 }
@@ -460,7 +442,10 @@ void fe10_rows_updates(GRows& r) {
         break;
     case Loading: {
         r.push_back(grow_info(loadingText(s)));
-        r.push_back(grow_action("Cancel", [] { gCancel = true; }, "Stops the download. Your version stays as it is."));
+        /* no way to stop it: a second press on Install must do nothing (this row takes its place) */
+        GRow w = grow_action("Installing...", nullptr, "The game restarts by itself when the new version is ready.");
+        w.enabled = false;
+        r.push_back(w);
         break;
     }
     case Ready:
