@@ -104,7 +104,8 @@ App findApp() {
     if (ec || !ai || !*ai || !mnt || !*mnt) return a;
     if (exe.string().rfind(std::string(mnt) + "/", 0) != 0 || !fs::is_regular_file(ai, ec)) return a;
     const fs::path share = fs::path(mnt) / "usr" / "share" / "radiant-dawn";
-    if (!fs::is_directory(share / "modbuilder", ec) || fs::exists(share / "mods", ec)) return a;
+    /* package.sh always makes the folder "mods"; it is empty in a release */
+    if (!fs::is_directory(share / "modbuilder", ec) || (fs::exists(share / "mods", ec) && !fs::is_empty(share / "mods", ec))) return a;
     a.dir = fs::path(ai).parent_path();
     a.name = fs::path(ai).filename().string();
 #endif
