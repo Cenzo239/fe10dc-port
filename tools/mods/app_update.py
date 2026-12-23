@@ -19,8 +19,8 @@ Lines for the game on stdout:
     FOUND <version> <bytes> | NONE | FAIL <text for the player>
     URL <release page>          NOTE <line of the release notes>
     PROGRESS <done> <total> | CHECKING | READY
-The game cancels with a file `update-cancel` in the folder --tmp (or by ending: the next line fails).
-Then the download is removed.
+Nothing stops a download but its own limits (see download) and the end of the game: then the next
+line fails, and the files are removed.
 
 FE10_UPDATE_API=http://127.0.0.1:PORT (tests): another server; only this computer is accepted.
 """
@@ -53,16 +53,7 @@ class Problem(Exception):
     """what went wrong, for the player"""
 
 
-class Cancelled(Exception):
-    """the player pressed Cancel: the game has put the file `cancel` into the user folder"""
-
-
-cancel = None
-
-
 def say(*a):
-    if cancel and os.path.exists(cancel):
-        raise Cancelled
     print(*a, flush=True)
 
 
@@ -95,11 +86,13 @@ def no_window():
 def download(url, out, total=0, limit=0):
     """url into the file out; progress lines when total is known; stops above limit bytes"""
     offline = Problem('GitHub could not be reached. Check your internet connection and try again.')
+    # nothing arrives for 30 seconds
+    stalled = Problem('The download stopped. Check your internet connection and try again.')
     curl = curl_program()
     if curl:
         proto = '=https,http' if test_server() else '=https'
         p = subprocess.Popen([curl, '-fsSL', '--proto', proto, '--proto-redir', proto, '--connect-timeout', '20',
-                              '--speed-limit', '1', '--speed-time', '60', '-A', AGENT, '-o', out, url],
+                              '--speed-limit', '1000', '--speed-time', '30', '-A', AGENT, '-o', out, url],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, **no_window())
         try:
             while True:
@@ -121,7 +114,7 @@ def download(url, out, total=0, limit=0):
             log('curl %d: %s' % (p.returncode, err))
             if p.returncode == 22 and re.search(r'\b(403|429)\b', err):
                 raise Problem('GitHub is not answering more questions right now. Try again in an hour.')
-            raise offline
+            raise stalled if p.returncode == 28 and total else offline
         return
     import ssl
     ctx = ssl.create_default_context()
@@ -152,7 +145,7 @@ def download(url, out, total=0, limit=0):
         raise offline
     except (urllib.error.URLError, ssl.SSLError, TimeoutError, ConnectionError) as e:
         log('%s: %s' % (url, e))
-        raise offline
+        raise stalled if isinstance(e, TimeoutError) and total else offline
 
 
 def number(tag):
@@ -265,16 +258,16 @@ def unpack_macos(pack, work, new, name):
     os.makedirs(mnt)
     os.makedirs(new)
     subprocess.run(['/usr/bin/hdiutil', 'attach', '-quiet', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', mnt, pack],
-                   check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+                   check=True, timeout=300, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     try:
         apps = [n for n in os.listdir(mnt) if n.endswith('.app')]
         if len(apps) != 1:
             raise Problem('The download has an unexpected content. It was not used.')
         app = os.path.join(new, name)
-        subprocess.run(['/usr/bin/ditto', os.path.join(mnt, apps[0]), app], check=True)
+        subprocess.run(['/usr/bin/ditto', os.path.join(mnt, apps[0]), app], check=True, timeout=300)
     finally:
         subprocess.run(['/usr/bin/hdiutil', 'detach', '-quiet', '-force', mnt], stdout=subprocess.DEVNULL)
-    subprocess.run(['/usr/bin/codesign', '--verify', '--strict', app], check=True)
+    subprocess.run(['/usr/bin/codesign', '--verify', '--strict', app], check=True, timeout=300)
     return os.path.join(app, 'Contents', 'MacOS', 'fe10_host')
 
 
@@ -340,7 +333,6 @@ def fetch(a, tmp):
 
 
 def main():
-    global cancel
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('what', choices=('check', 'fetch'))
     ap.add_argument('--version', required=True, help='the installed version')
@@ -354,21 +346,16 @@ def main():
             a.what == 'fetch' and a.platform != 'windows' and (not a.name or os.path.basename(a.name) != a.name):
         ap.error('--version, and for fetch --want, --dir, --name')
     tmp = os.path.join(a.tmp, 'update-answer.json')
-    cancel = os.path.join(a.tmp, 'update-cancel')   # update.cpp cancelPath
     try:
         (check if a.what == 'check' else fetch)(a, tmp)
         return 0
-    except Cancelled:
-        return 1
     except Problem as e:
-        cancel = None
         say('FAIL %s' % e)
     except (OSError, subprocess.SubprocessError, zipfile.BadZipFile) as e:
         log('%s: %r' % (a.what, e))
-        cancel = None
         try:
             say('FAIL The update could not be prepared (%s).' % type(e).__name__)
-        except OSError:   # the game cancelled or has ended
+        except OSError:   # the game has ended
             pass
     finally:
         remove(tmp)

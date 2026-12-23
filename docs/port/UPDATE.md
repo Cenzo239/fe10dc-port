@@ -20,8 +20,8 @@ default). The requests go to GitHub (`api.github.com`, `github.com`) and carry t
    ones GitHub states. It is unpacked (`new/`) and the new program is started once with
    `--fe10-version`: it must run on this computer (a too old glibc shows here) and be that version.
    Until then nothing of the installed game was touched.
-   Cancel puts `update-cancel` into the user folder; the script sees it, cleans up and ends, and only
-   then can the download be started again.
+   There is no Cancel, and a second press does nothing. A download that gets less than 1000 bytes per
+   second for 30 seconds gives up with a message; closing the game ends it and removes the files.
 3. **Swap**: the entries of `new/` replace those in the game's folder, which go to `old/`. Linux:
    the AppImage (it keeps its file name). Mac: the .app. Windows: what lies next to fe10_host.exe,
    the program last. "Radiant Dawn Data" and files the package does not hold stay as they are;
