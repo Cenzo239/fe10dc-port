@@ -16,6 +16,10 @@ works too.
   downloads the pinned library (SHA-256 checked).
 - `dvd_rvl.cpp` reads boot.bin, fst.bin and every file through it, `os_min.cpp` main.dol. Loading,
   movies and music all go through this layer. Mod files still replace disc files.
+- Host code that opens game files itself has to ask `fe10_disc_find` / `fe10_disc_read` first: the
+  sound engine (`snd_archive.cpp`: the archive is read whole, music in the background after its
+  first 256 KB) and the mouse pointer (`pointer.cpp`). A path below `fe10_files_root()` is no host
+  file when playing from an image.
 - All reads run on one host thread (the game's own threads have small stacks). It keeps the last
   8 files open and reopens the image once after a read error.
 

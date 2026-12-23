@@ -22,6 +22,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 
 #include "fe10/sha1.h"
 #include "nod/nod.h"
@@ -405,6 +406,25 @@ const std::vector<uint8_t>& fe10_disc_fst(void) { return gFst; }
 const std::vector<uint8_t>& fe10_disc_dol(void) { return gDol; }
 int64_t fe10_disc_read(uint32_t entry, void* dst, size_t len, uint64_t off) {
     return gReader ? gReader->read(entry, dst, len, off) : -1;
+}
+bool fe10_disc_find(const std::string& hostPath, uint32_t* entry, uint32_t* length) {
+    if (!gReader || hostPath.size() <= gReader->path.size() || hostPath.compare(0, gReader->path.size(), gReader->path) != 0) return false;
+    auto lower = [](std::string s) {   /* as the game's own lookup: ASCII case does not matter */
+        for (char& c : s)
+            if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        return s;
+    };
+    static const std::unordered_map<std::string, DiscFile> files = [&] {
+        std::unordered_map<std::string, DiscFile> m;
+        std::vector<DiscFile> v;
+        if (!listFiles(gFst, v)) fprintf(stderr, "fe10: disc image: the file list is damaged\n");
+        for (DiscFile& f : v) m.emplace(lower(f.path), f);
+        return m;
+    }();
+    const auto it = files.find(lower(hostPath.substr(gReader->path.size() + 1)));
+    if (it == files.end()) return false;
+    *entry = it->second.entry, *length = it->second.length;
+    return true;
 }
 
 std::string fe10_disc_unpack(const std::string& image, const std::string& dir, const std::vector<std::string>& what,

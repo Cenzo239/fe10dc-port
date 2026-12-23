@@ -27,6 +27,10 @@ const std::vector<uint8_t>& fe10_disc_dol(void);
 /* data of the file with this FST entry number; any thread. The bytes read, or -1 */
 int64_t fe10_disc_read(uint32_t entry, void* dst, size_t len, uint64_t off);
 
+/* for host code that reads a game file itself (sound, mouse pointer): entry number and length of
+   <files root>/a/b, where the root is the image. False: not playing from an image, or no such file */
+bool fe10_disc_find(const std::string& hostPath, uint32_t* entry, uint32_t* length);
+
 /* writes the files below the given folders (or single files, "" = all; '/' between names) of an
    image to <dir>/<path>. Opens the image on its own: the running game is not held up.
    "" or an error text ("Stopped." after *cancel) */

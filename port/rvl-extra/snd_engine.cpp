@@ -213,7 +213,7 @@ struct Strm {
 };
 
 bool Strm::open(const std::string& path) {
-    if (!file.map(path)) return false;
+    if (!file.map(path, true)) return false;
     const uint8_t* r = file.p;
     if (file.n < 0x40 || memcmp(r, "RSTM", 4) != 0) return false;
     uint32_t headOff = be32(r + 0x10), adpcOff = be32(r + 0x18), dataOff = be32(r + 0x20);
