@@ -177,7 +177,7 @@ pages):
 
 The battle models can also be made from inside the game: mod menu → **Mods** → **Generate Battle
 Models** (or **Regenerate**) runs `tools/mods/build_battle_models.py` from this checkout with
-Python 3 in the background (all CPU cores, 5–60 minutes; the game keeps running, restart it
+Python 3 in the background (all CPU cores, 1–20 minutes; the game keeps running, restart it
 afterwards). If the game was moved away from its source folder, set `[mods] source_dir = <checkout>`
 in `settings.ini`.
 
