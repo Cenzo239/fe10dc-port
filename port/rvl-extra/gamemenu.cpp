@@ -1365,7 +1365,7 @@ void fe10_gamemenu_frame(int drawUi) {
         static int calls, shown;
         if (calls++ % 60 == 0) note = fe10_update_note();
         if (note.empty()) shown = 0;
-        else fe10_gamemenu_message(note, shown++);
+        else if (shown < 300) fe10_gamemenu_message(note, shown++);   /* 5 s: it covers an entry */
     }
     if (!open || gClassic) return;
     if (fe10_modbuild_open()) return;   /* its window covers the menu and has the input */
