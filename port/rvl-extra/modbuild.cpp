@@ -374,6 +374,8 @@ void runBuilder(std::vector<std::string> args) {
     }
     removeTree(work);
     removeTree(user / "mods" / ".building");
+    /* after a failure it stays until the next build: the logs of the workers are in it */
+    if (gCancelled) removeTree(user / "mods" / ".battle-models.building");
     builderEnded();
 }
 #else

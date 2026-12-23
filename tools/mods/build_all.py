@@ -236,6 +236,9 @@ def main():
             except Exception as e:  # noqa: BLE001
                 say('FAIL %s %s' % (s, str(e).replace('\n', ' ')))
                 fail += 1
+            except BaseException:   # cancelled (stopped); Windows: modbuild.cpp removes it
+                shutil.rmtree(os.path.join(a.mods, '.battle-models.building'), ignore_errors=True)
+                raise
             finally:
                 shutil.rmtree(stage, ignore_errors=True)
     finally:

@@ -48,7 +48,16 @@ def status(path, text):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text + "\n")
-    os.replace(tmp, path)
+    # Windows: a file that is open (build_all.py and the game read it) cannot be replaced. A line
+    # of progress may be missing, the result not
+    for k in range(5 if text.startswith("progress ") else 100):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    if not text.startswith("progress "):
+        raise PermissionError("cannot write %s" % path)
 
 
 def main():
@@ -60,6 +69,7 @@ def main():
     ap.add_argument("--only", help="tests: only these map models (comma list)")
     a = ap.parse_args()
     st = a.status
+    procs = []
     try:
         if not os.path.isdir(os.path.join(a.files, "ymu")) or not os.path.isdir(os.path.join(a.files, "zu")):
             raise RuntimeError("%s is not Radiant Dawn's files/ folder" % a.files)
@@ -88,7 +98,6 @@ def main():
         weights = {k: weight(k) for k in main_keys}
         todo = sorted(main_keys, key=lambda k: (-weights[k], k))
         waiting = list(specials)
-        procs = []
 
         def start(name, tool, lst, env):
             out = os.path.join(work, name)
@@ -182,6 +191,9 @@ def main():
         status(st, "done %d" % n)
         return 0
     except Exception as e:  # noqa: BLE001
+        for p in procs:   # no worker goes on after a failure
+            if p[1].poll() is None:
+                p[1].kill()
         status(st, "error %s" % str(e).replace("\n", " "))
         return 1
 
