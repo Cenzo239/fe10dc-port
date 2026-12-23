@@ -743,7 +743,6 @@ void menu() {
             }
         }
         if (header("Mods")) {
-            dangerMenu(changed);
             mapMenu(changed);
             unitMenu(changed);
             ImGui::Separator();
@@ -797,6 +796,8 @@ void menu() {
             }
             ImGui::SameLine();
             if (ImGui::Button("Open mods folder")) fe10_texpack_open_mods_dir();
+            ImGui::Separator();
+            dangerMenu(changed);
         }
         if (header("Speed")) {
             fe10_input_speed_menu();
@@ -1186,15 +1187,8 @@ static void rowBluray(GRows& r) {
             : "Converts the movies of your own Blu-ray \"Fire Emblem HD Movie Collection\" for the game."));
 }
 
-/* the port's own switches: first rows of the Mods page */
+/* the port's own switches: first rows of the Mods page (the danger zone is at its end) */
 static void rowsPort(GRows& r) {
-    r.push_back(grow_toggle("Danger zone", "map.danger_zone",
-                            "Shows every tile any enemy can attack on its next turn. In game: press " + dangerButton() +
-                                " on the map to switch it on or off."));
-    r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"yellow", "green", "pink", "white", "original"},
-                            {"Yellow", "Green", "Pink", "White", "Orange"},
-                            "Orange is the game's own colour, the same as the attack range of a selected enemy; "
-                            "the others keep the two apart."));
     r.push_back(grow_toggle("Hidden items", "map.hidden_items",
                             "Marks tiles with buried treasure with a soft golden glow. Spoiler: shows every hidden item.", 1));
     r.push_back(grow_toggle("Always find treasure", "map.treasure_sure",
@@ -1304,6 +1298,13 @@ void fe10_rows_mods(GRows& r) {
         rescanMods();
         fe10_menu_sound("SFX_SYS_SELECT1");
     }, "Looks for new or removed mods in the mods folder."));
+    r.push_back(grow_toggle("Danger zone", "map.danger_zone",
+                            "Shows every tile any enemy can attack on its next turn. In game: press " + dangerButton() +
+                                " on the map to switch it on or off."));
+    r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"yellow", "green", "pink", "white", "original"},
+                            {"Yellow", "Green", "Pink", "White", "Orange"},
+                            "Orange is the game's own colour, the same as the attack range of a selected enemy; "
+                            "the others keep the two apart."));
 }
 
 void fe10_rows_tempo(GRows& r) {
