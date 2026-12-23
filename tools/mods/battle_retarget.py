@@ -111,16 +111,21 @@ RIGHT_WEAPON_ALIGN = os.environ.get("BM_RIGHT_WEAPON", "1") != "0"
 
 def rot(m):
     """rotation part of a 3x4 matrix, orthonormalised (removes scale)"""
-    cols = []
-    for j in range(3):
-        c = [m[i][j] for i in range(3)]
-        n = math.sqrt(sum(v * v for v in c)) or 1.0
-        cols.append([v / n for v in c])
-    return [[cols[j][i] for j in range(3)] for i in range(3)]
+    # written out, like mul: most of the build time is spent in these two. The order of the
+    # additions (from 0, as sum() does) decides the last bit of the result: keep it
+    (a, b, c, *_), (d, e, f, *_), (g, h, k, *_) = m
+    n = math.sqrt(0 + a * a + d * d + g * g) or 1.0
+    o = math.sqrt(0 + b * b + e * e + h * h) or 1.0
+    p = math.sqrt(0 + c * c + f * f + k * k) or 1.0
+    return [[a / n, b / o, c / p], [d / n, e / o, f / p], [g / n, h / o, k / p]]
 
 
 def mul(a, b):
-    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    (a0, a1, a2), (a3, a4, a5), (a6, a7, a8) = a
+    (b0, b1, b2), (b3, b4, b5), (b6, b7, b8) = b
+    return [[0 + a0 * b0 + a1 * b3 + a2 * b6, 0 + a0 * b1 + a1 * b4 + a2 * b7, 0 + a0 * b2 + a1 * b5 + a2 * b8],
+            [0 + a3 * b0 + a4 * b3 + a5 * b6, 0 + a3 * b1 + a4 * b4 + a5 * b7, 0 + a3 * b2 + a4 * b5 + a5 * b8],
+            [0 + a6 * b0 + a7 * b3 + a8 * b6, 0 + a6 * b1 + a7 * b4 + a8 * b7, 0 + a6 * b2 + a7 * b5 + a8 * b8]]
 
 
 def tr(a):

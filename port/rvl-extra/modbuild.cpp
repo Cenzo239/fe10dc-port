@@ -75,7 +75,7 @@ namespace {
 struct Step {
     const char* id;
     const char* title;
-    float weight;       /* about how many seconds of the HD pack */
+    float weight;       /* about how many seconds of the HD pack, on one core */
     bool want = true;
     int done = 0, total = 0;
     int state = 0;      /* 0 waiting, 1 running, 2 ok, 3 failed, 4 skipped */
@@ -83,9 +83,9 @@ struct Step {
 };
 Step gSteps[] = {
     {"font", "Sharp fonts", 30},
-    {"icons", "Controller button icons", 150},
+    {"icons", "Controller button icons", 10},
     {"props", "Other improved 3D models", 190},
-    {"models", "Battle models on the map", 1440},   /* / (cores - 1): packShare() */
+    {"models", "Battle models on the map", 860},
     {"movies", "HD movies", 0, false},
 };
 
@@ -599,7 +599,9 @@ float packShare(const Step** now) {
     *now = nullptr;
     for (int i = 0; i < kPack; i++) {
         const Step& s = gSteps[i];
-        const float w = strcmp(s.id, "models") ? s.weight : std::max(60.f, s.weight / (float)(cores - 1));
+        /* props: up to 8 processes, models: every core but one */
+        const unsigned n = !strcmp(s.id, "props") ? std::min(8u, cores - 1) : !strcmp(s.id, "models") ? cores - 1 : 1;
+        const float w = s.weight / (float)n;
         all += w;
         done += s.state >= 2 ? w : s.total ? w * (float)s.done / (float)s.total : 0.f;
         if (s.state == 1) *now = &s;

@@ -74,27 +74,49 @@ def main():
         work = os.path.join(a.mods, ".battle-models.building")
         shutil.rmtree(work, ignore_errors=True)
         os.makedirs(work)
-        jobs = max(1, min(a.jobs, len(main_keys) or 1))
-        parts = []
-        for i in range(jobs):
-            lst = main_keys[i::jobs]
-            if lst:
-                parts.append(("part%d" % i, "battle_retarget.py", lst, {}))
-        for k in specials:
-            parts.append(("special_" + k, SPECIAL[k][0], [k], SPECIAL[k][1]))
+        jobs = max(1, a.jobs)
         total = len(main_keys) + len(specials)
+
+        def weight(k):   # the time a model takes goes about with the size of its map model
+            try:
+                return max(1, os.path.getsize(os.path.join(a.files, "ymu", k, "pack.cmp")))
+            except OSError:
+                return 1
+
+        # a free core takes the biggest models left: at first many at a time (each process needs a
+        # second to start), fewer towards the end, so that all cores end at about the same time
+        weights = {k: weight(k) for k in main_keys}
+        todo = sorted(main_keys, key=lambda k: (-weights[k], k))
+        waiting = list(specials)
         procs = []
-        for name, tool, lst, env in parts:
+
+        def start(name, tool, lst, env):
             out = os.path.join(work, name)
             log = open(os.path.join(work, name + ".log"), "w", encoding="utf-8")
             e = dict(os.environ, **env)
             e["PYTHONIOENCODING"] = "utf-8"
             cmd = [sys.executable, "-B", os.path.join(HERE, tool), out, "--files", a.files, "--only", ",".join(lst)]
             procs.append((name, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=e), log, out))
+
+        def start_next():
+            if waiting:
+                k = waiting.pop(0)
+                start("special_" + k, SPECIAL[k][0], [k], SPECIAL[k][1])
+                return
+            share = sum(weights[k] for k in todo) / (2 * jobs)
+            lst = [todo.pop(0)]
+            while todo and sum(weights[k] for k in lst) + weights[todo[0]] <= share:
+                lst.append(todo.pop(0))
+            start("part%d" % len(procs), "battle_retarget.py", lst, {})
+
         # progress: finished model folders (a folder appears when its first motion is written;
         # count only the ones of finished parts plus the folders of running parts minus one)
         while True:
             running = [p for p in procs if p[1].poll() is None]
+            failed = any(p[1].returncode for p in procs)
+            while (waiting or todo) and len(running) < jobs and not failed:
+                start_next()
+                running.append(procs[-1])
             done = 0
             for name, p, _, out in procs:
                 n = len([d for d in os.listdir(out) if os.path.isdir(os.path.join(out, d))]) if os.path.isdir(out) else 0
@@ -102,7 +124,7 @@ def main():
             status(st, "progress %d %d" % (min(done, total), total))
             if not running:
                 break
-            time.sleep(2)
+            time.sleep(0.5)
         for name, p, log, out in procs:
             log.close()
             if p.returncode != 0:
@@ -111,7 +133,7 @@ def main():
         motions = os.path.join(work, "motions")
         os.makedirs(motions)
         lines = {}
-        for name, _, _, out in procs:
+        for name, _, _, out in sorted(procs, key=lambda p: p[0].startswith("special_")):
             special = name.startswith("special_")
             ut = os.path.join(out, "units.txt")
             if os.path.exists(ut):

@@ -68,7 +68,7 @@ on Mac, Windows and Linux. Everything is chosen there, **Start** does the rest:
   once (RFEE01 revision 1, SHA-1 of main.dol).
 - **Generate HD Pack** (on by default): the sharp font with the runes, controller button icons, rounder map
   props and battle models on the map, always all of them (single mods are switched in the mod menu).
-  About 24 CPU minutes, spread over all cores but one.
+  About 20 CPU minutes: 2 to 3 minutes on 16 cores.
 - **Mod folder** (optional): one folder for the HD texture pack (Dolphin format, used in place) and the
   Blu-ray "Fire Emblem HD Movie Collection" in any form `tools/mods/hd_movies.py` reads
   ([HD_MOVIES.md](HD_MOVIES.md#from-the-blu-ray)). The page shows what it found in it.

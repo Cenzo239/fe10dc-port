@@ -16,8 +16,8 @@ font     sharp-font: the game fonts redrawn at 4x with --latin / --jp (macOS def
          Language script is traced from the game's own glyphs at 8x (font_trace.py)
 icons    button-icons: Xbox / PlayStation / Switch glyphs (Kenney Input Prompts, CC0; --glyphs
          is the Kenney folder, with .svg or the pre-rendered .png next to each .svg)
-props    refined-props: round barrels, wheels and columns on the maps (a few minutes, one core)
-models   battle-models: the map animations for "Battle models on the map" (uses every core but one: 144 s on 16 cores, about 24 CPU minutes)
+props    refined-props: round barrels, wheels and columns on the maps (up to 8 cores)
+models   battle-models: the map animations for "Battle models on the map" (uses every core but one: about a minute on 16 cores, 14 CPU minutes)
 movies   hd-movies: the long movies from the Blu-ray files in --movies (hd_movies.py); not a build
          from the disc, so only on request. Movies already there are kept
 
@@ -136,7 +136,7 @@ def build_icons(files, out, a, work):
 
 def build_props(files, out):
     say('PROGRESS props 0 1')
-    run([os.path.join(HERE, 'refined_props.py'), files, out])
+    run([os.path.join(HERE, 'refined_props.py'), files, out, '--progress'])
 
 
 def build_models(files, mods, work):
