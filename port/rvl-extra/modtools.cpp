@@ -404,6 +404,11 @@ void fe10_builds_quit(void) {
     }
 }
 
+int fe10_bmgen_running(void) {
+    std::lock_guard lk{gGenMu};
+    return gGenRunning;
+}
+
 /* 0 idle, 1 running, 2 = just finished successfully (once: rescan the mods); text for the menu */
 int fe10_bmgen_poll(char* text, size_t n) {
     int code = -1;

@@ -90,6 +90,8 @@ Create/Options), or from **Mod Settings** in the map menu.
 - **Game rules:** average or maximum level-ups, Hard mode without a Normal clear
 - **Saves:** import and export Dolphin saves, and bring over your *Path of Radiance* clear data
   (a GameCube save or a save from the Path of Radiance port)
+- **Updates** from the mod menu: looks for a new version when you ask it to (or at every start, if
+  you switch that on), installs it and restarts
 - A crash report window instead of a silent crash, with a button that fills in a GitHub issue for you
 
 ## Where your files go

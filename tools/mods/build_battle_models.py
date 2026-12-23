@@ -27,6 +27,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import mod_versions  # noqa: E402
 
 SPECIAL = {
     # folder: (tool, extra environment)
@@ -189,6 +190,8 @@ def main():
         os.replace(motions, cur)
         with open(os.path.join(mod, "mod.ini"), "w", encoding="utf-8", newline="\n") as f:
             f.write(MOD_INI)
+        if not a.only:
+            mod_versions.stamp(mod)
         shutil.rmtree(work, ignore_errors=True)
         status(st, "done %d" % n)
         return 0

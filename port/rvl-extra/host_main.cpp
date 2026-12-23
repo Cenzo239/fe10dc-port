@@ -144,6 +144,11 @@ static int boot(void) {
     exit(r);
 }
 
+/* docs/port/UPDATE.md; update.cpp is only in builds with graphics */
+extern "C" const char* fe10_version(void) { return FE10_VERSION; }
+#ifdef FE10_AURORA
+extern "C" void fe10_update_boot(void);
+#endif
 extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir);
 static int gArgc;
 static char** gArgv;
@@ -153,6 +158,7 @@ const char* fe10_setup_run(int argc, char** argv, const char* userDir, const cha
 /* the setup pages in the app's window (setupui.cpp) where the build has graphics */
 static const char* gameSetup(const char* user, const char* exeDir) {
 #ifdef FE10_AURORA
+    fe10_update_boot();   /* the user folder is known now: back to the old version when a new one did not start */
     return fe10_setup_run(gArgc, gArgv, user, exeDir);
 #else
     return fe10_game_setup(user, exeDir);
@@ -388,6 +394,11 @@ static void openStdStreams() {
 }
 #endif
 int main(int argc, char** argv) {
+    /* the updater's trial start of a downloaded version (tools/mods/app_update.py) */
+    if (argc > 1 && !strcmp(argv[1], "--fe10-version")) {
+        printf("%s\n", fe10_version());
+        return 0;
+    }
 #if defined(_WIN32)
     openStdStreams();
 #endif
@@ -470,6 +481,7 @@ int main(int argc, char** argv) {
 #endif
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
+    fprintf(stderr, "fe10-boot: version %s\n", fe10_version());
     fprintf(stderr, "fe10-boot: host init (window, arena, static data, locks)\n");
     /* a disc image instead of an unpacked disc (the setup has checked it; also `fe10_host disc.wbfs`) */
     static std::string image;

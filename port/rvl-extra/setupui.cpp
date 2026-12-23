@@ -37,6 +37,7 @@
 
 #include "fe10/mods.h"
 #include "fe10/setup.h"
+#include "fe10/update.h"
 
 extern "C" {
 int fe10_gfx_setup_open(int argc, char** argv);   /* gx_aurora.cpp */
@@ -410,6 +411,7 @@ bool choosePage() {
     bool start = fe10ui::footerButton("Start", fe10ui::Primary);
     ImGui::EndDisabled();
     if (fe10ui::footerLeft("Quit")) {
+        fe10_update_clean_exit();
         fflush(nullptr);
         _exit(0);
     }
@@ -483,6 +485,23 @@ bool runningPage() {
 }
 bool setupPage() { return gRunning ? runningPage() : choosePage(); }
 
+/* after an update that makes a mod differently (modbuild.cpp) */
+bool rebuildPage() {
+    bool leave = false;
+    if (gRunning) {
+        leave = runningPage();
+    } else {
+        fe10ui::beginPanel("Rebuild Your Mods?", true);
+        fe10_modbuild_options();
+        fe10ui::beginFooter();
+        if (fe10ui::footerButton("Rebuild Now", fe10ui::Primary) || fe10ui::autoPress("rebuild")) gRunning = fe10_modbuild_start();
+        if (fe10ui::footerButton("Later", fe10ui::Secondary) || fe10ui::autoPress("later")) leave = true;
+        fe10ui::endPanel();
+    }
+    if (leave) fe10_modbuild_later();   /* not at every start: the mod menu keeps the entry */
+    return leave;
+}
+
 bool (*gPage)(void);
 bool gDonePage;
 void drawPage() {
@@ -497,13 +516,15 @@ void runPage(bool (*page)(void)) {
         if (!fe10_gfx_setup_frame(drawPage)) {
             fprintf(stderr, "fe10-setup: window closed\n");
             fe10_modbuild_stop();
+            fe10_update_clean_exit();
             fflush(nullptr);
             _exit(0);
         }
         SDL_Delay(4);
     }
 }
-bool automated() {
+}  // namespace
+bool fe10_setup_automated(void) {
     if (getenv("FE10_SETUP_PAGES")) return false;   /* tests of the page */
     static const char* const vars[] = {"FE10_BOT", "FE10_OFFSCREEN", "FE10_FAST", "FE10_HEADLESS", "FE10_AUTOPRESS",
                                        "FE10_QUIT_FRAME", "FE10_INPUT_SIM", "FE10_SHOT", "FE10_DISC"};
@@ -511,6 +532,7 @@ bool automated() {
         if (getenv(v) && *getenv(v)) return true;
     return false;
 }
+namespace {
 bool modsPageDue() {
     const char* s = fe10_setting("mods.setup", "");
     return !(s && *s) && !getenv("FE10_NO_MODS_SETUP");
@@ -522,10 +544,16 @@ const char* fe10_setup_run(int argc, char** argv, const char* userDir, const cha
     gUser = userDir ? userDir : fe10_user_dir();
     gExe = exeDir ? exeDir : ".";
     fe10_modbuild_cleanup();
-    if (automated()) return fe10_game_setup(gUser.c_str(), gExe.c_str());
+    if (fe10_setup_automated()) return fe10_game_setup(gUser.c_str(), gExe.c_str());
     files = fe10_game_stored(gUser);
     if (!files.empty() && !modsPageDue()) {
         gSetupFiles = files;
+        if (fe10_modbuild_outdated() && !getenv("FE10_NO_MODS_SETUP")) {
+            fe10_gfx_setup_open(argc, argv);
+            fprintf(stderr, "fe10-setup: page: rebuild mods\n");
+            runPage(rebuildPage);
+            fprintf(stderr, "fe10-setup: done\n");
+        }
         fe10_modbuild_resume();
         return files.c_str();
     }

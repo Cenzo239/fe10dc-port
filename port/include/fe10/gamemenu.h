@@ -29,6 +29,7 @@ struct GRow {
     bool enabled = true;
     bool warn = false;       /* Info: highlighted note (restart needed ...) */
     bool wrap = false;       /* Info: wrapped over several lines */
+    bool scroll = false;     /* Info: can be selected, so that a long text scrolls */
 };
 using GRows = std::vector<GRow>;
 
@@ -96,6 +97,7 @@ std::string fe10_input_key_name(int action);   /* its first key, "" without one 
 void fe10_rows_touch(GRows& r);       /* touch.cpp */
 void fe10_rows_rewind(GRows& r);      /* rewind_ui.cpp */
 void fe10_rows_saves(GRows& r);       /* savetransfer.cpp */
+void fe10_rows_updates(GRows& r);     /* update.cpp */
 void fe10_saves_menu(void);           /* savetransfer.cpp: Advanced View section */
 
 /* replacement PNG for a texture key "tex1_..." in the enabled mods (mods.cpp), honouring the

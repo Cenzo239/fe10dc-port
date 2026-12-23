@@ -30,6 +30,7 @@ std::string fe10_game_check(const std::string& path);
    (no stored disc, or the page not seen yet); opens the window when it shows them.
    automated runs and FE10_DISC never show pages (they use fe10_game_setup's old path) */
 const char* fe10_setup_run(int argc, char** argv, const char* userDir, const char* exeDir);
+bool fe10_setup_automated(void);          /* a test run: no pages, no search for updates */
 
 /* ---- HD pack and mod folder (modbuild.cpp) ---- */
 void fe10_modbuild_options(void);         /* draws "Generate HD Pack" and the mod folder */
@@ -47,9 +48,14 @@ void fe10_modbuild_resume(void);          /* go on with movies left over from th
 void fe10_modbuild_stop(void);            /* the program ends: stop a running build, remove its disc files */
 extern "C" void fe10_builds_quit(void);   /* modtools.cpp: the same for the game, with "Generate Battle Models" */
 void fe10_modbuild_frame(void);           /* game thread, inside an ImGui frame (mods.cpp) */
-/* the mod menu's windows: "Generate HD Pack", "Set Mod Folder", "Import HD Movies from Blu-ray" (ALL: first start) */
-enum { FE10_WIN_ALL, FE10_WIN_PACK, FE10_WIN_FOLDER, FE10_WIN_MOVIES };
+/* the mod menu's windows: "Generate HD Pack", "Set Mod Folder", "Import HD Movies from Blu-ray" (ALL: first start),
+   "Rebuild ..." */
+enum { FE10_WIN_ALL, FE10_WIN_PACK, FE10_WIN_FOLDER, FE10_WIN_MOVIES, FE10_WIN_REBUILD };
 void fe10_modbuild_show(int win);
+/* mods made by an older version of the game that this one makes better (tools/mods/mod_versions.tsv) */
+bool fe10_modbuild_outdated(void);        /* suggest it before the game; prepares the page (WIN_REBUILD) */
+void fe10_modbuild_later(void);           /* the page was left: do not show it again for these versions */
+std::string fe10_modbuild_rebuild(std::string* what);   /* label of the menu entry, "" = nothing to rebuild; what: the mods */
 bool fe10_modbuild_have_pack(void);       /* all parts of the HD pack are there */
 int fe10_modbuild_movies(void);           /* how many of the Blu-ray's ten movies are converted */
 int fe10_modbuild_open(void);             /* the window is shown (the game ignores its input) */

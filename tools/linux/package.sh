@@ -79,6 +79,8 @@ NOD="$ROOT/build/tools/nod/libnod.so"
 [[ -x "$EXE" ]] || { echo "error: $EXE missing: run tools/linux/build.sh first" >&2; exit 1; }
 [[ -f "$NOD" ]] || { echo "error: $NOD missing (python3 tools/port/fetch_nod.py)" >&2; exit 1; }
 if (( RELEASE )); then
+  # an installed game refuses a package whose program has another number (docs/port/UPDATE.md)
+  [[ "$("$EXE" --fe10-version)" == "$(head -n1 "$ROOT/port/version.txt")" ]] || { echo "error: $EXE is not version $(head -n1 "$ROOT/port/version.txt")" >&2; exit 1; }
   # a release holds no game data: the build must read it from the player's main.dol
   [[ -n "$(nm "$EXE" 2>/dev/null | grep -E ' [RDdr] fe10_dol_ops$')" ]] || { echo "error: $EXE has no data-from-disc ops" >&2; exit 1; }
   ! grep -q 'fe10_dol_nops = 0;' "$(dirname "$EXE")/hostgen/host_data.c" 2>/dev/null ||
@@ -168,7 +170,8 @@ if (( RELEASE )); then
          "$MB/python/bin"/pydoc* "$MB/python/bin"/2to3* "$MB/python/bin"/python3*-config
   PYTHONDONTWRITEBYTECODE=1 "$PYB" -I -c 'import PIL.Image, PIL.ImageFont, numpy, sys; print("   mod builder Python:", sys.version.split()[0], "Pillow", PIL.__version__, "numpy", numpy.__version__)'
   # scripts: everything build_all.py runs (tools/mods, its button_icons and the format readers)
-  cp "$ROOT"/tools/mods/*.py "$ROOT"/tools/mods/*.json "$MB/tools/mods/"
+  # and the updater (app_update.py)
+  cp "$ROOT"/tools/mods/*.py "$ROOT"/tools/mods/*.json "$ROOT/tools/mods/mod_versions.tsv" "$MB/tools/mods/"
   cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,mapping.tsv,styles.tsv,LICENSE.txt,README.md} "$MB/tools/mods/button_icons/"
   cp -a "$ROOT/tools/mods/button_icons/glyphs" "$MB/tools/mods/button_icons/glyphs"
   cp "$ROOT"/tools/formats/*.py "$MB/tools/formats/"

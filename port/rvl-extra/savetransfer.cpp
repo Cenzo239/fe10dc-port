@@ -31,6 +31,7 @@
 #include "fe10/gamemenu.h"
 #include "fe10/mods.h"
 #include "fe10/setup.h"
+#include "fe10/update.h"
 
 #include <imgui.h>
 
@@ -618,10 +619,12 @@ std::string importSaves(const std::string& path, int from, int to) {
     return "";
 }
 
-/* restart the program so that the game reads the imported saves from the beginning */
-[[noreturn]] void restart() {
+/* restart the program so that the game reads the imported saves from the beginning. updated: another
+   version lies in the program's place now (update.cpp): start that one */
+[[noreturn]] void restart(bool updated = false) {
     fprintf(stderr, "fe10-saves: restart\n");
     fe10_builds_quit();
+    if (!updated) fe10_update_clean_exit();
     fflush(nullptr);
     if (getenv("FE10_SAVES_NO_RESTART")) _exit(0);
 #if defined(_WIN32)
@@ -675,13 +678,18 @@ std::string importSaves(const std::string& path, int from, int to) {
         av.push_back(nullptr);
         /* the package (AppImage) stays mounted as long as the pipe its starter handed over is open;
            without it libnod.so and the mod builder are gone after the restart */
-        const bool package = getenv("APPIMAGE") != nullptr;
+        const char* image = getenv("APPIMAGE");
+        const bool package = image && !updated;
         for (int fd = 3; fd < 256; fd++) {
             struct stat st;
             if (package && fstat(fd, &st) == 0 && S_ISFIFO(st.st_mode)) continue;
             fcntl(fd, F_SETFD, FD_CLOEXEC);
         }
-        execv("/proc/self/exe", av.data());
+        if (updated && image) {   /* /proc/self/exe is the old version, in its mounted package */
+            av[0] = const_cast<char*>(image);
+            execv(image, av.data());
+        } else
+            execv("/proc/self/exe", av.data());
         fprintf(stderr, "fe10-saves: restart failed (%s)\n", strerror(errno));
     }
 #endif
@@ -1355,3 +1363,4 @@ extern "C" void fe10_saves_frame(void) {
 
 /* modbuild.cpp "Restart Now": the same program again */
 extern "C" void fe10_restart_game(void) { restart(); }
+extern "C" void fe10_restart_updated(void) { restart(true); }

@@ -38,6 +38,7 @@
 #include "fe10/hdmovie.h"
 #include "fe10/mods.h"
 #include "fe10/setup.h"
+#include "fe10/update.h"
 #include "fe10/input.h"
 #include "fe10/rewind.h"
 #include "fe10/gamemenu.h"
@@ -781,6 +782,7 @@ void menu() {
                 if (!gGenStatus.empty()) ImGui::TextDisabled("%s", gGenStatus.c_str());
                 else if (!can && gGenState != 1) ImGui::TextDisabled("%s", why);
             }
+            if (std::string l = fe10_modbuild_rebuild(nullptr); !l.empty() && ImGui::Button((l + "...").c_str())) fe10_modbuild_show(FE10_WIN_REBUILD);
             if (ImGui::Button("Set Mod Folder...")) fe10_modbuild_show(FE10_WIN_FOLDER);
             ImGui::SameLine();
             if (ImGui::Button(fe10_modbuild_have_pack() ? "Regenerate HD Pack..." : "Generate HD Pack...")) fe10_modbuild_show(FE10_WIN_PACK);
@@ -831,6 +833,7 @@ void menu() {
         if (header("Touch", false)) fe10_touch_menu();
 #if !defined(FE10_IOS)
         if (header("Saves", false)) fe10_saves_menu();
+        if (header("Updates", false)) fe10_update_menu();
 #endif
         if (changed) {
             fe10_settings_save();
@@ -950,6 +953,7 @@ void fe10_mods_frame(void) {
             if (g == 2) rescanMods();
         }
     }
+    fe10_update_frame();   /* update.cpp: confirms a new version, installs a downloaded one */
     fe10_input_frame();
     gSceneFactor = fe10_gameplay_frame();
     fe10_input_set_scene_speed(gSceneFactor);
@@ -1184,6 +1188,13 @@ static void rowBluray(GRows& r) {
 
 void fe10_rows_mods(GRows& r) {
     bool any = false;
+    std::string what;
+    if (std::string l = fe10_modbuild_rebuild(&what); !l.empty())
+        r.push_back(grow_action(l, [] {
+            fe10_modbuild_show(FE10_WIN_REBUILD);
+            fe10_menu_sound("SFX_SYS_SELECT1");
+        }, "Made by an older version of the game: " + what + ". This version makes " +
+               (what.find(", ") == std::string::npos ? "a better one" : "better ones") + " from your game."));
     const bool hd = strcmp(fe10_setting("textures.movies", "hd"), "original") != 0;   /* F2 */
     const Mod* lastMovies = nullptr;
     bool moviesOn = false;

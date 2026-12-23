@@ -400,6 +400,28 @@ It writes one 8x sheet per font as a texture replacement; the font files, and wi
 metrics, stay the original ones. Every sharp-font builder runs it for both variants (about 15 s).
 Quick look in game: save `prologue_pp1`, Micaiah attacks the bandit ("O light, gather").
 
+## Versions of the built mods (2026-12-23)
+
+Each mod that `build_all.py` or `build_battle_models.py` makes from the player's disc has a number of its
+own: `tools/mods/mod_versions.tsv` says what the current scripts make, `version = N` in the
+built mod's `mod.ini` what the player has. When the installed number is lower (the game was
+updated in the mod menu or by hand), the page "Rebuild Your Mods?" comes once before the game and
+offers only the affected mods; after "Later" the mod menu's **Mods** page keeps the entry. Nothing
+is shown when nothing changed. Left out: mods the player has switched off (on the page before the
+game), HD texture packs, own mods, links to mods of a package. `hd-movies` has no number: its
+films are the player's own and converted one by one.
+
+Mods made by 0.3.0 or older have no number. They count as version 1, or as the version whose file
+(column `since`) they hold: 0.3.0 made today's font and battle models, 0.2.0 older ones.
+
+When a script changes what a mod looks like:
+
+1. raise the mod's version in `mod_versions.tsv` and say in its note what is new (shown to players),
+2. build the mods with a macOS release package and run `mod_versions.py write MODSDIR`.
+
+Before a release, `mod_versions.py check MODSDIR` compares freshly built mods with the stored digests:
+"DIFFERENT" means step 1 was forgotten (or the change does not matter: then only `write`).
+
 ## Icon category (2026-12-09)
 
 Original or HD icons switchable on the Textures page. New category `icons`

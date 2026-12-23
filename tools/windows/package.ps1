@@ -63,6 +63,10 @@ if ($Release) {
     if (-not $nops -or [int]$nops.Matches[0].Groups[1].Value -eq 0) {
         throw "$exe has no data-from-disc ops (built with FE10_DATA_EMBED=1?): never release it"
     }
+    # an installed game refuses a package whose program has another number (docs/port/UPDATE.md)
+    $want = (Get-Content -LiteralPath (Join-Path $Root "port\version.txt") -TotalCount 1).Trim()
+    $got = (& $exe --fe10-version | Out-String).Trim()
+    if ($got -ne $want) { throw "$exe says version '$got', port\version.txt $want" }
     # a clean folder: nothing of an earlier (own-use) package may end up in the zip
     if (Test-Path -LiteralPath $OutDir) { Remove-Item -LiteralPath $OutDir -Recurse -Force }
 }
@@ -191,9 +195,10 @@ if ($Release) {
     if ($LASTEXITCODE) { throw "the bundled Python cannot import Pillow / numpy" }
 
     # scripts: everything build_all.py runs (tools/mods, its button_icons and the format readers)
+    # and the updater (app_update.py)
     $tm = Join-Path $mb "tools\mods"; $tb = Join-Path $tm "button_icons"; $tf = Join-Path $mb "tools\formats"
     New-Item -ItemType Directory -Force -Path $tb, $tf, (Join-Path $mb "fonts") | Out-Null
-    Copy-Item -Path (Join-Path $Root "tools\mods\*.py"), (Join-Path $Root "tools\mods\*.json") -Destination $tm
+    Copy-Item -Path (Join-Path $Root "tools\mods\*.py"), (Join-Path $Root "tools\mods\*.json"), (Join-Path $Root "tools\mods\mod_versions.tsv") -Destination $tm
     foreach ($n in "build_button_icons.py", "mapping.tsv", "styles.tsv", "LICENSE.txt", "README.md") {
         Copy-Item -LiteralPath (Join-Path $Root "tools\mods\button_icons\$n") -Destination $tb
     }
@@ -282,8 +287,8 @@ Where things are
   Save files: %APPDATA%\Radiant Dawn\nand (backups in save_backups beside it). They stay when
   you delete or update the game.
   Everything else (settings, controls, mods, logs): the folder "Radiant Dawn
-  Data" next to fe10_host.exe. Put it next to the new fe10_host.exe when you update, or the
-  game asks for your disc and offers to make the HD pack again. Where the game cannot write
+  Data" next to fe10_host.exe. Updates from the mod menu (F1, Updates) keep it. When you update
+  by hand, put it next to the new fe10_host.exe, or the game asks for your disc and offers to make the HD pack again. Where the game cannot write
   there (or the folder is missing) it uses %APPDATA%\Radiant Dawn for this too.
 
 License: see LICENSE (CC0 1.0). The game itself belongs to its owners and is not included.

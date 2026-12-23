@@ -71,7 +71,7 @@ height / 448, the panel is at most 520 x 420 units, centred, so it fits 4:3 and 
 ## Pages and navigation
 
 Main page: Graphics (also "Battle models on the map", key still `[map]
-battle_models_on_map`), Textures, Mods, Speed, Text and Battles, Map, Rewind, Game Rules, Controls (with Button Bindings), Saves (export / import, [SAVE_TRANSFER.md](SAVE_TRANSFER.md); not on iOS), Touch (iOS / when touch is on), Advanced View. Each page
+battle_models_on_map`), Textures, Mods, Speed, Text and Battles, Map, Rewind, Game Rules, Controls (with Button Bindings), Saves (export / import, [SAVE_TRANSFER.md](SAVE_TRANSFER.md); not on iOS), Touch (iOS / when touch is on), Updates (search and install, [UPDATE.md](UPDATE.md)), Advanced View. Each page
 is a list of rows (`fe10/gamemenu.h`: Section, Toggle, Choice, Action, Info, Binding) built every
 frame by the file that owns the setting (`fe10_rows_*` in mods.cpp, input.cpp, touch.cpp,
 rewind_ui.cpp), so values are always current. Up/Down select (with repeat), Left/Right change a

@@ -21,6 +21,7 @@
 #include "fe10/input.h"
 #include "fe10/mods.h"
 #include "fe10/rewind.h"
+#include "fe10/update.h"
 
 #include <aurora/imgui.h>
 #include <imgui.h>
@@ -681,9 +682,10 @@ const Page kPages[] = {
     {"Touch", fe10_rows_touch},
     {"Saves", fe10_rows_saves},
     {"Change Control", fe10_rows_control_edit},
+    {"Updates", fe10_rows_updates},
 };
 constexpr int kNumPages = sizeof kPages / sizeof kPages[0];
-enum { P_MAIN = 0, P_BINDINGS = 10, P_SAVES = 12 };
+enum { P_MAIN = 0, P_BINDINGS = 10, P_SAVES = 12, P_UPDATES = 14 };
 
 int gPage;
 int gSel[kNumPages];
@@ -716,6 +718,7 @@ void rowsMain(GRows& r) {
     sec(1, "Resolution, aspect ratio, anti-aliasing, VSync, battle models on the map.");
     sec(2, "Load HD Textures, the texture categories, sharp fonts and button icons.");
     sec(3, "Battle models settings (generate them here), refined map props and other installed mods.");
+    if (!fe10_modbuild_rebuild(nullptr).empty()) r.back().names = {"Rebuild"};
     sec(4, "Turbo button and the speed of battles, enemy phases and the EXP and level-up animation.");
     sec(5, "Instant text, auto-advance and the danger zone.");
     sec(6, "Hidden items and treasure.");
@@ -729,6 +732,10 @@ void rowsMain(GRows& r) {
     sec(11, "On-screen touch controls.");
 #else
     if (fe10_touch_enabled()) sec(11, "On-screen touch controls.");
+    const std::string update = fe10_update_value();
+    sec(P_UPDATES, update.empty() ? "Look for a newer version of the game and install it."
+                                  : "There is a newer version of the game: see what is new and install it.");
+    if (!update.empty()) r.back().names = {update};
 #endif
     r.push_back(grow_action("Advanced View", [] {
         gClassic = true;
@@ -770,7 +777,7 @@ void envPage() {
         }
 }
 
-bool selectable(const GRow& r) { return r.kind != GRow::Info; }
+bool selectable(const GRow& r) { return r.kind != GRow::Info || r.scroll; }
 int firstSel(const GRows& rows) {
     for (int i = 0; i < (int)rows.size(); i++)
         if (selectable(rows[i])) return i;
@@ -949,7 +956,7 @@ void drawAndHandle(bool drawUi, bool input = true) {
     float& scroll = gScroll[gPage];
     float selTop = ry[sel], selBot = ry[sel] + rh[sel];
     /* keep the notes right below the selection in view too */
-    for (int k = sel + 1; k < (int)rows.size() && rows[k].kind == GRow::Info && selBot - selTop < area * 0.5f; k++) selBot += rh[k];
+    for (int k = sel + 1; k < (int)rows.size() && !selectable(rows[k]) && selBot - selTop < area * 0.5f; k++) selBot += rh[k];
     if (sel == firstSel(rows)) selTop = 0;   /* show the notes above the first entry */
     if (selTop < scroll) scroll = selTop;
     if (selBot > scroll + area) scroll = selBot - area;
@@ -1025,7 +1032,7 @@ void drawAndHandle(bool drawUi, bool input = true) {
         if (r.kind == GRow::Info) {
             float isc = u * 0.95f;
             for (size_t k = 0; k < lines[i].size(); k++)
-                text(dl, labelX, top + k * gFont.lineH * isc, isc, lines[i][k], r.warn ? kWarn : kGrey);
+                text(dl, labelX, top + k * gFont.lineH * isc, isc, lines[i][k], r.warn ? kWarn : on ? kWhite : kGrey);
             continue;
         }
         if (on) bar(dl, L.x0 + 30 * u, top, L.x1 - 16 * u, top + L.rowH, IM_COL32(255, 255, 255, 70));
@@ -1352,6 +1359,13 @@ void fe10_gamemenu_frame(int drawUi) {
             }
         }
         sPrevMinus = m;
+    }
+    if (!open && drawUi && fe10_filemenu_active()) {   /* file menu: there is a newer version of the game */
+        static std::string note;
+        static int calls, shown;
+        if (calls++ % 60 == 0) note = fe10_update_note();
+        if (note.empty()) shown = 0;
+        else fe10_gamemenu_message(note, shown++);
     }
     if (!open || gClassic) return;
     if (fe10_modbuild_open()) return;   /* its window covers the menu and has the input */

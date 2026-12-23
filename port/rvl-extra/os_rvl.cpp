@@ -990,14 +990,17 @@ extern "C" int fe10_gfx_pump(void);
 #ifdef _WIN32
 extern "C" __attribute__((weak)) void fe10_snd_output_stop(void) {}
 extern "C" __attribute__((weak)) void fe10_builds_quit(void) {}
+extern "C" __attribute__((weak)) void fe10_update_clean_exit(void) {}
 #else
 extern "C" __attribute__((weak)) void fe10_snd_output_stop(void);
 extern "C" __attribute__((weak)) void fe10_builds_quit(void);
+extern "C" __attribute__((weak)) void fe10_update_clean_exit(void);
 #endif
 [[noreturn]] static void quitClean(void) {
     /* modtools.cpp: temporary disc files. Before the CPU is taken: a game thread stopped inside its
        lock would hold it for good */
     if (fe10_builds_quit) fe10_builds_quit();
+    if (fe10_update_clean_exit) fe10_update_clean_exit();   /* update.cpp */
     for (int i = 0; i < 200; i++) {
         if (osMutexTryLock(&gCpu)) break;
         osSleepUs(10000);

@@ -58,6 +58,12 @@ runs (227 text, 21 sequences, 317 library-table runs); before (templates with ga
 Not in a release either: the mods made from the player's disc (sharp font, button icons,
 refined props, battle models), the HD texture pack, the Wii SD key, a local app icon.
 
+## Version
+
+`port/version.txt` is the version of the release: raise it before building, the tag is `v` + that
+number. The packaging scripts refuse a program that says another one. Rules for release notes and
+file names, which the updater in the mod menu relies on: [UPDATE.md](UPDATE.md#rules-for-a-release).
+
 ## First start (all platforms)
 
 `port/rvl-extra/setupui.cpp` shows one page in the game's window, before the game starts, the same
@@ -81,8 +87,11 @@ Then a page with a progress row each for the HD pack and the HD movies
 goes on at the next start (`mods.movies_pending`). `mods.setup=done` in settings.ini keeps the page from
 coming back. The mod menu has **Generate HD Pack** and **Set Mod Folder** for later.
 
+After an update that makes a mod differently, "Rebuild Your Mods?" comes once in the same way, with
+**Rebuild Now** and **Later** ([MODS.md](MODS.md), "Versions of the built mods").
+
 Test hooks: `FE10_SETUP_PICK=<path>` and `FE10_SETUP_PICK_MODS=<folder>` instead of the file dialogs,
-`FE10_SETUP_AUTO=disc,mods,start` (also folder, nopack, play, cancel, go, again) presses buttons
+`FE10_SETUP_AUTO=disc,mods,start` (also folder, nopack, play, cancel, go, again, rebuild, later) presses buttons
 after `FE10_SETUP_AUTO_DELAY` frames (300), `FE10_SETUP_PAGES=1` shows the pages in an automated run
 (`FE10_FAST` and so on) too (with `FE10_OFFSCREEN` they need an Aurora patched to draw ImGui without a window), `FE10_NO_MODS_SETUP=1` skips the mods. `FE10_DISC` and the other automated-run
 variables keep the old path without pages.
