@@ -528,6 +528,7 @@ fs::path packRoot(fs::path dir, const std::vector<fs::path>& textures) {
             fs::path r = t.lexically_relative(dir);
             if (r.empty() || r.begin() == r.end()) return dir;
             fs::path first = *r.begin();
+            if (first == ".") return dir;                   /* textures right in this folder */
             if (!sub.empty() && first != sub) return dir;   /* in several subfolders */
             sub = first;
         }
@@ -539,19 +540,38 @@ fs::path packRoot(fs::path dir, const std::vector<fs::path>& textures) {
     }
     return dir;
 }
+/* the port's own small mods (tools/mods), e.g. in the mods folder of another installation: they have
+   textures too, but are no HD texture pack */
+bool ownMod(const fs::path& p) {
+    std::string n = p.filename().string();
+    for (char& c : n) c = (char)tolower((unsigned char)c);
+    std::error_code ec;
+    return n == "button-icons" || n == "sharp-font" ||
+           (fs::is_regular_file(p / "mapping.tsv", ec) && fs::is_directory(p / "Xbox", ec));   /* button-icons, renamed */
+}
 Found look(const std::string& dir) {
     Found f;
     f.dir = dir;
     std::vector<fs::path> tex;    /* folders with textures */
     std::error_code ec;
     int n = 0;
+    /* also one of its variants: button-icons/Xbox, or the textures folder in there */
+    fs::path up = fs::path(dir);
+    if (!up.has_filename()) up = up.parent_path();
+    bool own = false;
+    for (int k = 0; k < 3 && !up.empty(); k++, up = up.parent_path()) own |= ownMod(up);
     for (auto it = fs::recursive_directory_iterator(dir, fs::directory_options::skip_permission_denied |
                                                              fs::directory_options::follow_directory_symlink, ec);
          !ec && it != fs::recursive_directory_iterator() && n < 500000; it.increment(ec), n++) {
         std::error_code e2;
         if (it.depth() > 12) it.disable_recursion_pending();
+        if (it->is_directory(e2) && ownMod(it->path())) {
+            it.disable_recursion_pending();
+            continue;
+        }
         if (!it->is_regular_file(e2)) continue;
         if (isTexture(it->path())) {
+            if (own) continue;
             fs::path d = it->path().parent_path();
             if (tex.empty() || tex.back() != d) tex.push_back(d);
         } else if (f.videos.empty() && isVideo(*it)) {
