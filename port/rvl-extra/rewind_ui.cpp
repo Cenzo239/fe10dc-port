@@ -395,7 +395,7 @@ void fe10_rows_rewind(GRows& r) {
         fe10_mods_menu_toggle();
         fe10_restart_request();
     }, "Closes this menu and asks where to go back to: preparations, base or chapter start (map, player phase). "
-       "Also in the map menu; works with rewind off.");
+       "Works with rewind off.");
     rst.enabled = rstState(nullptr) == 0;
     r.push_back(rst);
 }

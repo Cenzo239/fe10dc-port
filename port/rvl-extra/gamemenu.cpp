@@ -845,6 +845,39 @@ struct Layout {
     float sc, rowH, helpY;
 };
 
+constexpr float kPanelW = 520.f, kTextSc = 1.05f, kValueMax = 0.45f;   /* widest panel, menu text, share of the values */
+float valueW(const GRows& rows, float sc, float u, float panelW) {
+    float w = 0;
+    for (const GRow& r : rows)
+        if (r.kind != GRow::Info)
+            for (const std::string& n : r.names) w = std::max(w, textW(toGame(n), sc));
+    return std::clamp(w + 48 * u, panelW * 0.22f, panelW * kValueMax);
+}
+/* FE10_TRACE_MENU: names, values and help texts of every page that do not fit (the panel is 520 units
+   wide in 16:9 and 4:3; the numbers are those of drawAndHandle) */
+void traceCut() {
+    const float W = kPanelW, sc = kTextSc;
+    int n = 0;
+    auto cut = [&](int p, const char* what, const std::string& t, float over) {
+        fprintf(stderr, "fe10-menu: cut [%s] %s (+%.0f): %s\n", kPages[p].title, what, over, t.c_str());
+        n++;
+    };
+    for (int p = 0; p < kNumPages; p++) {
+        GRows rows;
+        kPages[p].build(rows);
+        const float valW = valueW(rows, sc, 1.f, W);
+        for (const GRow& r : rows) {
+            if (size_t k = wrapText(toGame(r.help), 0.92f, W - 70.f).size(); k > 3) cut(p, "help", r.help, k - 3.f);
+            if (r.kind == GRow::Info) continue;
+            const float lw = W - 84.f - (r.names.empty() ? 0.f : valW + 10.f);
+            if (float w = textW(toGame(r.label), sc); w > lw) cut(p, "name", r.label, w - lw);
+            for (const std::string& v : r.names)
+                if (float w = textW(toGame(v), sc); w > valW - 26.f) cut(p, "value", r.label + " = " + v, w - valW + 26.f);
+        }
+    }
+    fprintf(stderr, "fe10-menu: %d texts do not fit\n", n);
+}
+
 /* input: false = draw only (the frame in which a page was opened or left: the new page is drawn
    right away, so the menu never misses a frame and does not flicker) */
 void drawAndHandle(bool drawUi, bool input = true) {
@@ -909,13 +942,13 @@ void drawAndHandle(bool drawUi, bool input = true) {
     float u = picH / 448.f;
     Layout L;
     L.u = u;
-    float wU = std::min(picW / u - 56.f, 520.f);
+    float wU = std::min(picW / u - 56.f, kPanelW);
     float hU = std::min(picH / u - 36.f, 420.f);
     L.x0 = (ds.x - wU * u) * 0.5f;
     L.x1 = L.x0 + wU * u;
     L.y0 = (ds.y - hU * u) * 0.5f;
     L.y1 = L.y0 + hU * u;
-    L.sc = u * 1.05f;                 /* menu text: system font a bit larger, like the map menu */
+    L.sc = u * kTextSc;                 /* menu text: system font a bit larger, like the map menu */
     L.rowH = gFont.lineH * L.sc + 6 * u;
     float titleY = L.y0 + 24 * u;
     L.rowTop = titleY + gFont.lineH * u * 1.35f + 10 * u;
@@ -925,11 +958,7 @@ void drawAndHandle(bool drawUi, bool input = true) {
     L.rowBot = L.helpY - 8 * u;
     float labelX = L.x0 + 50 * u, valR = L.x1 - 34 * u;
     /* value column: as wide as the longest value of the page (plus the arrows) */
-    float valW = 0;
-    for (const GRow& r : rows)
-        if (r.kind != GRow::Info)
-            for (const std::string& n : r.names) valW = std::max(valW, textW(toGame(n), L.sc));
-    valW = std::clamp(valW + 48 * u, (L.x1 - L.x0) * 0.22f, (L.x1 - L.x0) * 0.45f);
+    const float valW = valueW(rows, L.sc, u, L.x1 - L.x0);
 
     /* row heights (wrapped notes take several lines) */
     std::vector<std::vector<std::string>> lines(rows.size());
@@ -1004,6 +1033,8 @@ void drawAndHandle(bool drawUi, bool input = true) {
 
     /* ---- draw ---- */
     gDrawn = true;
+    static bool sCut = getenv("FE10_TRACE_MENU") != nullptr;
+    if (sCut) sCut = false, traceCut();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     float fade = std::min(1.f, (gAnim + 1) / 8.f);
     dl->AddRectFilled(ImVec2(0, 0), ds, IM_COL32(0, 0, 0, (int)(110 * fade)));
@@ -1107,6 +1138,10 @@ void drawAndHandle(bool drawUi, bool input = true) {
 } // namespace
 
 /* ------------------------------------------------------------------ row helpers */
+
+bool fe10_gamemenu_value_fits(const std::string& text) {
+    return textW(toGame(text), kTextSc) <= kPanelW * kValueMax - 26.f;
+}
 
 GRow grow_info(const std::string& t, bool warn) {
     GRow r;

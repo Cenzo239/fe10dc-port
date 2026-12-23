@@ -81,6 +81,8 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p);
 /* one-line message in a small window near the top of the picture; frames = how long it has been shown */
 void fe10_gamemenu_message(const std::string& text, int frames, bool warn = false);
 
+bool fe10_gamemenu_value_fits(const std::string& text);   /* a value of this length is shown without "..." */
+
 /* page builders, each in the file that owns the state */
 void fe10_rows_graphics(GRows& r);    /* mods.cpp */
 void fe10_rows_textures(GRows& r);

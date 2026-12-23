@@ -244,7 +244,7 @@ its doubled chance); max = every stat with growth > 0 rises. Caps, the at-least-
 BEXP rule stay. Test (Edward lv 4 -> 5): original +HP +Str +Spd +Def, fixed +HP +Str +Spd +Lck +Def,
 max all eight.
 
-## Unlock Hard on new game (2026-11-23)
+## Unlock Hard mode (2026-11-23)
 
 Menu section "Game Rules", settings.ini `[rules] unlock_hard = on | off` (default **on**), live.
 In the US release the new-game difficulty window offers Easy / Normal / Hard (message ids

@@ -1390,9 +1390,13 @@ void fe10_input_menu(void) {
             ImGui::TableNextColumn();
             std::vector<Chord> all = gBind[a][0];
             all.insert(all.end(), gBind[a][1].begin(), gBind[a][1].end());
+            const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
             for (size_t i = 0; i < all.size(); i++) {
                 ImGui::PushID((int)i);
-                if (i) ImGui::SameLine();
+                const ImGuiStyle& st = ImGui::GetStyle();   /* the next line when it does not fit any more */
+                if (i && ImGui::GetItemRectMax().x + st.ItemSpacing.x + st.FramePadding.x * 2 +
+                                 ImGui::CalcTextSize(chordName(all[i], true).c_str()).x <= right)
+                    ImGui::SameLine();
                 ImGui::BeginDisabled(fixedInput(all[i]) || lastKey(a, all[i]) || gCapBusy);
                 if (ImGui::SmallButton(chordName(all[i], true).c_str())) removeInput(a, all[i]);
                 ImGui::EndDisabled();
@@ -1411,9 +1415,13 @@ void fe10_input_menu(void) {
     if (!gCapNote.empty()) ImGui::TextUnformatted(gCapNote.c_str());
     if (ImGui::Button("Reset all controls") && !gCapBusy) resetAll();
 #if defined(__APPLE__)
+    ImGui::PushTextWrapPos();
     ImGui::TextDisabled("Cmd+F or Cmd+Return also switch fullscreen. In this menu: controller D-pad + A navigate.");
+    ImGui::PopTextWrapPos();
 #else
+    ImGui::PushTextWrapPos();
     ImGui::TextDisabled("Alt+Return also switches fullscreen. In this menu: controller D-pad + A navigate.");
+    ImGui::PopTextWrapPos();
 #endif
 }
 
@@ -1434,7 +1442,9 @@ void fe10_input_speed_menu(void) {
             if (gTurboOn) applyTurbo(true);
         }
     }
+    ImGui::PushTextWrapPos();
     ImGui::TextDisabled("Max pushes your computer to its limit (full load, more heat and power use) and mutes the sound.");
+    ImGui::PopTextWrapPos();
     int mode = gTurboToggleMode ? 1 : 0;
     ImGui::TextUnformatted("Turbo key:");
     ImGui::SameLine();
@@ -1599,7 +1609,7 @@ void fe10_rows_controls(GRows& r) {
     {
         GRow m;
         m.kind = GRow::Toggle;
-        m.label = "Mouse points at tiles and menus";
+        m.label = "Mouse control";
         m.names = {"Off", "On"};
         m.cur = fe10_mouse_enabled() ? 1 : 0;
         m.set = [](int v) { fe10_mouse_set(v, fe10_mouse_hover()); };
@@ -1651,8 +1661,22 @@ void fe10_rows_bindings(GRows& r) {
         std::string v;
         for (int col = 0; col < 2; col++)
             for (const Chord& c : gBind[a][col]) v += (v.empty() ? "" : ", ") + chordName(c, true);
-        g.names = {v.empty() ? "-" : v};
-        g.help = std::string(kActs[a].help) + " Now: " + g.names[0] + ".";
+        if (v.empty()) v = "-";
+        g.help = std::string(kActs[a].help) + " Now: " + v + ".";
+        if (!fe10_gamemenu_value_fits(v)) {   /* the first key and the first button, then as many as fit: "X, A / Cross +4" */
+            std::vector<std::string> in;
+            for (int col = 0; col < 2; col++)
+                for (const Chord& c : gBind[a][col]) in.push_back(chordName(c, true));
+            const size_t keys = gBind[a][0].size();
+            if (keys > 1 && keys < in.size()) std::rotate(in.begin() + 1, in.begin() + keys, in.begin() + keys + 1);
+            for (size_t n = in.size() - 1; n > 0; n--) {
+                v.clear();
+                for (size_t i = 0; i < n; i++) v += (i ? ", " : "") + in[i];
+                v += " +" + std::to_string(in.size() - n);
+                if (fe10_gamemenu_value_fits(v)) break;
+            }
+        }
+        g.names = {v};
         g.act = [a] {
             {
                 std::lock_guard lk2{gMtx};

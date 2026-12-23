@@ -84,7 +84,7 @@ std::string fe10_input_bind_text(int action, int col);   /* input.cpp */
 namespace {
 constexpr const char* kCats[] = {"portraits", "illustrations", "fonts", "other", "icons", "labels"};
 constexpr const char* kCatNames[] = {"Portraits", "Illustrations", "Fonts", "Other (map, menus, 3D)",
-                                     "Icons (items, weapons, skills)", "Text labels (Time, Turn, HP ...)"};
+                                     "Item and skill icons", "Text labels"};
 constexpr int kNumCats = 6;
 constexpr int kOther = 3;
 constexpr const char* kButtonIcons = "button-icons"; /* tools/mods/button_icons */
@@ -396,7 +396,7 @@ void flipAll() {
 
 /* one settings key as a row of radio buttons (value strings vals[], first = default) */
 bool radioRow(const char* label, const char* key, const char* const* vals, const char* const* names, int n,
-              const char* const* tips = nullptr, float col = 190.f) {
+              const char* const* tips = nullptr, float col = 215.f) {
     std::string cur = fe10_setting(key, vals[0]);
     bool changed = false;
     ImGui::PushID(key);
@@ -443,7 +443,9 @@ void dangerMenu(bool& changed) {
     std::string tip = "Shows every tile any enemy can attack on its next turn (like marking single enemies in the "
                       "game, but for all of them). In game: press " + dangerButton() + " on the map.";
     changed |= onOff("Danger zone", "map.danger_zone", tip.c_str());
+    ImGui::PushTextWrapPos();
     ImGui::TextDisabled("In game: %s on the map switches it on or off.", dangerButton().c_str());
+    ImGui::PopTextWrapPos();
     static const char* kDcV[] = {"yellow", "green", "pink", "white", "original"};
     static const char* kDcN[] = {"Yellow", "Green", "Pink", "White", "Orange (game)"};
     changed |= radioRow("Danger zone colour", "map.danger_color", kDcV, kDcN, 5);
@@ -831,7 +833,7 @@ void menu() {
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kLvTips[i]);
             }
             ImGui::TextDisabled("Stat caps and the bonus EXP rules still apply");
-            changed |= onOff("Unlock Hard on new game", "rules.unlock_hard",
+            changed |= onOff("Unlock Hard mode", "rules.unlock_hard",
                              "Hard can be chosen when starting a new game. In the original it is locked "
                              "until the game was cleared on Normal. Save files are not changed.", 1);
         }
@@ -1111,7 +1113,7 @@ void fe10_rows_textures(GRows& r) {
     r.push_back(grow_action("Compare Original / HD", [] { gFlip = true; },
                             "Switches every category between Original and HD at once (key F2)."));
     /* HD texture packs: a folder chosen here, and the packs in the mods folder */
-    r.push_back(grow_action(fe10_pick_folder_busy() ? "Load HD Textures (choosing a folder ...)" : "Load HD Textures",
+    r.push_back(grow_action(fe10_pick_folder_busy() ? "Load HD Textures (choosing a folder)" : "Load HD Textures",
                             [] {
                                 fe10_pick_folder_async("Choose the folder with the HD textures (tex1_*.png / .dds files, "
                                                        "Dolphin texture pack format):");
@@ -1153,8 +1155,8 @@ void fe10_rows_textures(GRows& r) {
         row.help = c == 2   ? "Sharp font sheets (from the HD pack or a font mod)."
                    : c == 3 ? "Maps, menus, windows, 3D models and effects."
                    : c == 4 ? "Item, weapon, skill and affinity icons: smoothly redrawn (HD) or the original pixel icons."
-                   : c == 5 ? "Words drawn as pictures (Time, Clear, Turn, Hit/Dmg/Crt, HP, status tabs, map help): "
-                              "re-set with a matching font (HD) or the original small pixel lettering."
+                   : c == 5 ? "Words drawn as pictures (Time, Turn, HP, Hit/Dmg/Crt, status tabs): a matching font "
+                              "(HD) or the original pixel lettering."
                             : "Upscaled artwork from the HD pack.";
         r.push_back(row);
     }
@@ -1180,7 +1182,7 @@ static void rowBluray(GRows& r) {
     const int st = fe10_modbuild_state();
     const bool busy = st == FE10_BUILD_RUNNING || st == FE10_BUILD_MOVIES;
     if (!busy && fe10_modbuild_movies() == 10) return;
-    r.push_back(grow_action(busy ? "Import HD Movies (working ...)" : "Import HD Movies from Blu-ray", [] {
+    r.push_back(grow_action(busy ? "Import HD Movies (working)" : "Import HD Movies from Blu-ray", [] {
         fe10_modbuild_show(FE10_WIN_MOVIES);
         fe10_menu_sound("SFX_SYS_SELECT1");
     }, busy ? "Shows how far it is. Each movie is used as soon as it is done."
@@ -1217,8 +1219,8 @@ void fe10_rows_mods(GRows& r) {
         r.push_back(grow_action(l, [] {
             fe10_modbuild_show(FE10_WIN_REBUILD);
             fe10_menu_sound("SFX_SYS_SELECT1");
-        }, "Made by an older version of the game: " + what + ". This version makes " +
-               (what.find(", ") == std::string::npos ? "a better one" : "better ones") + " from your game."));
+        }, "Made by an older version: " + what + ". This version makes " +
+               (what.find(", ") == std::string::npos ? "a better one." : "better ones.")));
     rowsPort(r);
     const bool hd = strcmp(fe10_setting("textures.movies", "hd"), "original") != 0;   /* F2 */
     const Mod* lastMovies = nullptr;
@@ -1253,7 +1255,8 @@ void fe10_rows_mods(GRows& r) {
             fe10_settings_save();
             gDirty = true;
         };
-        row.help = !m.description.empty() ? m.description
+        row.help = m.id == "refined-props" ? "Round barrels, wagon wheels and columns on the maps instead of the angular ones."
+                   : !m.description.empty() ? m.description
                    : m.hasVideos ? "Movies from the mod folder \"" + m.id + "\" in place of the original ones."
                                  : "Mod folder \"" + m.id + "\".";
         r.push_back(row);
@@ -1323,10 +1326,10 @@ void fe10_rows_tempo(GRows& r) {
 
 void fe10_rows_rules(GRows& r) {
     r.push_back(grow_choice("Level-ups", "rules.levelups", {"original", "fixed", "max"}, {"Random (original)", "Average", "Maximum"},
-                            "Random (original): as in the game. Average: no randomness, each stat rises as often as its growth "
-                            "rate gives. Maximum: every stat with a growth rate rises."));
+                            "Random: as in the game. Average: no luck, stats rise as often as their growth rates say. "
+                            "Maximum: every stat with a growth rate rises."));
     r.push_back(grow_info("Stat caps and the bonus EXP rules still apply."));
-    r.push_back(grow_toggle("Unlock Hard on new game", "rules.unlock_hard",
+    r.push_back(grow_toggle("Unlock Hard mode", "rules.unlock_hard",
                             "Hard can be chosen when starting a new game. In the original it is locked until "
                             "the game was cleared on Normal. Your save files are not changed.", 1));
 }
