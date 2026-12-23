@@ -83,7 +83,7 @@ std::string fe10_input_bind_text(int action, int col);   /* input.cpp */
 
 namespace {
 constexpr const char* kCats[] = {"portraits", "illustrations", "fonts", "other", "icons", "labels"};
-constexpr const char* kCatNames[] = {"Portraits", "Illustrations", "Fonts", "Other (map, menus, 3D)",
+constexpr const char* kCatNames[] = {"Portraits", "Illustrations", "Fonts", "Maps, menus, 3D",
                                      "Item and skill icons", "Text labels"};
 constexpr int kNumCats = 6;
 constexpr int kOther = 3;
@@ -164,6 +164,8 @@ void readModIni(Mod& m, const std::string& path) {
                 size_t b = v.find(',', a);
                 if (b == std::string::npos) b = v.size();
                 m.labels.push_back(t(v.substr(a, b - a)));
+                for (const char* w : {"TeX Gyre ", " Linotype"})   /* names of our sharp fonts: too long for the menu */
+                    if (size_t i = m.labels.back().find(w); i != std::string::npos) m.labels.back().erase(i, strlen(w));
                 a = b + 1;
             }
     }
