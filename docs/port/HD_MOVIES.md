@@ -111,7 +111,8 @@ All movies have 29.97 pictures per second.
 | `yokoku2`, `yokoku3` | 23.5 | previews of Part 2 and Part 3 |
 | `yokoku4` | 30.0 | preview "Still to Come" |
 
-In fast forward the replacement picture can fall behind the sound; at normal speed it does not.
+Turbo pauses during movies, so a replacement picture stays with its sound. Only in `FE10_FAST` test
+runs it can fall behind.
 
 ## How it works
 

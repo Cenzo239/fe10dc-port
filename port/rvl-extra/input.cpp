@@ -515,11 +515,16 @@ std::atomic<float> gSceneSpeed{1.f};   /* mod menu Tempo: factor for the current
    the game sees it (mouse.cpp turns it into a button press on the game thread, after the click's
    own event: updatePause() from fe10_input_port_buttons). */
 bool gTurboPaused;   /* gMtx held */
+/* A movie of the game runs (gameplay.cpp, once per game frame): turbo and the scene tempo pause
+   until it ends (2026-12-23). Its sound always plays in real time and the pictures follow the
+   sound, but everything that counts game frames beside it (the title of the chapter card, movies
+   without sound) ran ahead, and at "Max" the movie rushed past. */
+std::atomic<bool> gMovie{false};
 bool gMousePressed;  /* gMtx held: the game sees the left click as a button right now */
 void applyTurbo(bool on) {
     static const bool envFast = getenv("FE10_FAST") && atoi(getenv("FE10_FAST")) > 0;
-    if (getenv("FE10_TRACE_TURBO")) fprintf(stderr, "fe10: turbo clock %s%s\n", on ? "on" : "off", gTurboPaused ? " (paused: button held)" : "");
-    if (gTurboPaused && (on || gSceneSpeed.load() != 1.f)) {   /* also not the scene tempo: plain 1x while the button is down */
+    if (getenv("FE10_TRACE_TURBO")) fprintf(stderr, "fe10: turbo clock %s%s\n", on ? "on" : "off", gTurboPaused ? " (paused: button held)" : gMovie ? " (paused: movie)" : "");
+    if ((gTurboPaused || gMovie) && (on || gSceneSpeed.load() != 1.f)) {   /* also not the scene tempo: plain 1x */
         fe10_os_set_turbo(1.f);
         fe10_os_set_fast(envFast);
         return;
@@ -1254,13 +1259,19 @@ int fe10_input_layer(void) { return gLayer ? 1 : 0; }
 int fe10_input_turbo(void) { return gTurboOn ? 1 : 0; }
 int fe10_input_sped_up(void) {
     static const bool envFast = getenv("FE10_FAST") && atoi(getenv("FE10_FAST")) > 0;
-    return !envFast && (gTurboOn || gSceneSpeed.load() > 1.f) ? 1 : 0;
+    return !envFast && !gMovie && (gTurboOn || gSceneSpeed.load() > 1.f) ? 1 : 0;
 }
 /* game thread, every frame: clock factor of the mod menu's per-scene tempo (battle, enemy
    phase, windows); the turbo key wins while it is held */
 void fe10_input_set_scene_speed(float f) {
     if (gSceneSpeed.exchange(f) == f) return;
     if (getenv("FE10_TRACE_TALK")) fprintf(stderr, "fe10: scene speed %.1fx\n", f);
+    std::lock_guard lk{gMtx};
+    applyTurbo(gTurboOn);
+}
+void fe10_input_set_movie(int on) {
+    if (gMovie.exchange(on != 0) == (on != 0)) return;
+    if (getenv("FE10_TRACE_TURBO")) fprintf(stderr, "fe10: movie %s\n", on ? "starts" : "ends");
     std::lock_guard lk{gMtx};
     applyTurbo(gTurboOn);
 }

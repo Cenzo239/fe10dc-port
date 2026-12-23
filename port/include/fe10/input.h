@@ -64,7 +64,7 @@ int fe10_input_capturing(void);         /* 1: "Change Control" waits for an inpu
 int fe10_input_turbo(void);             /* turbo active right now */
 float fe10_input_turbo_factor(void);  /* 0 = "Max" (fast forward) */
 int fe10_input_sped_up(void);           /* turbo or a scene tempo above 1x is on (also while a held
-                                           button pauses it); 0 in FE10_FAST test runs */
+                                           button pauses it); 0 during movies and in FE10_FAST test runs */
 void fe10_os_set_fast(int on);          /* os_rvl.cpp: fast forward (FE10_FAST) */
 int fe10_os_fast(void);
 
@@ -73,6 +73,7 @@ void fe10_input_init(void);             /* after fe10_settings_load */
 void fe10_input_event(const void* sdlEvent); /* main thread, every SDL event */
 void fe10_input_frame(void);            /* game thread, once per frame */
 void fe10_input_set_scene_speed(float factor); /* game thread: per-scene tempo (gameplay.cpp) */
+void fe10_input_set_movie(int on);      /* game thread: a movie runs, turbo and scene tempo pause */
 void fe10_input_menu(void);             /* mod menu pages (inside the ImGui window) */
 void fe10_input_speed_menu(void);
 int fe10_input_chord_active(void);

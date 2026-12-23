@@ -334,8 +334,16 @@ int fe10_enemy_speed_badge(char* buf, int n) {
     return 1;
 }
 void fe10_talk_end(void);
+/* THP player (rI fn_thp.h): opened, state 2 = playing; play flag bit 0 = endless background */
+extern uint8_t lbl_80420420[];
+static bool movieRuns(void) {
+    int open;
+    memcpy(&open, lbl_80420420 + 0xA0, 4);
+    return open && lbl_80420420[0xA4] == 2 && !(lbl_80420420[0xA6] & 1);
+}
 /* gx/mods frame (game thread): settings into the cache, clock factor for the current scene */
 float fe10_gameplay_frame(void) {
+    fe10_input_set_movie(movieRuns());   /* movies play at normal speed */
     idleFrame();
     int dangerBefore = gCfg.danger;
     bool first = gCfgGen.load() == 0;

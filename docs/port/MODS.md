@@ -202,11 +202,18 @@ ImGui overlay). The game itself uses no CPU readbacks.
 
 `os_rvl.cpp` keeps the console clock as piecewise linear segments; `fe10_os_set_turbo(f)` starts
 a new segment with rate f (OSGetTime stays monotonic, the timer thread re-plans). Retrace,
-alarms and OSGetTime all run f times faster, so the whole game (animations, movies, menus) speeds
+alarms and OSGetTime all run f times faster, so the whole game (animations, menus) speeds
 up; sound keeps playing at normal pitch. Settings `[speed] turbo_factor = 1.5|2|3|4`,
 `turbo_mode = hold|toggle`; binding: action "turbo" (Tab / RB). Measured: 1,800 frames take 34 s
 normally and 12 s with Tab held at 3x (including ~4 s start-up). A "Turbo 3x" badge shows in the
 top right corner while it is on.
+
+Movies always play at normal speed and to their end: while the THP player runs (state "playing",
+endless background movies excepted), `fe10_gameplay_frame` reports it with `fe10_input_set_movie`,
+and turbo ("Max" too) and the scene tempos pause until it is over, also when turbo is switched in
+the middle. The sound of a movie always plays in real time and the pictures follow it, but what
+counts game frames beside it does not (title of the chapter card, movies without sound).
+`FE10_FAST` runs stay fast. `FE10_TRACE_TURBO=1` prints the start and end of each movie.
 
 Units standing on the map keep their normal tempo while turbo or a scene tempo (`speed.enemy`
 etc.) is on: rE fn_800F7D04 steps every map unit, original map model or battle model, and
