@@ -1428,7 +1428,7 @@ void fe10_input_speed_menu(void) {
             if (gTurboOn) applyTurbo(true);
         }
     }
-    ImGui::TextDisabled("Max: as fast as your computer can go, sound muted.");
+    ImGui::TextDisabled("Max pushes your computer to its limit (full load, more heat and power use) and mutes the sound.");
     int mode = gTurboToggleMode ? 1 : 0;
     ImGui::TextUnformatted("Turbo key:");
     ImGui::SameLine();
@@ -1575,8 +1575,8 @@ std::string fe10_input_key_name(int a) {
 void fe10_rows_turbo(GRows& r) {
     r.push_back(reloading(grow_choice("Turbo speed", "speed.turbo_factor", {"1.5", "2", "3", "4", "max"},
                                       {"1.5x", "2x", "3x", "4x", "Max"},
-                                      "How fast the game runs while turbo is on. Max: as fast as your computer can "
-                                      "go, sound muted.")));
+                                      "How fast the game runs while turbo is on. Max pushes your computer to its "
+                                      "limit (full load, more heat and power use) and mutes the sound.")));
     {
         std::lock_guard lk{gMtx};
         static const float kF[] = {1.5f, 2.f, 3.f, 4.f, 0.f};
