@@ -16,8 +16,8 @@ It's the sister project of the Path of Radiance port
 There is **no game data** in this repository. You need your own Wii disc of *Fire Emblem:
 Radiant Dawn* (US version, `RFEE01`, revision 1) as a disc image
 (`.iso`, `.wbfs`, `.rvz`, `.wia`, `.ciso`, `.gcz`) or as an extracted disc folder. On the first
-start the game asks for it and unpacks it once into its own folder. Other regions and revisions
-are not supported.
+start the game asks for it and then plays straight from it, so leave the file where it is.
+If you move it, the game asks again. Other regions and revisions are not supported.
 
 The downloads contain no game data either: the game reads it from your disc files at every start.
 Don't share the game files, or mods and local builds made from them.

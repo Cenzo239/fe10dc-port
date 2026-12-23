@@ -1,6 +1,6 @@
 /* host_main.cpp: entry point of fe10_host, the whole game linked natively (P2).
  *
- *   fe10_host [FILES_DIR]        FILES_DIR defaults to orig/RFEE01/files
+ *   fe10_host [FILES_DIR]        FILES_DIR defaults to orig/RFEE01/files; a disc image works too
  *
  * Does what the Wii boot does before the game's main (__start @ 0x80006124, crt0):
  *   __init_registers / __init_hardware (__OSPSInit, __OSFPRInit, __OSCacheInit)
@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fe10/disc_image.h"
 #include "fe10/host.h"
 #include "crashissue.h"
 
@@ -409,7 +410,7 @@ int main(int argc, char** argv) {
 #endif
 #if defined(__linux__)
     /* AppImage (tools/linux/AppRun): LD_LIBRARY_PATH points at the bundled libraries. This process
-       has loaded them by now; the programs it starts (xdg-open, dtk, the message box helper SDL may
+       has loaded them by now; the programs it starts (xdg-open, the message box helper SDL may
        start) must get the system's own: zenity crashed on the bundled libpng (png_get_cICP), so
        "Choose Disc Image" opened nothing (2026-12-19) */
     if (const char* orig = getenv("FE10_ORIG_LD_LIBRARY_PATH")) {
@@ -470,6 +471,16 @@ int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
     fprintf(stderr, "fe10-boot: host init (window, arena, static data, locks)\n");
+    /* a disc image instead of an unpacked disc (the setup has checked it; also `fe10_host disc.wbfs`) */
+    static std::string image;
+    if (std::error_code ec; std::filesystem::is_regular_file(files, ec)) {
+        if (std::string e = fe10_disc_open(files); !e.empty()) {
+            fprintf(stderr, "fe10: %s: %s\n", files, e.c_str());
+            return 1;
+        }
+        image = fe10_disc_path();
+        files = image.c_str();
+    }
     fe10_host_init();
     fe10_data_from_disc(files);   /* the game's data bytes come from the player's main.dol */
     fe10_set_files_root(files);

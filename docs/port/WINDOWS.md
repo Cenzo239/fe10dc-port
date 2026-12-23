@@ -483,7 +483,7 @@ player phase, btest, enemy phase). The game logic is single-threaded, so more co
   game; the Palatino Linotype / Yu Gothic rendering is not compared with the macOS output; `button-icons` was rendered with resvg,
   not cairo (anti-aliasing may differ slightly); texture keys are not compared with the macOS table.
 - [ ] **Standalone packaging**: verify self-contained `dist\Radiant Dawn\` distribution (clean machine test without LLVM-MinGW installed, first-start `gamesetup.cpp` disc extraction with bundled `dtk.exe`, `crashreport.cpp` dialog, `texpack.cpp` ZIP extraction).
-  Packaging: `tools\windows\package.ps1` (options `-BuildDir`, `-OutDir`, `-DtkExe`, `-IncludeMods`) stages
+  Packaging: `tools\windows\package.ps1` (options `-BuildDir`, `-OutDir`, `-IncludeMods`) stages
   `dist\Radiant Dawn\` from an existing build: `fe10_host.exe`, every DLL of the build folder, `dtk.exe`, `LICENSE` and a
   `README.txt`. No game data goes in; `-IncludeMods` adds `build\mods-out` as `mods-optional` and is for local use only.
   It also copies the VC++ runtime (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`,

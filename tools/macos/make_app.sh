@@ -1,11 +1,9 @@
 #!/bin/zsh
 # Builds "Radiant Dawn.app" from the game binary (docs/port/MAC_APP.md).
 #
-#   tools/macos/make_app.sh [-r] [-o OUTPUT_DIR] [-b FE10_HOST] [-d DTK]
+#   tools/macos/make_app.sh [-r] [-o OUTPUT_DIR] [-b FE10_HOST]
 #     -o  where the app goes (default <checkout>/dist)
 #     -b  game binary (default <checkout>/build/port-gfx/fe10_host)
-#     -d  decomp-toolkit binary to bundle for the first-start disc extraction
-#         (default <checkout>/build/tools/dtk)
 #     -r  release (docs/port/RELEASE.md): refuses a build with embedded game data, strips the
 #         debug map, bundles the mod builder (Python + Pillow + numpy, the scripts, pre-rendered
 #         button glyphs), runs check_release.py and check_paths.py on the whole app and makes
@@ -22,7 +20,7 @@
 # extracted disc (port/rvl-extra/gamesetup.cpp) and keeps everything it writes in
 # ~/Library/Application Support/Radiant Dawn.
 #   Contents/MacOS/fe10_host      the game
-#   Contents/Helpers/dtk          decomp-toolkit (disc image reader)
+#   Contents/Frameworks/libnod.dylib  nod (plays from a disc image)
 #   Contents/Frameworks/*.dylib   Homebrew libraries (SDL3, libpng, ...), see bundle_dylibs.py
 #   Contents/Resources/AppIcon.icns  original icon drawn by make_icon.py
 #
@@ -34,19 +32,18 @@ HERE="${0:A:h}"
 ROOT="${HERE:h:h}"
 OUT="$ROOT/dist"
 BIN="$ROOT/build/port-gfx/fe10_host"
-DTK="$ROOT/build/tools/dtk"
+NOD="$ROOT/build/tools/nod/libnod.dylib"
 RELEASE=0
 # pinned mod-builder Python (python-build-standalone) and packages, used when FE10_RELEASE_PYTHON /
 # FE10_RELEASE_SITE are not given (the same as the Path of Radiance port's release)
 PBS_URL="https://github.com/astral-sh/python-build-standalone/releases/download/20260901/cpython-3.11.16+20260901-aarch64-apple-darwin-install_only.tar.gz"
 PBS_SHA256="${PBS_SHA256:-50424fa409e8ae84b82a3052522f64695b47dff2158b70bb7358e0ebd6c085c9}"   # SHA256SUMS of release 20260901
 PIP_PKGS=(pillow==13.0.0 numpy==2.4.6)
-while getopts "o:b:d:r" opt; do
+while getopts "o:b:r" opt; do
   case $opt in
     r) RELEASE=1 ;;
     o) OUT="${OPTARG:A}" ;;
     b) BIN="${OPTARG:A}" ;;
-    d) DTK="${OPTARG:A}" ;;
     *) sed -n '2,34p' "$0" >&2; exit 2 ;;
   esac
 done
@@ -56,7 +53,7 @@ APP="$OUT/$NAME.app"
 BUNDLE_ID="local.fe10port.radiantdawn"
 
 [[ -x "$BIN" ]] || { echo "error: no game binary at $BIN (build it first: tools/macos/build.sh)" >&2; exit 1; }
-[[ -x "$DTK" ]] || { echo "error: no dtk at $DTK (python3 configure.py && ninja build/tools/dtk)" >&2; exit 1; }
+[[ -f "$NOD" ]] || { echo "error: no libnod.dylib at $NOD (python3 tools/port/fetch_nod.py)" >&2; exit 1; }
 [[ "$APP" == */"$NAME.app" ]] || { echo "error: refusing to replace $APP" >&2; exit 1; }
 
 if (( RELEASE )); then
@@ -70,13 +67,14 @@ mkdir -p "$OUT"
 TMP="$(mktemp -d "$OUT/.radiant-dawn-build.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 B="$TMP/$NAME.app/Contents"
-mkdir -p "$B/MacOS" "$B/Helpers" "$B/Resources" "$B/Frameworks"
+mkdir -p "$B/MacOS" "$B/Resources" "$B/Frameworks"
 
-# --- binary, disc tool, libraries ---------------------------------------------------------
+# --- binary, libraries ---------------------------------------------------------
 cp "$BIN" "$B/MacOS/fe10_host"
-cp "$DTK" "$B/Helpers/dtk"
-chmod 755 "$B/MacOS/fe10_host" "$B/Helpers/dtk"
+chmod 755 "$B/MacOS/fe10_host"
 /usr/bin/python3 -I "$HERE/bundle_dylibs.py" "$B" "$B/MacOS/fe10_host"
+cp "$NOD" "$B/Frameworks/libnod.dylib"   # loaded at run time (disc_image.cpp)
+chmod 755 "$B/Frameworks/libnod.dylib"
 # release: no debug map (it names every object file with the build machine's folders); the
 # symbol table stays for the crash report
 (( RELEASE )) && /usr/bin/strip -S "$B/MacOS/fe10_host"
@@ -182,7 +180,7 @@ cat > "$B/Info.plist" <<EOF
 EOF
 
 # --- sign (ad hoc) + install ----------------------------------------------------------------
-for l in "$B/Frameworks"/*(N) "$B/Helpers/dtk"; do /usr/bin/codesign --force --sign - "$l" 2>/dev/null; done
+for l in "$B/Frameworks"/*(N); do /usr/bin/codesign --force --sign - "$l" 2>/dev/null; done
 if (( RELEASE )); then   # the mod builder's Mach-O files (python, extension modules, dylibs)
   find "$B/Resources/modbuilder" -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) -print0 |
     while IFS= read -r -d '' f; do
@@ -197,7 +195,7 @@ echo "built: $APP ($(du -sh "$APP" | cut -f1), version $VERSION)"
 if (( RELEASE )); then
   # no bytes of the game in anything that goes out
   ( cd "$ROOT" && /usr/bin/python3 -I tools/port/check_release.py \
-      --third-party '/Contents/Frameworks/[^/]+\.dylib$' --third-party '/modbuilder/python/' --third-party '/modbuilder/ffmpeg/ffmpeg$' --third-party '/Contents/Helpers/dtk$' "$APP" ) ||
+      --third-party '/Contents/Frameworks/[^/]+\.dylib$' --third-party '/modbuilder/python/' --third-party '/modbuilder/ffmpeg/ffmpeg$' "$APP" ) ||
     { echo "error: check_release.py found game data in $APP: not packaged" >&2; exit 1; }
   # nor the folders (and user name) of the machine it was built on
   # (dependency sources given to CMake from elsewhere count as this machine's folders too)

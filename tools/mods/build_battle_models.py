@@ -67,6 +67,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--status", help="status file for the game's menu")
     ap.add_argument("--only", help="tests: only these map models (comma list)")
+    ap.add_argument("--remove-files", action="store_true",
+                    help="the game wrote --files out of a disc image for this run: remove it at the end")
     a = ap.parse_args()
     st = a.status
     procs = []
@@ -196,6 +198,12 @@ def main():
                 p[1].kill()
         status(st, "error %s" % str(e).replace("\n", " "))
         return 1
+    finally:
+        # only the folder the game makes for this, whatever is passed
+        if a.remove_files and os.path.basename(os.path.normpath(a.files)) == "battle-models-disc":
+            for p in procs:
+                p[1].wait()
+            shutil.rmtree(a.files, ignore_errors=True)
 
 
 if __name__ == "__main__":

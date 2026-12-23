@@ -28,6 +28,7 @@
 #include <imgui.h>
 
 #include "fe10/mods.h"
+#include "fe10/disc_image.h"
 #include "fe10/setup.h"
 
 #include <algorithm>
@@ -423,6 +424,36 @@ void runBuilder(std::vector<std::string> args) {
 }
 #endif
 
+/* Playing from a disc image: the scripts read files, so the folders this build needs are unpacked
+   to <user dir>/modbuild-disc and removed after it (0.05 to 2 GB, a few seconds) */
+fs::path discDir() { return fs::path(fe10_user_dir()) / "modbuild-disc"; }
+void removeDiscDir() {
+    std::error_code ec;
+    for (int k = 0; k < 50; k++) {   /* Windows: a cancelled script may need a moment to let go */
+        fs::remove_all(discDir(), ec);
+        if (!ec) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    fprintf(stderr, "fe10-modbuild: %s not removed\n", discDir().string().c_str());
+}
+void runFromImage(std::vector<std::string> args, std::string image, std::vector<std::string> what) {
+    removeDiscDir();
+    fprintf(stderr, "fe10-modbuild: unpacking what the build needs from the disc image\n");
+    const std::string err = fe10_disc_unpack(image, discDir().string(), what, nullptr, [] { return gCancelled.load(); });
+    if (!err.empty() || gCancelled) {
+        removeDiscDir();
+        {
+            std::lock_guard<std::mutex> g(gLock);
+            for (auto& s : gSteps)
+                if (s.want) s.state = 3, s.msg = gCancelled ? "stopped" : err;
+        }
+        builderEnded();
+        return;
+    }
+    runBuilder(args);
+    removeDiscDir();
+}
+
 int gWin = FE10_WIN_ALL;  /* what the window (or the first-start page: ALL) offers */
 std::string gMoviesFrom;  /* the folder the movies are converted from */
 std::string modFolder() {
@@ -451,6 +482,19 @@ void start() {
     std::string files = gSetupFiles;
     if (files.empty())
         if (const char* r = fe10_dvd_root(); r && *r) files = fs::absolute(r).string();
+    std::error_code fec;
+    const bool image = fs::is_regular_file(files, fec);
+    const std::string disc = files;
+    std::vector<std::string> what = {"Fonts", "window"};   /* build_all.py looks for these two */
+    if (image) {
+        files = discDir().string();
+        for (auto& s : gSteps) {
+            if (!s.want) continue;
+            if (!strcmp(s.id, "props")) what.insert(what.end(), {"zmap", "zbg"});
+            if (!strcmp(s.id, "models")) what.insert(what.end(), {"ymu", "zu", "FE10Anim.cms", "FE10Battle.cms", "FE10Data.cms"});
+            if (!strcmp(s.id, "movies")) what.push_back("Movie");
+        }
+    }
     std::vector<std::string> a = {b.py, "-B", "-E", "-s", "-X", "utf8", b.script, "--files", files, "--mods",
                                   fe10_mods_dir(), "--only", only};
     if (!b.dir.empty()) {
@@ -466,7 +510,8 @@ void start() {
     if (const char* hd = fe10_setting("textures.hd_folder", ""); hd && *hd) a.insert(a.end(), {"--hd", hd});
     if (const char* g = getenv("FE10_MODBUILDER_GLYPHS"); g && *g) a.insert(a.end(), {"--glyphs", g});
     gPhase = 1;
-    std::thread(runBuilder, a).detach();
+    if (image) std::thread(runFromImage, a, disc, what).detach();
+    else std::thread(runBuilder, a).detach();
 }
 
 /* ---- the mod folder: what is in it (looked at on a worker thread) ---- */
@@ -812,6 +857,17 @@ void fe10_modbuild_background(void) {
     }
     fe10_settings_save();
 }
+/* disc files left by a build that was killed (this one's, "Generate Battle Models"'); a day old: a
+   build started by an earlier session may still read them */
+void fe10_modbuild_cleanup(void) {
+    std::error_code ec;
+    for (const fs::path& p : {discDir(), fs::path(fe10_user_dir()) / "battle-models-disc"}) {
+        const auto t = fs::last_write_time(p, ec);
+        if (ec || fs::file_time_type::clock::now() - t < std::chrono::hours(24)) continue;
+        fs::remove_all(p, ec);
+    }
+}
+void fe10_modbuild_pack_off(void) { gPackWant = false; }
 void fe10_modbuild_resume(void) {
     if (const char* p = fe10_setting("mods.movies_pending", ""); !p || !*p) return;
     else gMoviesFrom = p;
@@ -825,6 +881,7 @@ void fe10_modbuild_stop(void) {
     if (gPhase.load() != 1) return;
     cancelBuilder();
     for (int k = 0; k < 100 && gPhase.load() == 1; k++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    removeDiscDir();   /* the program ends now, maybe before the build thread gets to it */
 }
 std::string fe10_modbuilder_dir(void) { return findBuilder().dir; }
 std::string fe10_modbuilder_python(void) { return findBuilder().py; }

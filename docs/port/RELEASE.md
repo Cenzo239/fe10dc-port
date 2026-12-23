@@ -63,7 +63,7 @@ refined props, battle models), the HD texture pack, the Wii SD key, a local app 
 `port/rvl-extra/setupui.cpp` shows one page in the game's window, before the game starts, the same
 on Mac, Windows and Linux. Everything is chosen there, **Start** does the rest:
 
-- **Your game**: Choose Disc Image... (ISO, WBFS, RVZ, WIA, CISO, GCZ: what the bundled dtk reads) or
+- **Your game**: Choose Disc Image... (ISO, WBFS, RVZ, WIA, CISO, GCZ: what the bundled nod library reads) or
   Choose Extracted Folder... (Dolphin's Extract Entire Disc). The checks of `gamesetup.cpp` run at
   once (RFEE01 revision 1, SHA-1 of main.dol).
 - **Generate HD Pack** (on by default): the sharp font with the runes, controller button icons, rounder map
@@ -73,9 +73,10 @@ on Mac, Windows and Linux. Everything is chosen there, **Start** does the rest:
   Blu-ray "Fire Emblem HD Movie Collection" in any form `tools/mods/hd_movies.py` reads
   ([HD_MOVIES.md](HD_MOVIES.md#from-the-blu-ray)). The page shows what it found in it.
 
-Then a page with a progress row each for the game files (dtk unpacks an image into
-`<user folder>/game`), the HD pack and the HD movies (`port/rvl-extra/modbuild.cpp` runs the
-bundled `tools/mods/build_all.py`, output in `<user folder>/mods`). While only movies are left,
+Then a page with a progress row each for the HD pack and the HD movies
+(`port/rvl-extra/modbuild.cpp` runs the bundled `tools/mods/build_all.py`, output in
+`<user folder>/mods`), and the game starts; it plays from the disc image where it is
+([DISC_IMAGE.md](DISC_IMAGE.md)). While only movies are left,
 **Play Now** starts the game and they go on in the background; a conversion that was broken off
 goes on at the next start (`mods.movies_pending`). `mods.setup=done` in settings.ini keeps the page from
 coming back. The mod menu has **Generate HD Pack** and **Set Mod Folder** for later.
@@ -114,7 +115,7 @@ tools/macos/make_app.sh -r                           # dist/Radiant Dawn.app + d
 (`strip -S`), bundles the mod builder (pinned python-build-standalone 3.11.16 20260901 with its
 SHA-256, Pillow 13.0.0, numpy 2.4.6; or `FE10_RELEASE_PYTHON` / `FE10_RELEASE_SITE`), removes
 `__pycache__`, pip and console scripts, signs every Mach-O ad hoc, runs `check_release.py`
-(Frameworks dylibs, the bundled Python and dtk counted as third party) and
+(Frameworks dylibs, the bundled Python counted as third party) and
 `check_paths.py` (no folder of the build machine, its home or the CMake dependency folders in
 any file) and makes the DMG (app + Applications link). The glyph pre-render needs a Python with
 cairosvg on the build machine (`build/venv`, `brew install cairo`).

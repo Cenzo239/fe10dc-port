@@ -243,7 +243,7 @@ if(FE10_HOST)
               rvl-extra/host_main.cpp rvl-extra/nand_host.cpp rvl-extra/card_host.cpp rvl-extra/heapcheck.cpp rvl-extra/fmt_gs.cpp rvl-extra/game_ps.cpp
               rvl-extra/snd_nw4r.cpp rvl-extra/snd_engine.cpp rvl-extra/snd_archive.cpp rvl-extra/snd_output.cpp rvl-extra/snd_fx.cpp
               rvl-extra/settings.cpp rvl-extra/gameplay.cpp rvl-extra/rewind.cpp rvl-extra/restart.cpp rvl-extra/battlemodels.cpp rvl-extra/bmlineup.cpp rvl-extra/heapover.cpp rvl-extra/save_io.cpp rvl-extra/cloud.cpp rvl-extra/crashreport.cpp rvl-extra/crashissue.cpp
-              rvl-extra/gamesetup.cpp rvl-extra/texpack.cpp
+              rvl-extra/gamesetup.cpp rvl-extra/disc_image.cpp rvl-extra/texpack.cpp
               rvl-extra/modtools.cpp rvl-extra/hdmovie.cpp rvl-extra/moviesubs.cpp)
   target_include_directories(fe10_host_rt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_compile_options(fe10_host_rt PRIVATE ${FE10_COMMON} -DTARGET_PC=1 -fno-rtti)

@@ -93,13 +93,13 @@ git clone https://github.com/Cenzo239/fe10dc-port.git
 cd fe10dc-port
 .\tools\windows\build.ps1 -Disc "C:\path\to\Fire Emblem - Radiant Dawn (USA) (Rev 1).wbfs" `
     -LlvmBin C:\llvm-mingw\bin -Dtk C:\tools\dtk.exe
-.\tools\windows\package.ps1 -LlvmBin C:\llvm-mingw\bin -DtkExe C:\tools\dtk.exe
+.\tools\windows\package.ps1 -LlvmBin C:\llvm-mingw\bin
 ```
 
 `build.ps1` takes a disc image or an extracted disc folder, checks `main.dol`, splits it, clones
 Aurora at the pinned commit with `port/aurora-patches/`, and builds `build\port-gfx\fe10_host.exe`
-(each step is skipped when already done). `package.ps1` puts the game, its DLLs, `dtk.exe`,
-`LICENSE` and `THIRD_PARTY.txt` into `dist\Radiant Dawn\`, a folder you can move anywhere.
+(each step is skipped when already done). `package.ps1` puts the game, its DLLs (with `nod.dll`,
+which reads the disc image), `LICENSE` and `THIRD_PARTY.txt` into `dist\Radiant Dawn\`, a folder you can move anywhere.
 
 ### First start
 
@@ -135,7 +135,7 @@ tools/linux/build.sh "/path/to/Fire Emblem - Radiant Dawn (USA) (Rev 1).wbfs"
 ```
 
 Same steps as on macOS (disc, DOL split, Aurora, game), then `tools/linux/package.sh` puts the game
-with its libraries and `dtk` into `dist/Radiant Dawn/` (start `AppRun`); with `--appimage` it also
+with its libraries into `dist/Radiant Dawn/` (start `AppRun`); with `--appimage` it also
 writes one file, `dist/Radiant_Dawn-x86_64.AppImage`. `--mods DIR` bundles small mods (fonts,
 button icons, battle models); big ones like the HD texture pack stay in the user folder.
 `tools/linux/install_desktop.sh` (or `Radiant_Dawn-x86_64.AppImage --install-desktop`) adds it to

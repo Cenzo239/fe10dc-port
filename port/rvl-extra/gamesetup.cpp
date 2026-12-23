@@ -2,32 +2,28 @@
 
    The app ships without any game data. On the first start it asks for the player's own copy
    of Fire Emblem: Radiant Dawn (US, game ID RFEE01, revision 1):
-     - a disc image (.wbfs, .iso, .rvz, .wia, .ciso, .gcz, ...): checked with `dtk disc info`,
-       then extracted with `dtk disc extract` into <user dir>/game (about 2.9 GB), or
+     - a disc image (.wbfs, .iso, .rvz, .wia, .ciso, .gcz, ...): played from where it is
+       (disc_image.cpp, docs/port/DISC_IMAGE.md), or
      - an already extracted disc (a folder with files/ and sys/, e.g. Dolphin's "Extract Entire
        Disc" or "Data Partition -> Extract Entire Partition"): used where it is, not copied.
-   The folder is remembered in settings.ini ([game] root = ..., source = ...). Every tree is
+   The image or folder is remembered in settings.ini ([game] root = ..., source = ...). Versions
+   up to 0.3.0 unpacked an image to <user dir>/game: that folder is still used. Every tree is
    checked before use: sys/boot.bin starts with RFEE01, sys/fst.bin and files/ exist, and
    sys/main.dol has the SHA-1 of the US Rev 1 executable this port is built from.
 
-   Non-interactive (tests): FE10_DISC=<image or folder> replaces the dialogs; errors go to
-   stderr and the process exits. Automated runs (FE10_OFFSCREEN, FE10_BOT, ...) never show a
+   Non-interactive (tests): FE10_DISC=<image or folder> replaces the dialogs; errors go to stderr and the process exits. Automated runs (FE10_OFFSCREEN, FE10_BOT, ...) never show a
    dialog either.
 
    Only CoreFoundation, CommonCrypto and libSystem are used (no Objective-C): the host link
    turns unknown external names into stubs (tools/port/gen_data.py system_symbols()). */
 #if (defined(__APPLE__) && !defined(FE10_IOS)) || defined(__linux__)
 /* Linux (docs/port/LINUX.md) shares this POSIX code: SHA-1 by fe10/sha1.h instead of CommonCrypto,
-   the desktop's file chooser through xdg-desktop-portal (fe10/filedialog.h), SDL message boxes,
-   statfs from <sys/vfs.h>. */
+   the desktop's file chooser through xdg-desktop-portal (fe10/filedialog.h), SDL message boxes. */
 #ifdef __APPLE__
 #include <CommonCrypto/CommonDigest.h>
 #include <CoreFoundation/CoreFoundation.h>
-#include <sys/mount.h>
 #else
 #include <SDL3/SDL_messagebox.h>
-#include <signal.h>
-#include <sys/vfs.h>
 #include "fe10/sha1.h"
 #include "fe10/filedialog.h"
 #endif
@@ -36,18 +32,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <filesystem>
-#include <functional>
-#include <memory>
 #include <string>
-#include <thread>
 #include <vector>
 
+#include "fe10/disc_image.h"
 #include "fe10/mods.h"
 #include "fe10/setup.h"
 
@@ -56,7 +49,6 @@ extern char** environ;
 namespace {
 const char kGameId[] = "RFEE01";
 const char kDolSha1[] = "d1b8deabfec5a96bf38945665ffe203867612c1c";   /* US Rev 1 main.dol */
-const double kNeedBytes = 3.2e9;                                       /* extracted disc + margin */
 
 bool isDir(const std::string& p) {
     struct stat st;
@@ -87,6 +79,7 @@ bool automated() {
     return false;
 }
 
+#ifndef __linux__
 /* argv[0] is looked up in PATH when it has no '/'. Returns the exit status (-1: could not
    start). out: the child's stdout (stderr goes to /dev/null then). */
 int run(const std::vector<std::string>& args, std::string* out) {
@@ -121,6 +114,7 @@ int run(const std::vector<std::string>& args, std::string* out) {
     }
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
+#endif
 
 #ifdef __linux__
 std::string sha1File(const std::string& path) {
@@ -188,13 +182,6 @@ std::string findTree(const std::string& dir) {
     return d;
 }
 
-std::string findDtk(const std::string& exeDir) {
-    if (const char* e = getenv("FE10_DTK"); e && *e) return e;
-    for (std::string c : {exeDir + "/../Helpers/dtk", exeDir + "/dtk", exeDir + "/../libexec/radiant-dawn/dtk"})
-        if (access(c.c_str(), X_OK) == 0) return c;
-    return "dtk";   /* PATH */
-}
-
 #ifdef __linux__
 /* ---- dialogs (Linux): SDL message boxes, the desktop's file chooser (fe10/filedialog.h) */
 int alert(const std::string& title, const std::string& msg, const char* b0, const char* b1 = nullptr,
@@ -243,9 +230,6 @@ std::string choose(bool) {
     if (out.size() > 13 && out.compare(out.size() - 13, 13, "/sys/main.dol") == 0) out = out.substr(0, out.size() - 13);
     return out;
 }
-struct Notice {   /* extraction runs without a progress window (the game starts when it is done) */
-    Notice(const std::string&, const std::string& msg) { fprintf(stderr, "fe10-setup: %s\n", msg.c_str()); }
-};
 #else
 /* ---- dialogs (CFUserNotification: floats above everything, needs no permissions) */
 CFStringRef cf(const std::string& s) { return CFStringCreateWithCString(nullptr, s.c_str(), kCFStringEncodingUTF8); }
@@ -278,130 +262,7 @@ std::string choose(bool folder) {
     return out;
 }
 
-struct Notice {   /* a "please wait" note while dtk extracts */
-    CFUserNotificationRef n = nullptr;
-    Notice(const std::string& title, const std::string& msg) {
-        const void* k[] = {kCFUserNotificationAlertHeaderKey, kCFUserNotificationAlertMessageKey};
-        CFStringRef t = cf(title), m = cf(msg);
-        const void* v[] = {t, m};
-        CFDictionaryRef d = CFDictionaryCreate(nullptr, k, v, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-        SInt32 err = 0;
-        n = CFUserNotificationCreate(nullptr, 0, kCFUserNotificationNoteAlertLevel | kCFUserNotificationNoDefaultButtonFlag, &err, d);
-        CFRelease(d);
-        CFRelease(t);
-        CFRelease(m);
-    }
-    ~Notice() {
-        if (n) {
-            CFUserNotificationCancel(n);
-            CFRelease(n);
-        }
-    }
-};
-
 #endif
-
-void removeTree(const std::string& p) {
-    if (isDir(p)) run({"/bin/rm", "-rf", p}, nullptr);
-}
-
-/* the child runs while tick() is called every ~0.3 s; *cancel stops it (exit status -2) */
-int runWatched(const std::vector<std::string>& args, const std::function<void()>& tick, const bool* cancel) {
-    std::vector<char*> av;
-    for (auto& a : args) av.push_back(const_cast<char*>(a.c_str()));
-    av.push_back(nullptr);
-    posix_spawn_file_actions_t fa;
-    posix_spawn_file_actions_init(&fa);
-    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
-    pid_t pid;
-    int rc = posix_spawnp(&pid, av[0], &fa, nullptr, av.data(), environ);
-    posix_spawn_file_actions_destroy(&fa);
-    if (rc != 0) return -1;
-    for (;;) {
-        int st = 0;
-        pid_t r = waitpid(pid, &st, WNOHANG);
-        if (r == pid) return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
-        if (r < 0) return -1;
-        if (cancel && *cancel) {
-            kill(pid, SIGTERM);
-            waitpid(pid, &st, 0);
-            return -2;
-        }
-        if (tick) tick();
-        usleep(300000);
-    }
-}
-
-/* Image -> <user>/game. Returns "" or an error text. */
-double treeBytes(const std::string& dir) {
-    double n = 0;
-    std::error_code ec;
-    for (auto it = std::filesystem::recursive_directory_iterator(dir, ec); !ec && it != std::filesystem::recursive_directory_iterator();
-         it.increment(ec))
-        if (it->is_regular_file(ec)) n += (double)it->file_size(ec);
-    return n;
-}
-const double kTreeBytes = 3020997091.0;   /* files/ + sys/ of RFEE01 revision 1, extracted */
-
-/* is it the right disc? "" or an error text */
-std::string checkImage(const std::string& image, const std::string& dtk) {
-    std::string info;
-    int rc = run({dtk, "disc", "info", image}, &info);
-    if (rc == -1)
-#ifdef __linux__
-        return "The disc tool (dtk) could not be started. It is normally next to fe10_host; "
-               "rebuild the game with tools/linux/build.sh.";
-#else
-        return "The disc tool (dtk) could not be started. It is normally inside the app (Contents/Helpers/dtk); "
-               "rebuild the app with tools/macos/make_app.sh.";
-#endif
-    if (rc != 0) return "This file could not be read as a Wii disc image.";
-    std::string id, rev;
-    if (size_t i = info.find("Game ID: "); i != std::string::npos) id = info.substr(i + 9, 6);
-    if (size_t i = info.find("Revision "); i != std::string::npos) rev = info.substr(i + 9, info.find('\n', i) - i - 9);
-    if (id != kGameId)
-        return "This disc is " + regionText(id) + ". Only the US version of Fire Emblem: Radiant Dawn (RFEE01) is supported.";
-    if (rev != "1")
-        return "This is RFEE01 revision " + (rev.empty() ? std::string("?") : rev) +
-               ". Only the US release revision 1 (\"Rev 1\") is supported; other revisions are not.";
-    return "";
-}
-
-std::string extractImage(const std::string& image, const std::string& user, const std::string& dtk, bool ui,
-                         const std::function<void(double, double)>* progress = nullptr, const bool* cancel = nullptr) {
-    if (std::string e = checkImage(image, dtk); !e.empty()) return e;
-    int rc;
-    struct statfs fs;
-    if (statfs(user.c_str(), &fs) == 0 && (double)fs.f_bavail * fs.f_bsize < kNeedBytes)
-        return "Not enough free disk space: the game files need about 3 GB in " + user + ".";
-    std::string part = user + "/game.partial", dest = user + "/game";
-    removeTree(part);
-    fprintf(stderr, "fe10-setup: extracting %s -> %s\n", image.c_str(), dest.c_str());
-    {
-        std::unique_ptr<Notice> note;
-        if (ui && !progress)
-            note.reset(new Notice("Radiant Dawn: first start",
-                                  "Extracting the game files from your disc (about 3 GB).\n"
-                                  "This takes a minute or two; the game starts by itself when it is done."));
-        if (progress)
-            rc = runWatched({dtk, "disc", "extract", "-q", image, part}, [&] { (*progress)(treeBytes(part), kTreeBytes); }, cancel);
-        else
-            rc = run({dtk, "disc", "extract", "-q", image, part}, nullptr);
-    }
-    if (rc != 0) {
-        removeTree(part);
-        if (rc == -2) return "Stopped.";
-        return "Extracting the disc failed (dtk exit code " + std::to_string(rc) + ").";
-    }
-    std::string err = checkTree(part, true);
-    if (!err.empty()) {
-        removeTree(part);
-        return err;
-    }
-    removeTree(dest);
-    if (rename(part.c_str(), dest.c_str()) != 0) return "Could not move the extracted files to " + dest + ".";
-    return "";
-}
 
 void remember(const std::string& root, const std::string& source) {
     fe10_setting_set("game.root", root.c_str());
@@ -412,14 +273,18 @@ void remember(const std::string& root, const std::string& source) {
 
 /* host_main.cpp appBundleSetup: the files/ folder to run from. Exits when the player cancels
    or (non-interactive) when the given disc does not work. */
-extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir) {
+extern "C" const char* fe10_game_setup(const char* userDir, const char*) {
     static std::string files;
-    std::string user = userDir, dtk = findDtk(exeDir);
+    std::string user = userDir;
     /* 1. the remembered tree, 2. a tree extracted earlier into the user folder */
     std::string root = fe10_setting("game.root", "");
     const char* disc = getenv("FE10_DISC");
     if (!disc || !*disc) {
         for (const std::string& r : {root, user + "/game"}) {
+            if (fe10_game_plays_image(r)) {
+                files = r;
+                return files.c_str();
+            }
             if (!r.empty() && checkTree(r, false).empty()) {
                 if (r != root) remember(r, fe10_setting("game.source", ""));
                 files = r + "/files";
@@ -429,6 +294,7 @@ extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir) 
     }
     bool ui = (!disc || !*disc) && !automated();
     if (!ui && (!disc || !*disc)) {
+        if (std::string m = fe10_game_problem(); !m.empty()) fprintf(stderr, "fe10-setup: %s\n", m.c_str());
         fprintf(stderr, "fe10-setup: no game files configured; set FE10_DISC=<RFEE01 disc image or extracted folder> "
                         "or start the app normally to choose them\n");
         exit(1);
@@ -437,7 +303,7 @@ extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir) 
         "Radiant Dawn needs your own copy of Fire Emblem: Radiant Dawn for the Wii "
         "(US version, game ID RFEE01, revision 1). No game data comes with this app.\n\n"
         "Choose a disc image (.wbfs, .iso, .rvz, ...) made from your disc, or a folder with "
-        "the extracted disc (files and sys). A disc image is extracted once to\n" + user + "/game.";
+        "the extracted disc (files and sys). The game is read from there, so leave the file where it is.";
     for (;;) {
         std::string src;
         bool folder = false;
@@ -469,12 +335,8 @@ extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir) 
                 return files.c_str();
             }
         } else {
-            err = extractImage(src, user, dtk, ui);
-            if (err.empty()) {
-                remember(user + "/game", src);
-                files = user + "/game/files";
-                return files.c_str();
-            }
+            err = fe10_game_play_image(src, files);
+            if (err.empty()) return files.c_str();
         }
         fprintf(stderr, "fe10-setup: %s: %s\n", src.c_str(), err.c_str());
         if (!ui) exit(1);
@@ -486,7 +348,8 @@ extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir) 
 std::string fe10_game_stored(const std::string& user) {
     std::string root = fe10_setting("game.root", "");
     for (const std::string& r : {root, user + "/game"})
-        if (!r.empty() && checkTree(r, false).empty()) {
+        if (fe10_game_plays_image(r)) return r;
+        else if (!r.empty() && checkTree(r, false).empty()) {
             if (r != root) remember(r, fe10_setting("game.source", ""));
             return r + "/files";
         }
@@ -519,12 +382,13 @@ std::string fe10_game_choose(bool folder, std::string& err) {
     return choose(folder);
 #endif
 }
-std::string fe10_game_check(const std::string& path, const std::string& exeDir) {
-    return isDir(path) ? checkTree(findTree(path), true) : checkImage(path, findDtk(exeDir));
+std::string fe10_game_check(const std::string& path) {
+    if (isDir(path)) return checkTree(findTree(path), true);
+    return fe10_disc_check(path);
 }
 bool fe10_game_is_image(const std::string& path) { return !isDir(path); }
-std::string fe10_game_use(const std::string& path, const std::string& user, const std::string& exeDir, std::string& files,
-                          const std::function<void(double, double)>& progress, const bool* cancel) {
+void fe10_game_remember(const std::string& root, const std::string& source) { remember(root, source); }
+std::string fe10_game_use(const std::string& path, std::string& files) {
     if (isDir(path)) {
         std::string r = findTree(path), err = checkTree(r, true);
         if (!err.empty()) return err;
@@ -533,11 +397,7 @@ std::string fe10_game_use(const std::string& path, const std::string& user, cons
         files = r + "/files";
         return "";
     }
-    std::string err = extractImage(path, user, findDtk(exeDir), true, &progress, cancel);
-    if (!err.empty()) return err;
-    remember(user + "/game", path);
-    files = user + "/game/files";
-    return "";
+    return fe10_game_play_image(path, files);
 }
 #elif defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -556,10 +416,10 @@ std::string fe10_game_use(const std::string& path, const std::string& user, cons
 #include <sys/stat.h>
 
 #include <filesystem>
-#include <functional>
 #include <string>
 #include <vector>
 
+#include "fe10/disc_image.h"
 #include "fe10/mods.h"
 #include "fe10/setup.h"
 
@@ -567,7 +427,6 @@ namespace {
 namespace fs = std::filesystem;
 const char kGameId[] = "RFEE01";
 const char kDolSha1[] = "d1b8deabfec5a96bf38945665ffe203867612c1c";   /* US Rev 1 main.dol */
-const double kNeedBytes = 3.2e9;                                       /* extracted disc + margin */
 
 bool isDir(const std::string& p) {
     DWORD a = GetFileAttributesA(p.c_str());
@@ -601,106 +460,6 @@ bool automated() {
     for (const char* v : vars)
         if (getenv(v)) return true;
     return false;
-}
-
-std::string quoteArg(const std::string& a) {
-    if (!a.empty() && a.find_first_of(" \t\n\v\"") == std::string::npos) return a;
-    std::string o = "\"";
-    for (size_t i = 0; i < a.size(); i++) {
-        size_t bs = 0;
-        while (i < a.size() && a[i] == '\\') { bs++; i++; }
-        if (i == a.size()) {
-            o.append(bs * 2, '\\');
-        } else if (a[i] == '"') {
-            o.append(bs * 2 + 1, '\\');
-            o.push_back('"');
-        } else {
-            o.append(bs, '\\');
-            o.push_back(a[i]);
-        }
-    }
-    o.push_back('"');
-    return o;
-}
-
-int run(const std::vector<std::string>& args, std::string* out) {
-    if (args.empty()) return -1;
-    std::string cmd;
-    for (size_t i = 0; i < args.size(); i++) {
-        if (i) cmd.push_back(' ');
-        cmd += quoteArg(args[i]);
-    }
-    HANDLE rPipe = nullptr, wPipe = nullptr, nul = nullptr;
-    STARTUPINFOA si{};
-    si.cb = sizeof(si);
-    if (out) {
-        SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-        if (!CreatePipe(&rPipe, &wPipe, &sa, 0)) return -1;
-        SetHandleInformation(rPipe, HANDLE_FLAG_INHERIT, 0);
-        nul = CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
-        si.dwFlags = STARTF_USESTDHANDLES;
-        si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-        si.hStdOutput = wPipe;
-        si.hStdError = nul != INVALID_HANDLE_VALUE ? nul : wPipe;
-    }
-    PROCESS_INFORMATION pi{};
-    std::vector<char> cmdBuf(cmd.begin(), cmd.end());
-    cmdBuf.push_back('\0');
-    BOOL ok = CreateProcessA(nullptr, cmdBuf.data(), nullptr, nullptr, out != nullptr,
-                             CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
-    if (wPipe) CloseHandle(wPipe);
-    if (nul && nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
-    if (!ok) {
-        if (rPipe) CloseHandle(rPipe);
-        return -1;
-    }
-    if (out && rPipe) {
-        char buf[4096];
-        DWORD got = 0;
-        while (ReadFile(rPipe, buf, sizeof buf, &got, nullptr) && got > 0) out->append(buf, got);
-        CloseHandle(rPipe);
-    }
-    WaitForSingleObject(pi.hProcess, INFINITE);
-    DWORD code = 1;
-    GetExitCodeProcess(pi.hProcess, &code);
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    return (int)code;
-}
-
-/* the child runs while tick() is called every ~0.3 s; *cancel stops it (exit status -2) */
-int runWatched(const std::vector<std::string>& args, const std::function<void()>& tick, const bool* cancel) {
-    std::string cmd;
-    for (size_t i = 0; i < args.size(); i++) {
-        if (i) cmd.push_back(' ');
-        cmd += quoteArg(args[i]);
-    }
-    STARTUPINFOA si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    std::vector<char> cmdBuf(cmd.begin(), cmd.end());
-    cmdBuf.push_back('\0');
-    if (!CreateProcessA(nullptr, cmdBuf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
-        return -1;
-    CloseHandle(pi.hThread);
-    int rc;
-    for (;;) {
-        if (WaitForSingleObject(pi.hProcess, 300) == WAIT_OBJECT_0) {
-            DWORD code = 1;
-            GetExitCodeProcess(pi.hProcess, &code);
-            rc = (int)code;
-            break;
-        }
-        if (cancel && *cancel) {
-            TerminateProcess(pi.hProcess, 1);
-            WaitForSingleObject(pi.hProcess, 5000);
-            rc = -2;
-            break;
-        }
-        if (tick) tick();
-    }
-    CloseHandle(pi.hProcess);
-    return rc;
 }
 
 std::string sha1File(const std::string& path) {
@@ -780,13 +539,6 @@ std::string findTree(const std::string& dir) {
     return d;
 }
 
-std::string findDtk(const std::string& exeDir) {
-    if (const char* e = getenv("FE10_DTK"); e && *e) return e;
-    for (std::string c : {exeDir + "/dtk.exe", exeDir + "/../Helpers/dtk.exe", exeDir + "/dtk"})
-        if (isFile(c)) return c;
-    return "dtk.exe";
-}
-
 std::string choose(bool folder) {
     if (folder) return fe10_win_pick_folder("Choose the extracted Radiant Dawn disc (the folder with files and sys)");
     HMODULE cd = LoadLibraryA("comdlg32.dll");
@@ -805,71 +557,6 @@ std::string choose(bool folder) {
     return pOpen(&ofn) ? std::string(file) : std::string();
 }
 
-void removeTree(const std::string& p) {
-    std::error_code ec;
-    fs::remove_all(p, ec);
-}
-
-double treeBytes(const std::string& dir) {
-    double n = 0;
-    std::error_code ec;
-    for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
-        if (it->is_regular_file(ec)) n += (double)it->file_size(ec);
-    return n;
-}
-const double kTreeBytes = 3020997091.0;   /* files/ + sys/ of RFEE01 revision 1, extracted */
-
-/* is it the right disc? "" or an error text */
-std::string checkImage(const std::string& image, const std::string& dtk) {
-    std::string info;
-    int rc = run({dtk, "disc", "info", image}, &info);
-    if (rc == -1)
-        return "The disc tool (dtk.exe) could not be started. Place dtk.exe next to fe10_host.exe or set FE10_DTK.";
-    if (rc != 0) return "This file could not be read as a Wii disc image.";
-    std::string id, rev;
-    if (size_t i = info.find("Game ID: "); i != std::string::npos) id = info.substr(i + 9, 6);
-    if (size_t i = info.find("Revision "); i != std::string::npos) {
-        size_t e = info.find_first_of("\r\n", i);
-        rev = info.substr(i + 9, e == std::string::npos ? std::string::npos : e - i - 9);
-    }
-    if (id != kGameId)
-        return "This disc is " + regionText(id) + ". Only the US version of Fire Emblem: Radiant Dawn (RFEE01) is supported.";
-    if (rev != "1")
-        return "This is RFEE01 revision " + (rev.empty() ? std::string("?") : rev) +
-               ". Only the US release revision 1 (\"Rev 1\") is supported; other revisions are not.";
-    return "";
-}
-
-std::string extractImage(const std::string& image, const std::string& user, const std::string& dtk,
-                         const std::function<void(double, double)>* progress = nullptr, const bool* cancel = nullptr) {
-    if (std::string e = checkImage(image, dtk); !e.empty()) return e;
-    int rc;
-    ULARGE_INTEGER avail{};
-    if (GetDiskFreeSpaceExA(user.c_str(), &avail, nullptr, nullptr) && (double)avail.QuadPart < kNeedBytes)
-        return "Not enough free disk space: the game files need about 3 GB in " + user + ".";
-    std::string part = user + "/game.partial", dest = user + "/game";
-    removeTree(part);
-    fprintf(stderr, "fe10-setup: extracting %s -> %s\n", image.c_str(), dest.c_str());
-    if (progress)
-        rc = runWatched({dtk, "disc", "extract", "-q", image, part}, [&] { (*progress)(treeBytes(part), kTreeBytes); }, cancel);
-    else
-        rc = run({dtk, "disc", "extract", "-q", image, part}, nullptr);
-    if (rc != 0) {
-        removeTree(part);
-        if (rc == -2) return "Stopped.";
-        return "Extracting the disc failed (dtk exit code " + std::to_string(rc) + ").";
-    }
-    std::string err = checkTree(part, true);
-    if (!err.empty()) {
-        removeTree(part);
-        return err;
-    }
-    removeTree(dest);
-    if (!MoveFileExA(part.c_str(), dest.c_str(), MOVEFILE_REPLACE_EXISTING))
-        return "Could not move the extracted files to " + dest + ".";
-    return "";
-}
-
 void remember(const std::string& root, const std::string& source) {
     fe10_setting_set("game.root", root.c_str());
     fe10_setting_set("game.source", source.c_str());
@@ -877,14 +564,17 @@ void remember(const std::string& root, const std::string& source) {
 }
 }  // namespace
 
-extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir) {
+extern "C" const char* fe10_game_setup(const char* userDir, const char*) {
     static std::string files;
     std::string user = userDir ? userDir : fe10_user_dir();
-    std::string dtk = findDtk(exeDir ? exeDir : ".");
     std::string root = fe10_setting("game.root", "");
     const char* disc = getenv("FE10_DISC");
     if (!disc || !*disc) {
         for (const std::string& r : {root, user + "/game"}) {
+            if (fe10_game_plays_image(r)) {
+                files = r;
+                return files.c_str();
+            }
             if (!r.empty() && checkTree(r, false).empty()) {
                 if (r != root) remember(r, fe10_setting("game.source", ""));
                 files = r + "/files";
@@ -894,6 +584,7 @@ extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir) 
     }
     bool ui = (!disc || !*disc) && !automated();
     if (!ui && (!disc || !*disc)) {
+        if (std::string m = fe10_game_problem(); !m.empty()) fprintf(stderr, "fe10-setup: %s\n", m.c_str());
         fprintf(stderr, "fe10-setup: no game files configured; set FE10_DISC=<RFEE01 disc image or extracted folder> "
                         "or start the app normally to choose them\n");
         exit(1);
@@ -904,7 +595,7 @@ extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir) 
         "Yes: Choose a disc image (.wbfs, .iso, .rvz, ...)\n"
         "No: Choose an already extracted disc folder (files and sys)\n"
         "Cancel: Quit\n\n"
-        "A disc image is extracted once to:\n" + user + "\\game";
+        "The game is read from there, so leave the file where it is.";
     for (;;) {
         std::string src;
         bool folder = false;
@@ -929,12 +620,8 @@ extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir) 
                 return files.c_str();
             }
         } else {
-            err = extractImage(src, user, dtk);
-            if (err.empty()) {
-                remember(user + "/game", src);
-                files = user + "/game/files";
-                return files.c_str();
-            }
+            err = fe10_game_play_image(src, files);
+            if (err.empty()) return files.c_str();
         }
         fprintf(stderr, "fe10-setup: %s: %s\n", src.c_str(), err.c_str());
         if (!ui) exit(1);
@@ -947,7 +634,8 @@ extern "C" const char* fe10_game_setup(const char* userDir, const char* exeDir) 
 std::string fe10_game_stored(const std::string& user) {
     std::string root = fe10_setting("game.root", "");
     for (const std::string& r : {root, user + "/game"})
-        if (!r.empty() && checkTree(r, false).empty()) {
+        if (fe10_game_plays_image(r)) return r;
+        else if (!r.empty() && checkTree(r, false).empty()) {
             if (r != root) remember(r, fe10_setting("game.source", ""));
             return r + "/files";
         }
@@ -957,12 +645,13 @@ std::string fe10_game_choose(bool folder, std::string& err) {
     err.clear();
     return choose(folder);
 }
-std::string fe10_game_check(const std::string& path, const std::string& exeDir) {
-    return isDir(path) ? checkTree(findTree(path), true) : checkImage(path, findDtk(exeDir));
+std::string fe10_game_check(const std::string& path) {
+    if (isDir(path)) return checkTree(findTree(path), true);
+    return fe10_disc_check(path);
 }
 bool fe10_game_is_image(const std::string& path) { return !isDir(path); }
-std::string fe10_game_use(const std::string& path, const std::string& user, const std::string& exeDir, std::string& files,
-                          const std::function<void(double, double)>& progress, const bool* cancel) {
+void fe10_game_remember(const std::string& root, const std::string& source) { remember(root, source); }
+std::string fe10_game_use(const std::string& path, std::string& files) {
     if (isDir(path)) {
         std::string r = findTree(path), err = checkTree(r, true);
         if (!err.empty()) return err;
@@ -971,10 +660,36 @@ std::string fe10_game_use(const std::string& path, const std::string& user, cons
         files = r + "/files";
         return "";
     }
-    std::string err = extractImage(path, user, findDtk(exeDir), &progress, cancel);
+    return fe10_game_play_image(path, files);
+}
+#endif
+
+#if !defined(FE10_IOS)
+/* ---- playing from the disc image, the same on every platform ---- */
+bool fe10_game_plays_image(const std::string& root) {
+    std::error_code ec;
+    if (root.empty() || !std::filesystem::is_regular_file(std::filesystem::u8path(root), ec)) return false;
+    const std::string err = fe10_disc_check(root);
+    if (!err.empty()) fprintf(stderr, "fe10-setup: %s: %s\n", root.c_str(), err.c_str());
+    return err.empty();
+}
+std::string fe10_game_play_image(const std::string& path, std::string& files) {
+    std::string err = fe10_disc_check(path);
     if (!err.empty()) return err;
-    remember(user + "/game", path);
-    files = user + "/game/files";
+    std::error_code ec;
+    std::string p = std::filesystem::absolute(std::filesystem::u8path(path), ec).lexically_normal().u8string();   /* the working folder changes later */
+    if (ec) p = path;
+    fe10_game_remember(p, p);
+    fprintf(stderr, "fe10-setup: playing from the disc image %s\n", p.c_str());
+    files = p;
     return "";
+}
+std::string fe10_game_problem(void) {
+    const std::string root = fe10_setting("game.root", "");
+    std::error_code ec;
+    if (root.empty()) return "";
+    if (std::filesystem::is_regular_file(std::filesystem::u8path(root), ec)) return fe10_disc_check(root);
+    if (std::filesystem::exists(std::filesystem::u8path(root), ec)) return "";
+    return "Your game is no longer at " + root + ". Choose it again, or connect the drive it is on and start the game again.";
 }
 #endif

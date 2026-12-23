@@ -4,12 +4,10 @@ Stages a self-contained Windows x64 distribution folder from an existing build.
 .\tools\windows\package.ps1
 .\tools\windows\package.ps1 -BuildDir build\port-gfx -OutDir "dist\Radiant Dawn"
 
-The folder holds fe10_host.exe, its DLLs, dtk.exe (used on first start to extract the user's own
-disc image), LICENSE, THIRD_PARTY.txt and README.txt. It never contains game data.
+The folder holds fe10_host.exe, its DLLs, LICENSE, THIRD_PARTY.txt and README.txt. It never contains game data.
 
 .PARAMETER BuildDir     build folder with fe10_host.exe (default build\port-gfx)
 .PARAMETER OutDir       output folder (default dist\Radiant Dawn); files are copied over it
-.PARAMETER DtkExe       dtk.exe to bundle (default build\tools\dtk.exe)
 .PARAMETER NoVcRuntime  do not copy the app-local VC++ runtime DLLs (vcruntime140, msvcp140, ...) from System32
 .PARAMETER LlvmBin      folder with llvm-strip.exe (default: PATH). The packaged exe has no debug info: it is 12 MB
                         instead of 55 and does not carry the build paths of this machine
@@ -29,7 +27,6 @@ disc image), LICENSE, THIRD_PARTY.txt and README.txt. It never contains game dat
 param(
     [string]$BuildDir = "build\port-gfx",
     [string]$OutDir = "dist\Radiant Dawn",
-    [string]$DtkExe = "build\tools\dtk.exe",
     [string]$LlvmBin = "",
     [switch]$IncludeMods,
     [switch]$NoVcRuntime,
@@ -47,12 +44,13 @@ function Resolve-InRoot([string]$p) {
 }
 $BuildDir = Resolve-InRoot $BuildDir
 $OutDir = Resolve-InRoot $OutDir
-$DtkExe = Resolve-InRoot $DtkExe
+$NodDll = Resolve-InRoot "build\tools\nod\nod.dll"
 $Ffmpeg = Resolve-InRoot $Ffmpeg
 
 $exe = Join-Path $BuildDir "fe10_host.exe"
 if (-not (Test-Path -LiteralPath $exe)) { throw "fe10_host.exe not found in $BuildDir (build it first with tools\windows\build.ps1)" }
-if (-not (Test-Path -LiteralPath $DtkExe)) { throw "dtk.exe not found at $DtkExe (build it first with tools\windows\build.ps1)" }
+
+if (-not (Test-Path -LiteralPath $NodDll)) { throw "nod.dll not found at $NodDll (python -I tools\port\fetch_nod.py)" }
 
 if ($Release) {
     foreach ($n in "ffmpeg.exe", "LICENSE.txt") {
@@ -82,7 +80,7 @@ if (-not $NoVcRuntime) {
         else { Write-Warning "$n not found in System32; install the VC++ 2015-2022 x64 redistributable or copy it by hand" }
     }
 }
-Copy-Item -LiteralPath $DtkExe -Destination (Join-Path $OutDir "dtk.exe") -Force
+Copy-Item -LiteralPath $NodDll -Destination (Join-Path $OutDir "nod.dll") -Force
 Copy-Item -LiteralPath (Join-Path $Root "LICENSE") -Destination $OutDir -Force
 Copy-Item -LiteralPath (Join-Path $Root "tools\windows\THIRD_PARTY.txt") -Destination $OutDir -Force
 
@@ -96,8 +94,7 @@ This folder does NOT contain the game. You need your own copy of Fire Emblem: Ra
 How to start
   1. Run fe10_host.exe.
   2. On first start it asks for your disc image (.iso, .wbfs, ...) or an already extracted
-     disc folder, and extracts the game files with the bundled dtk.exe. This takes a few minutes
-     and needs about 3 GB of free space.
+     disc folder. The game is read from there: leave it where it is.
   3. Later starts go straight to the game.
 
 User folder (settings, game files, saves, caches, crash reports, mods):
@@ -269,7 +266,7 @@ How to start
   1. Run fe10_host.exe. Windows may warn about an unknown publisher (the program is not
      signed): More info > Run anyway.
   2. On the first start one window asks for everything:
-     - your disc, which is unpacked once (about 3 GB)
+     - your disc image, which is read where it is
      - Generate HD Pack: battle models on the map (your units in full battle detail), plus
        sharp fonts, button icons and other improved 3D models
      - a mod folder (optional): put your HD texture pack (Dolphin format) or your Blu-ray
@@ -284,7 +281,7 @@ The game starts in fullscreen. F11 (or Alt+Return) switches between fullscreen a
 Where things are
   Save files: %APPDATA%\Radiant Dawn\nand (backups in save_backups beside it). They stay when
   you delete or update the game.
-  Everything else (settings, controls, mods, the unpacked disc, logs): the folder "Radiant Dawn
+  Everything else (settings, controls, mods, logs): the folder "Radiant Dawn
   Data" next to fe10_host.exe. Put it next to the new fe10_host.exe when you update, or the
   game asks for your disc and offers to make the HD pack again. Where the game cannot write
   there (or the folder is missing) it uses %APPDATA%\Radiant Dawn for this too.
@@ -299,7 +296,7 @@ License: see LICENSE (CC0 1.0). The game itself belongs to its owners and is not
     # --- checks: no bytes of the game, no folders of this machine --------------------------------
     $leaf = [regex]::Escape((Split-Path $OutDir -Leaf))
     & $Python -I (Join-Path $Root "tools\port\check_release.py") --dol (Join-Path $Root "orig\RFEE01\sys\main.dol") `
-        --third-party "[\\/]$leaf[\\/][^\\/]+\.dll$" --third-party "[\\/]modbuilder[\\/]python[\\/]" --third-party "[\\/]modbuilder[\\/]ffmpeg[\\/]ffmpeg\.exe$" --third-party "[\\/]$leaf[\\/]dtk\.exe$" $OutDir
+        --third-party "[\\/]$leaf[\\/][^\\/]+\.dll$" --third-party "[\\/]modbuilder[\\/]python[\\/]" --third-party "[\\/]modbuilder[\\/]ffmpeg[\\/]ffmpeg\.exe$" $OutDir
     if ($LASTEXITCODE) { throw "check_release.py found game data in ${OutDir}: not packaged" }
     $dep = @($cache | Select-String '^FETCHCONTENT_SOURCE_DIR_[A-Z_]*:PATH=(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Where-Object { $_ })
     & $Python -I (Join-Path $Root "tools\port\check_paths.py") $OutDir $Root $env:USERPROFILE $llvmDir @dep

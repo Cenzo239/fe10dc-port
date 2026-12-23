@@ -6,7 +6,7 @@
 
 ```sh
 tools/macos/build.sh <disc image or extracted folder>   # all steps
-tools/macos/make_app.sh [-o DIR] [-b BIN] [-d DTK]       # only the app, from build/port-gfx/fe10_host
+tools/macos/make_app.sh [-o DIR] [-b BIN]                 # only the app, from build/port-gfx/fe10_host
 tools/macos/make_mods.sh [--only font,icons,props,models]  # optional mods into the user folder
 ```
 
@@ -15,14 +15,14 @@ tools/macos/make_mods.sh [--only font,icons,props,models]  # optional mods into 
 ```
 Radiant Dawn.app/Contents/
   MacOS/fe10_host            the game (main executable)
-  Helpers/dtk                decomp-toolkit, reads the player's disc image on the first start
+  Frameworks/libnod.dylib    nod, reads the player's disc image
   Frameworks/*.dylib         SDL3, libpng, zstd, freetype, brotli, abseil (from Homebrew,
                              rewritten to @executable_path/../Frameworks by bundle_dylibs.py)
   Resources/AppIcon.icns     original icon drawn by make_icon.py (a sword before a rising sun)
   Resources/LICENSE.txt, THIRD_PARTY.txt
 ```
 
-The bundle holds no disc files and no mods. It is signed ad hoc (libraries and dtk, then the
+The bundle holds no disc files and no mods. It is signed ad hoc (libraries, then the
 whole bundle) and never written at run time. The game binary contains data tables generated from
 the builder's `main.dol` (tools/port/gen_data.py), so a built app is for the builder's own use.
 
@@ -44,15 +44,14 @@ line skips the bundle setup, so developer and test runs work unchanged.
 
 ## First start (gamesetup.cpp)
 
-1. `settings.ini [game] root` (a folder with `files/` and `sys/`) is used when it still exists,
-   else `<user dir>/game` from an earlier extraction.
+1. `settings.ini [game] root` (a folder with `files/` and `sys/`, or a disc image, see
+   [DISC_IMAGE.md](DISC_IMAGE.md)) is used when it still exists,
+   else `<user dir>/game`, to which versions up to 0.3.0 unpacked the image.
 2. Otherwise an alert (CFUserNotification) explains what is needed and offers
    **Choose Disc Image…**, **Choose Extracted Folder…** and **Quit**; the standard open dialog
    comes from `osascript` (`choose file` / `choose folder`).
-3. A disc image is checked with `dtk disc info` (game ID `RFEE01`, disc revision 1; other regions
-   and revisions get a clear message), free space is checked (~3.2 GB), then `dtk disc extract`
-   writes `<user dir>/game.partial` while a "please wait" note is shown; after the check below
-   it is renamed to `<user dir>/game`.
+3. A disc image is played from where it is ([DISC_IMAGE.md](DISC_IMAGE.md)). Other games,
+   regions and revisions get a clear message.
 4. A folder is accepted as it is (or its `DATA/` partition folder, or the parent of a picked
    `files/`/`sys/` folder) and not copied.
 5. Every tree must have `sys/boot.bin` starting with `RFEE01`, `sys/fst.bin`, `files/`, and a
@@ -61,7 +60,7 @@ line skips the bundle setup, so developer and test runs work unchanged.
 
 Tests: `FE10_DISC=<image or folder>` replaces the dialogs; automated runs (`FE10_OFFSCREEN`,
 `FE10_BOT`, `FE10_FAST`, ...) never show a dialog and exit with a message when nothing is
-configured. `FE10_DTK` overrides the dtk binary.
+configured. `FE10_NOD` names another nod library.
 
 Only CoreFoundation, CommonCrypto and libSystem are used there: the host link turns external
 names it does not know into stubs (gen_data.py `system_symbols()`), so no Objective-C.
