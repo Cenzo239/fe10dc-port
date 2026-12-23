@@ -223,6 +223,10 @@ else run at the turbo speed. At normal speed and in `FE10_FAST` runs the step is
 frame. Decoration keeps its normal tempo in the same way (`fe10/calm.h`): map cursor, treasure veils, animated
 map props, blinking unit icons, the menu hand and pulsing highlights, the orb of the main menu, the
 moving menu background, units in the unit list and effects that run until they are removed.
+Weather too: rain, falling snow and embers, haze, cloud shadows, rippling and scrolling water on the
+map, and the snow, fog and light particles over the background pictures of talk scenes. They move by
+`fe10_calm_tick()` (0 or 1 per game frame) and are still drawn in every frame. Effects the game waits
+for (attacks, spells, doors, fades) stay fast.
 `FE10_TRACE_IDLE=1` prints the game frames and idle frames per second once a second.
 
 ## Level-ups (item 17, 2026-11-19)

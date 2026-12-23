@@ -12,6 +12,9 @@
 /* ===== fn_80145980: about 62 words: volatile registers in the frame loop, and subi r12 belongs in the 4th vertex ===== */
 #include "game/rL_80133EB4/types.h"
 #if TARGET_PC
+#include "fe10/calm.h"   /* decoration keeps its tempo in turbo */
+#endif
+#if TARGET_PC
 #include "fe10/wgpipe.h" /* host: pipe stores go to the GX layer without a store fault */
 #endif
 struct Mtx { f32 m[12]; };
@@ -128,7 +131,11 @@ void fn_80145980(RP* p) {
     dz = w->x68 - w->x5c;
     al = w->x34;
     fn_80006A64(p->x3c, &tex, 7);
+#if TARGET_PC
+    fr = fe10_calm_frames() & 7;
+#else
     fr = fn_8017FA1C() & 7;
+#endif
     n = p->x34;
     n2 = p->x36;
     cnt = p->x32;
@@ -218,7 +225,11 @@ void fn_80145980(RP* p) {
             fn_80021784(0);
             fn_80304314(0xA8, 0, (u16)(n2 * 2));
             for (int q = n2 * 2 - 1; q >= 0; q--) FIFO.s = q;
+#if TARGET_PC
+            en->y -= fe10_calm_tick();
+#else
             en->y -= 1.0f;
+#endif
         }
     }
 }

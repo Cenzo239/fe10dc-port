@@ -1,5 +1,8 @@
 /* Weather particles: scatter new ones over the current view and queue the draw callback. */
 #include "game/rL_80133EB4/types.h"
+#if TARGET_PC
+#include "fe10/calm.h"   /* decoration keeps its tempo in turbo */
+#endif
 #pragma use_lmw_stmw off
 
 struct Pt { s16 x, y, z; };
@@ -71,7 +74,15 @@ void fn_80146554(Wx* o) {
     z0 = 256.0f * pr->x5c;
     w = 256.0f * (pr->x60 - pr->x54);
     d = 256.0f * (pr->x68 - pr->x5c);
+#if TARGET_PC
+    if (fe10_calm_tick() == 0 && o->x30 == 0) {   /* the rain stands still in this frame, but is drawn */
+        fn_80010788(3, 0x9A, fn_80145980, o);
+        return;
+    }
+    { int idx = o->x34 * (fe10_calm_frames() & 7); q = &o->x40[idx]; }
+#else
     { int idx = o->x34 * (fn_8017FA1C() & 7); q = &o->x40[idx]; }
+#endif
     switch (pr->x32) {
     case 0: {
         f32 k = 256.0f;
@@ -114,7 +125,11 @@ void fn_80146554(Wx* o) {
             o->x48[i].a = fn_80089ED0() % 360;
         }
         o->x30 = 0;
+#if TARGET_PC
+    } else if ((fe10_calm_frames() & 3) == 0) {
+#else
     } else if ((fn_8017FA1C() & 3) == 0) {
+#endif
         for (i = 0; i < o->x32; i++) {
             if (o->x48[i].r >= 0.0f) continue;
             {
