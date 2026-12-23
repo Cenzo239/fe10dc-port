@@ -31,7 +31,7 @@
 #endif
 #include <windows.h>
 #include <commdlg.h>
-#include <shlobj.h>
+#include "winfolder.h"
 #include <shellapi.h>
 #else
 #include <fcntl.h>
@@ -369,26 +369,7 @@ void fe10_texpack_pick_async(void) {
             "Radiant Dawn",
             MB_YESNOCANCEL | MB_ICONINFORMATION);
         if (choice == IDYES) {
-            HMODULE sh = LoadLibraryA("shell32.dll");
-            HMODULE ole = LoadLibraryA("ole32.dll");
-            if (sh) {
-                using BrowseFn = PIDLIST_ABSOLUTE(WINAPI*)(LPBROWSEINFOA);
-                using PathFn = BOOL(WINAPI*)(PCIDLIST_ABSOLUTE, LPSTR);
-                using FreeFn = void(WINAPI*)(LPVOID);
-                auto pBrowse = (BrowseFn)GetProcAddress(sh, "SHBrowseForFolderA");
-                auto pPath = (PathFn)GetProcAddress(sh, "SHGetPathFromIDListA");
-                auto pFree = ole ? (FreeFn)GetProcAddress(ole, "CoTaskMemFree") : nullptr;
-                if (pBrowse && pPath) {
-                    BROWSEINFOA bi{};
-                    bi.lpszTitle = "Choose the texture pack folder:";
-                    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-                    if (PIDLIST_ABSOLUTE pidl = pBrowse(&bi)) {
-                        char path[MAX_PATH] = "";
-                        if (pPath(pidl, path)) out = path;
-                        if (pFree) pFree(pidl);
-                    }
-                }
-            }
+            out = fe10_win_pick_folder("Choose the texture pack folder");
         } else if (choice == IDNO) {
             HMODULE cd = LoadLibraryA("comdlg32.dll");
             if (cd) {

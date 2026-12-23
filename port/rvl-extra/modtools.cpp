@@ -1,7 +1,7 @@
 /* modtools.cpp: mod menu entries that start other programs (docs/port/MOD_MENU.md).
 
    fe10_pick_folder_async(prompt): the system's folder dialog on a worker thread ("Load HD
-     Textures", Textures page). macOS: osascript "choose folder"; Windows: SHBrowseForFolder;
+     Textures", Textures page). macOS: osascript "choose folder"; Windows: winfolder.h;
      Linux: the desktop portal (fe10/filedialog.h) where the build has it, else zenity.
      fe10_pick_folder_poll() returns 1 once when the dialog was closed (path "" = cancelled).
 
@@ -29,7 +29,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <shlobj.h>
+#include "winfolder.h"
 #include <direct.h>
 #else
 #include <fcntl.h>
@@ -153,28 +153,7 @@ std::atomic<bool> gPickBusy{false}, gPickDone{false};
 std::string pickFolder(const std::string& prompt) {
     std::string out;
 #ifdef _WIN32
-    HMODULE sh = LoadLibraryA("shell32.dll");
-    HMODULE ole = LoadLibraryA("ole32.dll");
-    if (!sh) return out;
-    using BrowseFn = PIDLIST_ABSOLUTE(WINAPI*)(LPBROWSEINFOA);
-    using PathFn = BOOL(WINAPI*)(PCIDLIST_ABSOLUTE, LPSTR);
-    using FreeFn = void(WINAPI*)(LPVOID);
-    using InitFn = HRESULT(WINAPI*)(LPVOID, DWORD);
-    auto pBrowse = (BrowseFn)GetProcAddress(sh, "SHBrowseForFolderA");
-    auto pPath = (PathFn)GetProcAddress(sh, "SHGetPathFromIDListA");
-    auto pFree = ole ? (FreeFn)GetProcAddress(ole, "CoTaskMemFree") : nullptr;
-    auto pInit = ole ? (InitFn)GetProcAddress(ole, "CoInitializeEx") : nullptr;
-    if (pInit) pInit(nullptr, 0x2 /* COINIT_APARTMENTTHREADED */);
-    if (pBrowse && pPath) {
-        BROWSEINFOA bi{};
-        bi.lpszTitle = prompt.c_str();
-        bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-        if (PIDLIST_ABSOLUTE pidl = pBrowse(&bi)) {
-            char path[MAX_PATH] = "";
-            if (pPath(pidl, path)) out = path;
-            if (pFree) pFree(pidl);
-        }
-    }
+    out = fe10_win_pick_folder(prompt.c_str());
 #elif defined(__APPLE__)
     std::string esc;
     for (char c : prompt) esc += c == '"' ? std::string("\\\"") : std::string(1, c);

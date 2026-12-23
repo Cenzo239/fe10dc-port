@@ -548,7 +548,7 @@ std::string fe10_game_use(const std::string& path, const std::string& user, cons
 #endif
 #include <windows.h>
 #include <commdlg.h>
-#include <shlobj.h>
+#include "winfolder.h"
 #include <bcrypt.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -788,27 +788,7 @@ std::string findDtk(const std::string& exeDir) {
 }
 
 std::string choose(bool folder) {
-    if (folder) {
-        HMODULE sh = LoadLibraryA("shell32.dll");
-        HMODULE ole = LoadLibraryA("ole32.dll");
-        if (!sh) return "";
-        using BrowseFn = PIDLIST_ABSOLUTE(WINAPI*)(LPBROWSEINFOA);
-        using PathFn = BOOL(WINAPI*)(PCIDLIST_ABSOLUTE, LPSTR);
-        using FreeFn = void(WINAPI*)(LPVOID);
-        auto pBrowse = (BrowseFn)GetProcAddress(sh, "SHBrowseForFolderA");
-        auto pPath = (PathFn)GetProcAddress(sh, "SHGetPathFromIDListA");
-        auto pFree = ole ? (FreeFn)GetProcAddress(ole, "CoTaskMemFree") : nullptr;
-        if (!pBrowse || !pPath) return "";
-        BROWSEINFOA bi{};
-        bi.lpszTitle = "Choose the extracted Radiant Dawn disc (the folder with files and sys):";
-        bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-        PIDLIST_ABSOLUTE pidl = pBrowse(&bi);
-        if (!pidl) return "";
-        char path[MAX_PATH] = "";
-        BOOL ok = pPath(pidl, path);
-        if (pFree) pFree(pidl);
-        return ok ? std::string(path) : std::string();
-    }
+    if (folder) return fe10_win_pick_folder("Choose the extracted Radiant Dawn disc (the folder with files and sys)");
     HMODULE cd = LoadLibraryA("comdlg32.dll");
     if (!cd) return "";
     using OpenFn = BOOL(WINAPI*)(LPOPENFILENAMEA);
