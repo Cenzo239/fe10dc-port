@@ -438,7 +438,6 @@ void tempoMenu(bool& changed) {
         changed = true;
     }
     changed |= radioRow("EXP and level-up animation", "speed.windows", kF3V, kF3N, 3);
-    ImGui::TextDisabled("Dialogue always runs at normal speed; the turbo key overrides all of these.");
 }
 void dangerMenu(bool& changed) {
     std::string tip = "Shows every tile any enemy can attack on its next turn (like marking single enemies in the "
@@ -460,6 +459,16 @@ void mapMenu(bool& changed) {
                      "A unit that waits on a tile with buried treasure always finds it. In the original game "
                      "the search is a random roll and can fail.", 1);
 }
+void unitMenu(bool& changed) {
+    /* key stays in [map] (settings.ini written by older versions keep working) */
+    changed |= onOff("Battle models on map", "map.battle_models_on_map",
+                     "Draws units on the map with their detailed battle scene models instead of the small "
+                     "map models, with the map animations carried over (needs the Battle Models: Map "
+                     "Animations mod). Takes effect after a restart.", 1);
+    changed |= onOff("Portraits in base menus", "ui.prep_portraits",
+                     "Base Items and Skills screens: the unit panel shows the unit's portrait instead of "
+                     "the small turning map model.", 1);
+}
 void textMenu(bool& changed) {
     changed |= onOff("Instant text", "text.instant",
                      "Whole pages appear at once, without pauses (like Text Speed \"Max\").");
@@ -468,8 +477,6 @@ void textMenu(bool& changed) {
     changed |= radioRow("Auto-advance", "text.auto", kAuV, kAuN, 4);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Pages turn by themselves after a reading pause; long pages wait longer.");
-    ImGui::TextDisabled("Cutscenes: skip with Wii + as in the original (default key P, pad Start).");
-    dangerMenu(changed);
 }
 
 /* ---- graphics (settings.ini [graphics]) ----
@@ -597,12 +604,6 @@ void graphicsMenu(bool& changed) {
         fe10_setting_set("graphics.vsync", vs ? "on" : "off");
         changed = true;
     }
-    /* key stays in [map] (settings.ini written by older versions keep working) */
-    changed |= onOff("Battle models on the map", "map.battle_models_on_map",
-                     "Draws units on the map with their detailed battle scene models instead of the small "
-                     "map models, with the map animations carried over (needs the Battle Models: Map "
-                     "Animations mod).", 1);
-    ImGui::TextDisabled("Battle models take effect after a restart.");
 }
 
 extern "C" int fe10_enemy_speed_badge(char* buf, int n);   /* gameplay.cpp */
@@ -742,6 +743,10 @@ void menu() {
             }
         }
         if (header("Mods")) {
+            dangerMenu(changed);
+            mapMenu(changed);
+            unitMenu(changed);
+            ImGui::Separator();
             if (gMods.empty()) ImGui::TextDisabled("No mods in %s", gModsDir.c_str());
             for (Mod& m : gMods) {
                 bool on = modOn(m);
@@ -797,14 +802,16 @@ void menu() {
             fe10_input_speed_menu();
             ImGui::Separator();
             tempoMenu(changed);
+            textMenu(changed);
         }
-        if (header("Text and battles")) textMenu(changed);
-        if (header("Map")) mapMenu(changed);
         {   /* FE10_MENU=rewind: scroll to this section once (screenshots) */
             static int sScroll = getenv("FE10_MENU") && strcmp(getenv("FE10_MENU"), "rewind") == 0 ? 3 : 0;
             if (sScroll > 0 && --sScroll == 0) ImGui::SetScrollHereY(0.05f);
         }
         if (header("Rewind")) fe10_rewind_menu();
+#if !defined(FE10_IOS)
+        if (header("Updates", false)) fe10_update_menu();
+#endif
         if (header("Game rules", false)) {
             static const char* kLvVals[] = {"original", "fixed", "max"};
             static const char* kLvNames[] = {"Random (original)", "Average", "Maximum"};
@@ -833,7 +840,6 @@ void menu() {
         if (header("Touch", false)) fe10_touch_menu();
 #if !defined(FE10_IOS)
         if (header("Saves", false)) fe10_saves_menu();
-        if (header("Updates", false)) fe10_update_menu();
 #endif
         if (changed) {
             fe10_settings_save();
@@ -1033,12 +1039,6 @@ void fe10_rows_graphics(GRows& r) {
         r.push_back(grow_info("Anti-aliasing / texture filter take effect after a restart.", true));
     r.push_back(grow_toggle("Start in fullscreen", "graphics.fullscreen", "The game starts in fullscreen (" + fe10_input_key_name(FE10_ACT_FULLSCREEN) + " switches during play).", 1));
     r.push_back(grow_toggle("VSync", "graphics.vsync", "Prevents tearing. Turbo turns it off while it is active."));
-    /* key stays in [map] (older settings.ini files keep working) */
-    r.push_back(grow_toggle("Battle models on the map", "map.battle_models_on_map",
-                            "Draws units with their detailed battle models instead of the small map models (restart needed).", 1));
-    r.push_back(grow_toggle("Portraits in base unit panels", "ui.prep_portraits",
-                            "Base Items and Skills screens: the unit panel shows the unit's portrait instead of "
-                            "the small turning map model.", 1));
 }
 
 /* "Generate / Regenerate Battle Models" (modtools.cpp runs tools/mods/build_battle_models.py) */
@@ -1186,8 +1186,38 @@ static void rowBluray(GRows& r) {
             : "Converts the movies of your own Blu-ray \"Fire Emblem HD Movie Collection\" for the game."));
 }
 
+/* the port's own switches: first rows of the Mods page */
+static void rowsPort(GRows& r) {
+    r.push_back(grow_toggle("Danger zone", "map.danger_zone",
+                            "Shows every tile any enemy can attack on its next turn. In game: press " + dangerButton() +
+                                " on the map to switch it on or off."));
+    r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"yellow", "green", "pink", "white", "original"},
+                            {"Yellow", "Green", "Pink", "White", "Orange"},
+                            "Orange is the game's own colour, the same as the attack range of a selected enemy; "
+                            "the others keep the two apart."));
+    r.push_back(grow_toggle("Hidden items", "map.hidden_items",
+                            "Marks tiles with buried treasure with a soft golden glow. Spoiler: shows every hidden item.", 1));
+    r.push_back(grow_toggle("Always find treasure", "map.treasure_sure",
+                            "A unit that waits on buried treasure always finds it (normally a random roll).", 1));
+    r.push_back(grow_toggle("Portraits in base menus", "ui.prep_portraits",
+                            "Base Items and Skills screens: the unit panel shows the unit's portrait instead of "
+                            "the small turning map model.", 1));
+    /* key stays in [map] (older settings.ini files keep working) */
+    GRow row = grow_toggle("Battle models on map", "map.battle_models_on_map",
+                           "Draws units with their detailed battle models instead of the small map models (restart needed).", 1);
+    const bool have = findMod(kBattleModels) != nullptr;
+    if (have) {   /* one switch: the models with their map animations (the mod) */
+        auto set = row.set;
+        row.set = [set](int v) {
+            if (v) fe10_setting_set((std::string("mods.") + kBattleModels).c_str(), "on"), gDirty = true;
+            set(v);
+        };
+    }
+    r.push_back(row);
+    fe10_rows_bmgen(r, have);
+}
+
 void fe10_rows_mods(GRows& r) {
-    bool any = false;
     std::string what;
     if (std::string l = fe10_modbuild_rebuild(&what); !l.empty())
         r.push_back(grow_action(l, [] {
@@ -1195,6 +1225,7 @@ void fe10_rows_mods(GRows& r) {
             fe10_menu_sound("SFX_SYS_SELECT1");
         }, "Made by an older version of the game: " + what + ". This version makes " +
                (what.find(", ") == std::string::npos ? "a better one" : "better ones") + " from your game."));
+    rowsPort(r);
     const bool hd = strcmp(fe10_setting("textures.movies", "hd"), "original") != 0;   /* F2 */
     const Mod* lastMovies = nullptr;
     bool moviesOn = false;
@@ -1207,20 +1238,8 @@ void fe10_rows_mods(GRows& r) {
         }
     for (Mod& m : gMods) {
         if (!m.hasVideos && (isTexPack(m) || m.id == kButtonIcons || m.id == kSharpFont)) continue;   /* Textures page */
+        if (m.id == kBattleModels) continue;   /* rowsPort */
         if (noMovies(m)) continue;
-        any = true;
-        if (m.id == kBattleModels) {   /* one switch: the models (as on the Graphics page) with their map animations */
-            GRow row = grow_toggle("Battle Models", "map.battle_models_on_map",
-                                   "Draws units on the map with their detailed battle models (restart needed).", 1);
-            auto set = row.set;
-            row.set = [set](int v) {
-                if (v) fe10_setting_set((std::string("mods.") + kBattleModels).c_str(), "on"), gDirty = true;
-                set(v);
-            };
-            r.push_back(row);
-            fe10_rows_bmgen(r, true);
-            continue;
-        }
         GRow row;
         row.kind = GRow::Toggle;
         row.label = m.name;
@@ -1268,15 +1287,7 @@ void fe10_rows_mods(GRows& r) {
             rowBluray(r);
         }
     }
-    if (!findMod(kBattleModels)) {
-        fe10_rows_bmgen(r, false);
-        any = true;
-    }
-    if (!lastMovies) {
-        rowBluray(r);
-        any = true;
-    }
-    if (!any) r.push_back(grow_info("No mods in " + gModsDir));
+    if (!lastMovies) rowBluray(r);
     r.push_back(grow_action(fe10_modbuild_have_pack() ? "Regenerate HD Pack" : "Generate HD Pack", [] {
         fe10_modbuild_show(FE10_WIN_PACK);
         fe10_menu_sound("SFX_SYS_SELECT1");
@@ -1304,32 +1315,9 @@ void fe10_rows_tempo(GRows& r) {
                             "During the enemy phase, each press of A (Confirm) switches 1x, 2x, 3x, 5x, 1x.", 0));
     r.push_back(grow_choice("EXP and level-up animation", "speed.windows", {"1", "2", "3"}, {"1x", "2x", "3x"},
                             "Speed of the EXP bar and the level-up window."));
-    r.push_back(grow_info("Dialogue always runs at normal speed; the turbo button overrides all of these."));
-}
-
-static void dangerRows(GRows& r) {
-    r.push_back(grow_toggle("Danger zone", "map.danger_zone",
-                            "Shows every tile any enemy can attack on its next turn. In game: press " + dangerButton() +
-                                " on the map to switch it on or off."));
-    r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"yellow", "green", "pink", "white", "original"},
-                            {"Yellow", "Green", "Pink", "White", "Orange"},
-                            "Orange is the game's own colour, the same as the attack range of a selected enemy; "
-                            "the others keep the two apart."));
-}
-
-void fe10_rows_text(GRows& r) {
     r.push_back(grow_toggle("Instant text", "text.instant", "Whole pages appear at once, without pauses (like Text Speed Max)."));
     r.push_back(grow_choice("Auto-advance", "text.auto", {"off", "slow", "normal", "fast"}, {"Off", "Slow", "Normal", "Fast"},
                             "Pages turn by themselves after a reading pause; long pages wait longer."));
-    r.push_back(grow_info("Cutscenes: skip with Wii + as in the original."));
-    dangerRows(r);
-}
-
-void fe10_rows_map(GRows& r) {
-    r.push_back(grow_toggle("Hidden items", "map.hidden_items",
-                            "Marks tiles with buried treasure with a soft golden glow. Spoiler: shows every hidden item.", 1));
-    r.push_back(grow_toggle("Always find treasure", "map.treasure_sure",
-                            "A unit that waits on buried treasure always finds it (normally a random roll).", 1));
 }
 
 void fe10_rows_rules(GRows& r) {

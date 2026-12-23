@@ -862,6 +862,12 @@ void loadKeyNames() {
     }
 }
 
+/* the bound inputs of an action as text (gMtx held; col 0 keyboard, 1 controller) */
+std::string bindText(int a, int col) {
+    std::string t;
+    for (const Chord& c : gBind[a][col]) t += (t.empty() ? "" : ", ") + chordName(c, true);
+    return t.empty() ? "-" : t;
+}
 } // namespace
 
 extern "C" {
@@ -1432,19 +1438,18 @@ void fe10_input_speed_menu(void) {
     int mode = gTurboToggleMode ? 1 : 0;
     ImGui::TextUnformatted("Turbo key:");
     ImGui::SameLine();
+    std::string tip = "Keyboard: " + bindText(FE10_ACT_TURBO, 0) + ", controller: " + bindText(FE10_ACT_TURBO, 1) + " (change under Controls)";
     if (ImGui::RadioButton("Hold", mode == 0)) mode = 0;
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip.c_str());
     ImGui::SameLine();
     if (ImGui::RadioButton("Toggle", mode == 1)) mode = 1;
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip.c_str());
     if ((mode == 1) != gTurboToggleMode) {
         gTurboToggleMode = mode == 1;
         gTurboToggled = false;
         fe10_setting_set("speed.turbo_mode", gTurboToggleMode ? "toggle" : "hold");
         fe10_settings_save();
     }
-    std::string k, p;
-    for (const Chord& c : gBind[FE10_ACT_TURBO][0]) k += (k.empty() ? "" : ", ") + chordName(c, true);
-    for (const Chord& c : gBind[FE10_ACT_TURBO][1]) p += (p.empty() ? "" : ", ") + chordName(c, true);
-    ImGui::TextDisabled("Key: %s / controller: %s (change under Controls)", k.empty() ? "-" : k.c_str(), p.empty() ? "-" : p.c_str());
 }
 
 } /* extern "C" */
@@ -1464,11 +1469,6 @@ extern "C" void fe10_input_reload(void) {
 }
 
 namespace {
-std::string bindText(int a, int col) {
-    std::string t;
-    for (const Chord& c : gBind[a][col]) t += (t.empty() ? "" : ", ") + chordName(c, true);
-    return t.empty() ? "-" : t;
-}
 GRow reloading(GRow r) {
     auto s = r.set;
     r.set = [s](int i) {
@@ -1584,10 +1584,10 @@ void fe10_rows_turbo(GRows& r) {
             if (std::fabs(gTurboFactor - kF[i]) < 0.01f) r.back().cur = i;
     }
     r.push_back(reloading(grow_choice("Turbo button", "speed.turbo_mode", {"hold", "toggle"}, {"Hold", "Toggle"},
-                                      "Hold: turbo while the button is held. Toggle: press once to switch on, again to switch off.",
+                                      "Hold: turbo while the button is held. Toggle: press once to switch on, again to switch "
+                                      "off. Keyboard: " + fe10_input_bind_text(FE10_ACT_TURBO, 0) +
+                                          ", controller: " + fe10_input_bind_text(FE10_ACT_TURBO, 1) + ".",
                                       "toggle")));
-    std::lock_guard lk{gMtx};
-    r.push_back(grow_info("Turbo: " + bindText(FE10_ACT_TURBO, 0) + " / controller " + bindText(FE10_ACT_TURBO, 1)));
 }
 
 void fe10_rows_controls(GRows& r) {

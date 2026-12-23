@@ -673,8 +673,6 @@ const Page kPages[] = {
     {"Textures", fe10_rows_textures},
     {"Mods", fe10_rows_mods},
     {"Speed", rowsSpeed},
-    {"Text and Battles", fe10_rows_text},
-    {"Map", fe10_rows_map},
     {"Rewind", fe10_rows_rewind},
     {"Game Rules", fe10_rows_rules},
     {"Controls", rowsControls},
@@ -685,7 +683,7 @@ const Page kPages[] = {
     {"Updates", fe10_rows_updates},
 };
 constexpr int kNumPages = sizeof kPages / sizeof kPages[0];
-enum { P_MAIN = 0, P_BINDINGS = 10, P_SAVES = 12, P_UPDATES = 14 };
+enum { P_MAIN = 0, P_BINDINGS = 8, P_TOUCH = 9, P_SAVES = 10, P_UPDATES = 12 };
 
 int gPage;
 int gSel[kNumPages];
@@ -715,27 +713,27 @@ void rowsMain(GRows& r) {
         s.act = [p] { go(p); };
         r.push_back(s);
     };
-    sec(1, "Resolution, aspect ratio, anti-aliasing, VSync, battle models on the map.");
+    sec(1, "Resolution, aspect ratio, anti-aliasing, texture filter, fullscreen and VSync.");
     sec(2, "Load HD Textures, the texture categories, sharp fonts and button icons.");
-    sec(3, "Battle models settings (generate them here), refined map props and other installed mods.");
+    sec(3, "Danger zone, hidden items, portraits, battle models, HD movies and other installed mods.");
     if (!fe10_modbuild_rebuild(nullptr).empty()) r.back().names = {"Rebuild"};
-    sec(4, "Turbo button and the speed of battles, enemy phases and the EXP and level-up animation.");
-    sec(5, "Instant text, auto-advance and the danger zone.");
-    sec(6, "Hidden items and treasure.");
-    sec(7, "Undo your last actions on the map.");
-    sec(8, "How level-ups decide stat gains.");
-    sec(9, "Change keys and buttons, arrow keys for the camera or the cursor, mouse.");
+    sec(4, "Turbo, the speed of battles, enemy phases and level-ups, instant text and auto-advance.");
+    sec(5, "Undo your last actions on the map.");
 #if !defined(FE10_IOS)
-    sec(P_SAVES, "Export your saves to files and import saves (also from Dolphin or a Wii).");
-#endif
-#if defined(FE10_IOS)
-    sec(11, "On-screen touch controls.");
-#else
-    if (fe10_touch_enabled()) sec(11, "On-screen touch controls.");
     const std::string update = fe10_update_value();
     sec(P_UPDATES, update.empty() ? "Look for a newer version of the game and install it."
                                   : "There is a newer version of the game: see what is new and install it.");
     if (!update.empty()) r.back().names = {update};
+#endif
+    sec(6, "How level-ups decide stat gains.");
+    sec(7, "Change keys and buttons, arrow keys for the camera or the cursor, mouse.");
+#if !defined(FE10_IOS)
+    sec(P_SAVES, "Export your saves to files and import saves (also from Dolphin or a Wii).");
+#endif
+#if defined(FE10_IOS)
+    sec(P_TOUCH, "On-screen touch controls.");
+#else
+    if (fe10_touch_enabled()) sec(P_TOUCH, "On-screen touch controls.");
 #endif
     r.push_back(grow_action("Advanced View", [] {
         gClassic = true;

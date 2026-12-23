@@ -51,7 +51,7 @@ extern "C" int fe10_levelup_gain(int growth, int blossom, int level, int stat) {
     return whole + (now - before);
 }
 
-/* ===== Tempo, text and skips (mod menu "Speed" and "Text and battles", docs/port/MODS.md "Tempo and text")
+/* ===== Tempo, text and skips (mod menu "Speed" and "Mods", docs/port/MODS.md "Tempo and text")
 
    settings.ini                         default    effect
    [speed] map = original | fast        original   unit movement on the map as the game's Game

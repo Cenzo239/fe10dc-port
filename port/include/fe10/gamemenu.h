@@ -86,8 +86,6 @@ void fe10_rows_graphics(GRows& r);    /* mods.cpp */
 void fe10_rows_textures(GRows& r);
 void fe10_rows_mods(GRows& r);
 void fe10_rows_tempo(GRows& r);
-void fe10_rows_text(GRows& r);
-void fe10_rows_map(GRows& r);
 void fe10_rows_rules(GRows& r);
 void fe10_rows_turbo(GRows& r);       /* input.cpp */
 void fe10_rows_controls(GRows& r);
