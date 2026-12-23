@@ -57,6 +57,9 @@ extern u32 fn_80089ED0(void);
 extern f32 fn_801141D4(void*, int, int, int);
 extern void fn_80145980(Wx*);
 extern void fn_80010788(int, int, void (*)(Wx*), Wx*);
+#if TARGET_PC
+int fe10_rain_slot = 0;   /* block of drops written last, for the draw callback fn_80145980 */
+#endif
 
 void fn_80146554(Wx* o) {
     /*P*/
@@ -79,7 +82,8 @@ void fn_80146554(Wx* o) {
         fn_80010788(3, 0x9A, fn_80145980, o);
         return;
     }
-    { int idx = o->x34 * (fe10_calm_frames() & 7); q = &o->x40[idx]; }
+    fe10_rain_slot = fe10_calm_frames() & 7;
+    { int idx = o->x34 * fe10_rain_slot; q = &o->x40[idx]; }
 #else
     { int idx = o->x34 * (fn_8017FA1C() & 7); q = &o->x40[idx]; }
 #endif

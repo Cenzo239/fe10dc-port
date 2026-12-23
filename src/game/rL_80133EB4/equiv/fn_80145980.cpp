@@ -40,6 +40,9 @@ union Fifo { volatile s16 s; volatile u8 b; };
 #endif
 extern "C" {
 extern u8 lbl_80386540[];
+#if TARGET_PC
+extern int fe10_rain_slot;   /* fn_80146554.cpp */
+#endif
 extern WP* fn_80083B84(void*);
 extern void fn_80006A64(void*, void*, int);
 extern u32 fn_8017FA1C(void);
@@ -132,7 +135,9 @@ void fn_80145980(RP* p) {
     al = w->x34;
     fn_80006A64(p->x3c, &tex, 7);
 #if TARGET_PC
-    fr = fe10_calm_frames() & 7;
+    /* The original's frame counter is one further here than in the update. The calm counter is not
+       always: the step of the next frame is already set. So count from the block written last. */
+    fr = (fe10_rain_slot + 1) & 7;
 #else
     fr = fn_8017FA1C() & 7;
 #endif
