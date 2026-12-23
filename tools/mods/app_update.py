@@ -127,12 +127,17 @@ def download(url, out, total=0, limit=0):
     try:
         with urllib.request.urlopen(req, timeout=30, context=ctx) as r, open(out, 'wb') as f:
             done, last = 0, 0.0
+            mark, since = 0, time.monotonic()
             while True:
-                b = r.read(1 << 16)
+                b = r.read1(1 << 16)
                 if not b:
                     break
                 f.write(b)
                 done += len(b)
+                if time.monotonic() - since >= 30:   # less than 1000 bytes per second, like curl above
+                    if done - mark < 30000:
+                        raise TimeoutError('%d bytes in 30 seconds' % (done - mark))
+                    mark, since = done, time.monotonic()
                 if limit and done > limit:
                     raise Problem('The download is larger than GitHub says. It was not used.')
                 if total and time.monotonic() - last > 0.2:
