@@ -201,15 +201,15 @@ replacement textures in **Dolphin's format** (`tex1_<w>x<h>_<hash>_<fmt>.png` or
 `tex1_<w>x<h>_<hash>_$_<fmt>` palette wildcards and `_mip<n>` mipmaps), so a Dolphin HD pack for
 *Radiant Dawn* (`RFEE01`) works as it is.
 
-- **In the game:** mod menu → **Textures** → **Load HD Textures**, then choose the pack's folder
-  (unzip a `.zip` pack first). The folder is used where it is, nothing is copied; **Remove HD
-  textures folder** forgets it again.
+- **In the game:** mod menu → **Mods** → **Set Mod Folder**, choose the pack's folder (unzip a `.zip`
+  pack first) and press **Start**. The folder is used where it is, nothing is copied; **Remove** in
+  the same window forgets it again.
 - **By hand:** put the pack folder into the mods folder,
   `~/Library/Application Support/Radiant Dawn/mods/` or `%APPDATA%\Radiant Dawn\mods\` (**Mods** → **Open mods folder** shows it),
   then **Mods** → **Rescan mods folder** or restart. Any layout works: a Dolphin `RFEE01/` folder
   with subfolders, or a mod folder with `textures/portraits|illustrations|fonts|other/` and an
   optional `mod.ini` (name, description, `default = on|off`).
-- **Switching:** each pack is a row on the **Textures** page (on/off), which also switches
+- **Switching:** each pack is a row on the **Mods** page (on/off). The **Textures** page switches
   HD/original per category (portraits, illustrations, fonts, other), and **F2** flips everything
   between HD and original at once to compare.
 

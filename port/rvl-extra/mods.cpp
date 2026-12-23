@@ -24,7 +24,7 @@
 
    Switches (settings.ini, see settings.cpp):
      [textures] portraits / illustrations / fonts / other / icons = hd | original   (default hd)
-     [textures] hd_folder = <folder>   "Load HD Textures" (Textures page): a texture pack used where
+     [textures] hd_folder = <folder>   "Set Mod Folder" (Mods page): a texture pack used where
                                        it is (Dolphin layout, any subfolders, or a mod-style
                                        textures/ folder), as mod "hd-folder"; nothing is copied
      [mods] <mod folder name> = on | off                             (default on)
@@ -94,7 +94,7 @@ constexpr const char* kHdFolder = "hd-folder";       /* [textures] hd_folder */
 
 struct Mod {
     std::string id;   /* folder name */
-    std::string root; /* folder outside the mods folder ("Load HD Textures"); "" = <mods>/<id> */
+    std::string root; /* folder outside the mods folder ("Set Mod Folder"); "" = <mods>/<id> */
     std::string name, description;
     int priority = 0;
     bool ignoreCats = false; /* mod.ini "categories = ignore": own switch only (xbox-buttons) */
@@ -115,7 +115,7 @@ struct Mod {
 
 std::vector<Mod> gMods;
 std::string gModsDir;
-std::string gPackStatus;   /* last "Load HD Textures" result */
+std::string gPackStatus;   /* why the chosen texture folder is not used */
 std::string gGenStatus;    /* battle model generator (modtools.cpp) */
 int gGenState;             /* 0 idle, 1 running */
 std::atomic<bool> gDirty{true}, gMenu{false}, gFlip{false};
@@ -189,7 +189,7 @@ void fill(Mod& m) {
     m.hasFiles = isDir(root + "/files");
     m.hasVideos = isDir(root + "/videos");   /* played by hdmovie.cpp */
     if (!m.root.empty() && !isDir(tex)) {
-        /* a pack folder from "Load HD Textures": the chosen folder itself; the category folders
+        /* a pack folder from "Set Mod Folder": the chosen folder itself; the category folders
            when it has them (it is a mod's textures/), else everything in it (Aurora loads any
            subfolders) counts as "other" */
         tex = root;
@@ -268,7 +268,7 @@ void scan() {
         }
     }
 }
-/* a mod that only brings textures (an HD pack): listed on the Textures page, not under Mods */
+/* a mod that only brings textures (an HD pack) */
 bool isTexPack(const Mod& m) {
     if (m.hasFiles || m.ignoreCats || m.id == kButtonIcons || m.id == kSharpFont || m.id == kBattleModels) return false;
     bool any = !m.extraDirs.empty();
@@ -282,6 +282,7 @@ const Mod* findMod(const char* id) {
 }
 std::string modLabel(const Mod& m) {
     if (m.id == "hd-textures") return "HD Textures (Upscale)";   /* the pack's mod.ini name is German */
+    if (m.id == kHdFolder) return "HD Textures (mod folder)";     /* any folder name: the path is in the help */
     return m.name;
 }
 /* any tex1_*.png / .dds within a few folder levels (a check before a folder is used as a pack) */
@@ -321,15 +322,15 @@ std::string dangerButton() {
 void loadHdFolder(const std::string& path) {
     if (path.empty()) return;   /* cancelled */
     if (!hasTextures(path)) {
-        gPackStatus = "No HD textures (tex1_*.png / .dds) in " + path + ".";
+        gPackStatus = "No HD textures found in the mod folder.";
         return;
     }
     fe10_setting_set("textures.hd_folder", path.c_str());
     fe10_setting_set((std::string("mods.") + kHdFolder).c_str(), "on");
     fe10_settings_save();
     rescanMods();
-    gPackStatus = "HD textures loaded from " + path + ".";
-    fprintf(stderr, "fe10: %s\n", gPackStatus.c_str());
+    gPackStatus.clear();
+    fprintf(stderr, "fe10: HD textures loaded from %s\n", path.c_str());
 }
 
 bool catOn(int c) { return strcmp(fe10_setting((std::string("textures.") + kCats[c]).c_str(), "hd"), "original") != 0; }
@@ -434,11 +435,6 @@ void tempoMenu(bool& changed) {
     static const char* kE4V[] = {"1", "2", "3", "5"};
     static const char* kE4N[] = {"1x", "2x", "3x", "5x"};
     changed |= radioRow("Enemy phase", "speed.enemy", kE4V, kE4N, 4);
-    bool eb = fe10_setting_bool("speed.enemy_button", 0) != 0;
-    if (ImGui::Checkbox("A button changes the enemy phase speed", &eb)) {
-        fe10_setting_set("speed.enemy_button", eb ? "on" : "off");
-        changed = true;
-    }
     changed |= radioRow("EXP and level-up animation", "speed.windows", kF3V, kF3N, 3);
 }
 void dangerMenu(bool& changed) {
@@ -610,13 +606,13 @@ void graphicsMenu(bool& changed) {
     }
 }
 
-extern "C" int fe10_enemy_speed_badge(char* buf, int n);   /* gameplay.cpp */
+extern "C" int fe10_danger_badge(char* buf, int n);   /* gameplay.cpp */
 /* top right: turbo as a fast-forward symbol (two triangles, drawn as vectors so it stays sharp
-   at any window size), without text; else the enemy phase speed badge (text) */
+   at any window size), without text; else the danger zone badge (text) */
 void turboBadge() {
     char b[32] = "";
     bool turbo = fe10_input_turbo() != 0;
-    if (!turbo && !fe10_enemy_speed_badge(b, sizeof b)) return;
+    if (!turbo && !fe10_danger_badge(b, sizeof b)) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImGuiIO& io = ImGui::GetIO();
     float fs = io.DisplaySize.y * 0.03f;
@@ -695,19 +691,6 @@ void menu() {
         ImGui::TextDisabled("Hold Select+Start on a controller, %s on the keyboard", fe10_input_key_name(FE10_ACT_MENU).c_str());
         if (header("Graphics")) graphicsMenu(changed);
         if (header("Textures")) {
-            if (ImGui::Button(fe10_pick_folder_busy() ? "Load HD Textures (choosing ...)" : "Load HD Textures...") && !fe10_pick_folder_busy())
-                fe10_pick_folder_async("Choose the folder with the HD textures (tex1_*.png / .dds files, Dolphin texture pack format):");
-            if (const char* f = fe10_setting("textures.hd_folder", ""); f && *f) {
-                ImGui::SameLine();
-                ImGui::TextDisabled("%s", f);
-                ImGui::SameLine();
-                if (ImGui::SmallButton("Remove")) {
-                    fe10_setting_set("textures.hd_folder", "");
-                    rescanMods();
-                    changed = true;
-                }
-            }
-            if (!gPackStatus.empty()) ImGui::TextDisabled("%s", gPackStatus.c_str());
             for (int c = 0; c < kNumCats; c++) {
                 int v = catOn(c) ? 1 : 0;
                 ImGui::TextUnformatted(kCatNames[c]);
@@ -753,7 +736,7 @@ void menu() {
             if (gMods.empty()) ImGui::TextDisabled("No mods in %s", gModsDir.c_str());
             for (Mod& m : gMods) {
                 bool on = modOn(m);
-                if (ImGui::Checkbox(m.name.c_str(), &on)) {
+                if (ImGui::Checkbox(modLabel(m).c_str(), &on)) {
                     fe10_setting_set(("mods." + m.id).c_str(), on ? "on" : "off");
                     changed = true;
                 }
@@ -794,6 +777,7 @@ void menu() {
             if (ImGui::Button("Set Mod Folder...")) fe10_modbuild_show(FE10_WIN_FOLDER);
             ImGui::SameLine();
             if (ImGui::Button(fe10_modbuild_have_pack() ? "Regenerate HD Pack..." : "Generate HD Pack...")) fe10_modbuild_show(FE10_WIN_PACK);
+            if (!gPackStatus.empty()) ImGui::TextDisabled("%s", gPackStatus.c_str());
             if (ImGui::Button("Rescan mods folder")) {
                 rescanMods();
                 changed = true;
@@ -945,7 +929,7 @@ void fe10_mods_frame(void) {
             std::string kv(c + 1, e);
             size_t q = kv.find('=');
             if (q != std::string::npos && kv.substr(0, q) == "textures.hd_folder") {
-                loadHdFolder(kv.substr(q + 1));   /* like a folder picked in "Load HD Textures" */
+                loadHdFolder(kv.substr(q + 1));   /* like a folder picked in "Set Mod Folder" */
             } else if (q != std::string::npos) {
                 fe10_setting_set(kv.substr(0, q).c_str(), kv.substr(q + 1).c_str());
                 fprintf(stderr, "fe10: frame %d set %s\n", frame, kv.c_str());
@@ -954,9 +938,8 @@ void fe10_mods_frame(void) {
         }
         p = *e ? e + 1 : e;
     }
-    {   /* "Load HD Textures" dialog result; battle model generator (modtools.cpp) */
+    {   /* battle model generator (modtools.cpp) */
         char b[1024];
-        if (!fe10_modbuild_choosing() && fe10_pick_folder_poll(b, sizeof b)) loadHdFolder(b);
         if (gGenState == 1 && frame % 15 == 0) {
             int g = fe10_bmgen_poll(b, sizeof b);
             gGenStatus = b;
@@ -1114,42 +1097,9 @@ void fe10_rows_textures(GRows& r) {
     }
     r.push_back(grow_action("Compare Original / HD", [] { gFlip = true; },
                             "Switches every category between Original and HD at once (key F2)."));
-    /* HD texture packs: a folder chosen here, and the packs in the mods folder */
-    r.push_back(grow_action(fe10_pick_folder_busy() ? "Load HD Textures (choosing a folder)" : "Load HD Textures",
-                            [] {
-                                fe10_pick_folder_async("Choose the folder with the HD textures (tex1_*.png / .dds files, "
-                                                       "Dolphin texture pack format):");
-                                fe10_menu_sound("SFX_SYS_SELECT1");
-                            },
-                            "Choose the folder with your HD textures (a Dolphin texture pack: tex1_*.png / .dds "
-                            "files). The folder is used where it is, nothing is copied."));
-    std::string folder = fe10_setting("textures.hd_folder", "");
-    for (Mod& m : gMods) {
-        if (!isTexPack(m)) continue;
-        GRow row;
-        row.kind = GRow::Toggle;
-        row.label = "   " + modLabel(m);
-        row.names = {"Off", "On"};
-        row.cur = modOn(m) ? 1 : 0;
-        std::string id = m.id;
-        row.set = [id](int v) {
-            fe10_setting_set(("mods." + id).c_str(), v ? "on" : "off");
-            fe10_settings_save();
-            gDirty = true;
-        };
-        row.help = m.id == kHdFolder ? "HD textures from " + folder + "."
-                   : m.description.empty() ? "HD texture pack in the mods folder (\"" + m.id + "\")." : m.description;
-        r.push_back(row);
-    }
-    if (!folder.empty())
-        r.push_back(grow_action("   Remove HD textures folder", [] {
-            fe10_setting_set("textures.hd_folder", "");
-            fe10_settings_save();
-            rescanMods();
-            gPackStatus.clear();
-            fe10_menu_sound("SFX_SYS_SELECT1");
-        }, "Stops using " + folder + " (the folder itself is not touched)."));
-    if (!gPackStatus.empty()) r.push_back(grow_info(gPackStatus, gPackStatus.compare(0, 3, "No ") == 0));
+    bool pack = false;   /* switched on the Mods page */
+    for (const Mod& m : gMods) pack |= isTexPack(m) && modOn(m);
+    if (!pack) r.push_back(grow_info("No HD texture pack is on (page Mods)."));
     for (int c = 0; c < kNumCats; c++) {
         GRow row = grow_choice(kCatNames[c], (std::string("textures.") + kCats[c]).c_str(), {"original", "hd"},
                                {"Original", "HD"}, "");
@@ -1235,12 +1185,12 @@ void fe10_rows_mods(GRows& r) {
             moviesOn |= hd && modOn(m);
         }
     for (Mod& m : gMods) {
-        if (!m.hasVideos && (isTexPack(m) || m.id == kButtonIcons || m.id == kSharpFont)) continue;   /* Textures page */
+        if (!m.hasVideos && (m.id == kButtonIcons || m.id == kSharpFont)) continue;   /* Textures page */
         if (m.id == kBattleModels) continue;   /* rowsPort */
         if (noMovies(m)) continue;
         GRow row;
         row.kind = GRow::Toggle;
-        row.label = m.name;
+        row.label = modLabel(m);
         row.names = {"Off", "On"};
         row.cur = modOn(m) && (hd || !m.hasVideos) ? 1 : 0;
         std::string id = m.id;
@@ -1258,8 +1208,10 @@ void fe10_rows_mods(GRows& r) {
             gDirty = true;
         };
         row.help = m.id == "refined-props" ? "Round barrels, wagon wheels and columns on the maps instead of the angular ones."
+                   : m.id == kHdFolder ? "The HD textures in the folder chosen with Set Mod Folder."
                    : !m.description.empty() ? m.description
                    : m.hasVideos ? "Movies from the mod folder \"" + m.id + "\" in place of the original ones."
+                   : isTexPack(m) ? "HD texture pack in the mods folder (\"" + m.id + "\")."
                                  : "Mod folder \"" + m.id + "\".";
         r.push_back(row);
         if (!m.variants.empty()) {
@@ -1294,7 +1246,8 @@ void fe10_rows_mods(GRows& r) {
     r.push_back(grow_action("Set Mod Folder", [] {
         fe10_modbuild_show(FE10_WIN_FOLDER);
         fe10_menu_sound("SFX_SYS_SELECT1");
-    }, "The folder with your HD texture pack or your Blu-ray."));
+    }, "Choose or remove the folder with your HD texture pack or your Blu-ray."));
+    if (!gPackStatus.empty()) r.push_back(grow_info(gPackStatus, true));
     r.push_back(grow_action("Open mods folder", [] {
         fe10_texpack_open_mods_dir();
         fe10_menu_sound("SFX_SYS_SELECT1");
@@ -1317,8 +1270,6 @@ void fe10_rows_tempo(GRows& r) {
                             "Speed while a full battle scene plays (battle dialogue stays normal)."));
     r.push_back(grow_choice("Enemy phase", "speed.enemy", {"1", "2", "3", "5"}, {"1x", "2x", "3x", "5x"},
                             "Speed of the enemy and allied phases, their battles included."));
-    r.push_back(grow_toggle("A changes enemy speed", "speed.enemy_button",
-                            "During the enemy phase, each press of A (Confirm) switches 1x, 2x, 3x, 5x, 1x.", 0));
     r.push_back(grow_choice("EXP and level-up animation", "speed.windows", {"1", "2", "3"}, {"1x", "2x", "3x"},
                             "Speed of the EXP bar and the level-up window."));
     r.push_back(grow_toggle("Instant text", "text.instant", "Whole pages appear at once, without pauses (like Text Speed Max)."));

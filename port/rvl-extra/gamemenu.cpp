@@ -714,7 +714,7 @@ void rowsMain(GRows& r) {
         r.push_back(s);
     };
     sec(1, "Resolution, aspect ratio, anti-aliasing, texture filter, fullscreen and VSync.");
-    sec(2, "Load HD Textures, the texture categories, sharp fonts and button icons.");
+    sec(2, "The texture categories, sharp fonts and button icons.");
     sec(3, "Hidden items, portraits, battle models, HD movies, other installed mods and the danger zone.");
     if (!fe10_modbuild_rebuild(nullptr).empty()) r.back().names = {"Rebuild"};
     sec(4, "Turbo, the speed of battles, enemy phases and level-ups, instant text and auto-advance.");

@@ -844,7 +844,7 @@ void fe10_modbuild_options(void) {
     if (dir.empty()) return;
     if (gWin != FE10_WIN_MOVIES) {
         ImGui::SameLine();
-        if (fe10ui::button("Remove", fe10ui::Secondary)) {
+        if (fe10ui::button("Remove", fe10ui::Secondary) || fe10ui::autoPress("remove")) {
             setFolder("");
             return;
         }

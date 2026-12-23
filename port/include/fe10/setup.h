@@ -59,7 +59,7 @@ std::string fe10_modbuild_rebuild(std::string* what);   /* label of the menu ent
 bool fe10_modbuild_have_pack(void);       /* all parts of the HD pack are there */
 int fe10_modbuild_movies(void);           /* how many of the Blu-ray's ten movies are converted */
 int fe10_modbuild_open(void);             /* the window is shown (the game ignores its input) */
-bool fe10_modbuild_choosing(void);        /* its folder dialog is open: the result is not for mods.cpp */
+bool fe10_modbuild_choosing(void);        /* its folder dialog is open */
 /* the package's mod builder folder (tools/mods/build_all.py inside) and its Python; "" = none */
 std::string fe10_modbuilder_dir(void);
 std::string fe10_modbuilder_python(void);

@@ -997,8 +997,6 @@ extern "C" {
 /* ---- input: KPAD through Aurora (SDL gamepads / keyboard). FE10_AUTOPRESS="F:MASK,..." ORs
    MASK into the buttons of channel 0 at frame F (hold + trig), for unattended tests:
    A = 0x800, B = 0x400, PLUS = 0x10, MINUS = 0x1000, 1 = 0x200, 2 = 0x100, d-pad 1/2/4/8 ---- */
-static std::atomic<u32> gPadTrig{0};
-extern "C" u32 fe10_pad_trig_take(void) { return gPadTrig.exchange(0, std::memory_order_relaxed); }
 s32 fe10_KPADRead(s32 chan, KPADStatus* samples, s32 count) {
     s32 n = KPADRead(chan, samples, count);
     /* fast forward (FE10_FAST / turbo Max): Aurora samples the remote in real time (~200 Hz,
@@ -1104,9 +1102,6 @@ s32 fe10_KPADRead(s32 chan, KPADStatus* samples, s32 count) {
         }
         sPrev = m;
     }
-    /* presses the game sees on channel 0, for the enemy phase speed button (gameplay.cpp) */
-    if (chan == 0)
-        for (s32 i = 0; i < n; i++) gPadTrig.fetch_or(samples[i].trig, std::memory_order_relaxed);
     if (getenv("FE10_TRACE_PAD") && chan == 0) {
         static s32 ln = -99;
         static u32 lh = ~0u;

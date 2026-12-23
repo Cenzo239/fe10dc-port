@@ -51,7 +51,7 @@ Unknown keys survive a save, so older and newer builds can share the file.
 
 ## Adding texture packs (texpack.cpp, 2026-11-28)
 
-Since 2026-12-20 the menu entry is **Textures > Load HD Textures** (modtools.cpp, MOD_MENU.md
+Since 2026-12-23 the menu entry is **Mods > Set Mod Folder** (modbuild.cpp, MOD_MENU.md
 "Rework"): the chosen folder is used in place (`[textures] hd_folder`), nothing is copied. The
 copy installer below remains for `--fe10-install-texpack`.
 
@@ -271,7 +271,7 @@ Everything defaults to the original behaviour; all switches are live.
 | `speed.map` | original, fast (not in the menu since 2026-12-20) | the 13 Game Speed readers of the map movers (rE) read the option through `FE10_GAMESPEED` → `fe10_gamespeed()`, which reports "Fast" (2) |
 | `speed.battle` | 1, 1.5, 2, 3 | clock factor (as the turbo key, `fe10_input_set_scene_speed`) while proc `E_BMainSeq2` (script 0x8038224C, the 3D battle scene) runs |
 | `speed.enemy` | 1, 2, 3, 5 | ... for the whole phase of another army (`E_BMapMain` runs and the phase side lbl_803CAB38+0x11 is not the player), its battle scenes and EXP windows included (the higher of the two factors). At 3x and 5x outside battle scenes only every 3rd / 5th frame is drawn (dynamic render skip, `fe10_gfx_set_scene_render_every`, gx_aurora.cpp), so the host draws ~60 frames a second; vsync is off while any scene factor is above 1 |
-| `speed.enemy_button` | off, on (off since 2026-12-14: pressing A out of habit left the enemy phase at 2x or more for good) | during another army's phase each press of Confirm (Wii 2: controller A, Return) steps `speed.enemy` 1 → 2 → 3 → 5 → 1 and saves it, so the next enemy phase runs at the same speed. Presses are read from what the game sees on channel 0 (`fe10_pad_trig_take`, fe10_KPADRead). Ignored while text is on screen, while the EXP bar / level-up runs, while the mod menu is open and for the bot. Badge "Enemy phase Nx" top right during the phase while above 1x, and 2 s after every press |
+| `speed.enemy_button` | removed 2026-12-23 | A stepped `speed.enemy` during the enemy phase; the key is ignored in older settings files |
 | `speed.windows` | 1, 2, 3 | ... while `E_ExpWindow` / `E_GrowSeq` (EXP bar, level-up) run |
 | `battle.anims` | game, map, off (not in the menu since 2026-12-20) | fn_801220A0 replaces the Attack Animations option (before the "at home" and By Unit rules) |
 | `text.instant` | off, on | fn_80148D44 prints whole pages and fn_80151DE8 skips `[W]` pauses, as Message Speed "Max" |
