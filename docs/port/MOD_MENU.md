@@ -71,7 +71,7 @@ height / 448, the panel is at most 520 x 420 units, centred, so it fits 4:3 and 
 ## Pages and navigation
 
 Main page: Graphics, Textures, Mods (also "Battle models on map", key still `[map]
-battle_models_on_map`), Speed, Rewind, Updates (search and install, [UPDATE.md](UPDATE.md)), Game Rules, Controls (with Button Bindings), Saves (export / import, [SAVE_TRANSFER.md](SAVE_TRANSFER.md); not on iOS), Touch (iOS / when touch is on), Advanced View. Each page
+battle_models_on_map`), Speed, Rewind, Controls (with Button Bindings), Game Rules, Updates (search and install, [UPDATE.md](UPDATE.md)), Saves (export / import, [SAVE_TRANSFER.md](SAVE_TRANSFER.md); not on iOS), Touch (iOS / when touch is on), Advanced View. Each page
 is a list of rows (`fe10/gamemenu.h`: Section, Toggle, Choice, Action, Info, Binding) built every
 frame by the file that owns the setting (`fe10_rows_*` in mods.cpp, input.cpp, touch.cpp,
 rewind_ui.cpp), so values are always current. Up/Down select (with repeat), Left/Right change a
@@ -96,7 +96,7 @@ once more. Restart notes appear as orange rows.
 | Mods (2026-12-22) | **Import HD Movies from Blu-ray**: takes a folder of its own (`mods.movies_folder`) and leaves the HD texture folder alone. Only there while some of the ten movies are missing in `hd-movies/videos`; without any movies it stands alone, without **Movie language** and **Subtitles**. |
 | Speed | "Units on the map" removed (key `speed.map` still read). "EXP and level-up" renamed **EXP and level-up animation**. Turbo button default **Toggle**. |
 | Text and Battles | "Battle animations" and "Skip read dialogue" removed (keys `battle.anims`, `text.skip_read` still read). **Danger zone** + colour moved here from Map; the help names the in-game button (Wii B tapped alone: the bound controller button and key, default Y / Triangle and V). |
-| Speed, Mods (2026-12-23) | The pages Text and Battles and Map are gone. **Instant text** and **Auto-advance** are on Speed; **Danger zone**, **Danger zone colour**, **Hidden items** and **Always find treasure** are on Mods, and so are **Battle models on map** (now a single row there, with Generate / Regenerate below it) and **Portraits in base menus** from Graphics (was "Portraits in base unit panels"). The settings keys are the same. The notes under Auto-advance and EXP and level-up animation are gone, the turbo inputs are named in the help text of **Turbo button**. Main page: **Updates** right after Rewind. |
+| Speed, Mods (2026-12-23) | The pages Text and Battles and Map are gone. **Instant text** and **Auto-advance** are on Speed; **Danger zone**, **Danger zone colour**, **Hidden items** and **Always find treasure** are on Mods, and so are **Battle models on map** (now a single row there, with Generate / Regenerate below it) and **Portraits in base menus** from Graphics (was "Portraits in base unit panels"). The settings keys are the same. The notes under Auto-advance and EXP and level-up animation are gone, the turbo inputs are named in the help text of **Turbo button**. Main page: **Controls** right after Rewind, **Updates** after Game Rules. |
 | Rewind | RNG afterwards default **Keep** (`rewind.rng = same`). |
 | Game Rules | Level-ups "Random" renamed **Random (original)**. |
 

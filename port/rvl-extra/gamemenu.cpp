@@ -719,14 +719,14 @@ void rowsMain(GRows& r) {
     if (!fe10_modbuild_rebuild(nullptr).empty()) r.back().names = {"Rebuild"};
     sec(4, "Turbo, the speed of battles, enemy phases and level-ups, instant text and auto-advance.");
     sec(5, "Undo your last actions on the map.");
+    sec(7, "Change keys and buttons, arrow keys for the camera or the cursor, mouse.");
+    sec(6, "How level-ups decide stat gains.");
 #if !defined(FE10_IOS)
     const std::string update = fe10_update_value();
     sec(P_UPDATES, update.empty() ? "Look for a newer version of the game and install it."
                                   : "There is a newer version of the game: see what is new and install it.");
     if (!update.empty()) r.back().names = {update};
 #endif
-    sec(6, "How level-ups decide stat gains.");
-    sec(7, "Change keys and buttons, arrow keys for the camera or the cursor, mouse.");
 #if !defined(FE10_IOS)
     sec(P_SAVES, "Export your saves to files and import saves (also from Dolphin or a Wii).");
 #endif

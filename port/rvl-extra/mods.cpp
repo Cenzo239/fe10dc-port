@@ -809,9 +809,10 @@ void menu() {
             if (sScroll > 0 && --sScroll == 0) ImGui::SetScrollHereY(0.05f);
         }
         if (header("Rewind")) fe10_rewind_menu();
-#if !defined(FE10_IOS)
-        if (header("Updates", false)) fe10_update_menu();
-#endif
+        /* FE10_MENU=2: start with the input page open (screenshots) */
+        static bool sOpenInput = getenv("FE10_MENU") && atoi(getenv("FE10_MENU")) == 2;
+        if (sOpenInput) ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+        if (header("Controls", false)) fe10_input_menu();
         if (header("Game rules", false)) {
             static const char* kLvVals[] = {"original", "fixed", "max"};
             static const char* kLvNames[] = {"Random (original)", "Average", "Maximum"};
@@ -833,10 +834,9 @@ void menu() {
                              "Hard can be chosen when starting a new game. In the original it is locked "
                              "until the game was cleared on Normal. Save files are not changed.", 1);
         }
-        /* FE10_MENU=2: start with the input page open (screenshots) */
-        static bool sOpenInput = getenv("FE10_MENU") && atoi(getenv("FE10_MENU")) == 2;
-        if (sOpenInput) ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-        if (header("Controls", false)) fe10_input_menu();
+#if !defined(FE10_IOS)
+        if (header("Updates", false)) fe10_update_menu();
+#endif
         if (header("Touch", false)) fe10_touch_menu();
 #if !defined(FE10_IOS)
         if (header("Saves", false)) fe10_saves_menu();
