@@ -676,7 +676,7 @@ void fe10_modbuild_options(void) {
         if (gWin != FE10_WIN_FOLDER) {
             fe10ui::text("Battle models on the map: see every unit in full battle detail!");
             fe10ui::hint("Plus sharp fonts, button icons and other improved 3D models.");
-            fe10ui::hint("Takes 2 to 30 minutes once, depending on your machine, and 300 to 500 MB of disk space.");
+            fe10ui::hint("Takes 3 to 15 minutes once, depending on your machine, and 300 to 500 MB of disk space.");
             fe10ui::hint("Want to play the original? You can turn it off in the mod menu at any time.");
         }
         if (gWin == FE10_WIN_PACK) return;
