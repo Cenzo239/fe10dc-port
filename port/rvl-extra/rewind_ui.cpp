@@ -337,8 +337,7 @@ void fe10_rewind_menu(void) {
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Undo your own actions in the player phase, even across phase changes "
                           "(like Divine Pulse / Mila's Turnwheel in later Fire Emblem games).");
-    ImGui::BeginDisabled(!on);
-    {
+    if (on) {
         static const char* kNames[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "Unlimited"};
         int lim = fe10_rewind_limit();
         int idx = lim >= 1 && lim <= 10 ? lim - 1 : 10;
@@ -370,7 +369,6 @@ void fe10_rewind_menu(void) {
             gReq = true;
         }
     }
-    ImGui::EndDisabled();
     if (changed) fe10_settings_save();
 }
 }
@@ -390,6 +388,14 @@ void fe10_rows_rewind(GRows& r) {
         r.push_back(n);
         r.push_back(grow_toggle("Rewind on Game Over", "rewind.gameover",
                                 "When a lord falls and rewinds are left, go back one step instead of Game Over.", 1));
+        GRow g = grow_choice("Random numbers", "rewind.rng", {"new", "same"}, {"Reroll", "Keep"},
+                             fe10_checkpoints_enabled()
+                                 ? "After a rewind or a loaded checkpoint. Reroll: repeating an attack can turn out differently. "
+                                   "Keep: the same action gives the same result."
+                                 : "After a rewind. Reroll: repeating an attack can turn out differently. Keep: the same action "
+                                   "gives the same result.", "same");
+        g.cur = fe10_rewind_same_rng() ? 1 : 0;
+        r.push_back(g);
         r.push_back(grow_action("Rewind now", [] {
             fe10_mods_menu_toggle();
             gReq = true;
@@ -401,13 +407,6 @@ void fe10_rows_rewind(GRows& r) {
         r.push_back(grow_info(b));
     }
     fe10_rows_checkpoints(r);
-    if (on || fe10_checkpoints_enabled()) {
-        GRow g = grow_choice("Random numbers", "rewind.rng", {"new", "same"}, {"Reroll", "Keep"},
-                             "After a rewind or a loaded checkpoint. Reroll: repeating an attack can turn out differently. "
-                             "Keep: the same action gives the same result.", "same");
-        g.cur = fe10_rewind_same_rng() ? 1 : 0;
-        r.push_back(g);
-    }
     GRow rst = grow_action("Restart chapter", [] {
         fe10_mods_menu_toggle();
         fe10_restart_request();

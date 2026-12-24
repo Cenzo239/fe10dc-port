@@ -11,7 +11,7 @@
    Menu; rK fn_800CD5F4 resumes the image on the map like a battle save. Any chapter, any play-
    through: everything comes from the image, options and difficulty too. A battle save does not hold
    the random numbers (lbl_804CB5D0); they are kept beside it and put back on the first free cursor
-   after the load, unless rewind.rng = new.
+   after the load, unless Rewind is on with rewind.rng = new.
 
    Files: <user folder>/checkpoints/<date-time> <chapter> Turn N.checkpoint
      0x000  "FE10CP" + 2 NUL
@@ -381,7 +381,8 @@ void fe10_checkpoint_frame(void) {
     if (gState != ENTERED || !fe10_map_free_cursor()) return;
     gState = IDLE;
     fe10_last_action_set(gAction.c_str());
-    if (fe10_rewind_same_rng()) memcpy(lbl_804CB5D0, gRng, sizeof gRng);
+    /* the option belongs to Rewind: while that is off, a hidden setting must not reroll */
+    if (!fe10_rewind_enabled() || fe10_rewind_same_rng()) memcpy(lbl_804CB5D0, gRng, sizeof gRng);
     fprintf(stderr, "fe10-checkpoint: on the map again, rng %04x %04x %04x\n", lbl_804CB5D0[0], lbl_804CB5D0[1], lbl_804CB5D0[2]);
 }
 }  // extern "C"

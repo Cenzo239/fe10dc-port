@@ -26,6 +26,8 @@ Code: `port/rvl-extra/checkpoints.cpp` (files, save, load), `leave.cpp` (the way
 
 What happened since the last save or checkpoint is lost after loading. The list says so; F9 does not ask.
 
+The random numbers go on as they were saved, unless Rewind is on and its option "Random numbers" is on Reroll.
+
 ## Files
 
 `<user folder>/checkpoints/YYYYMMDD-HHMMSS <chapter> Turn <n>.checkpoint`, one per checkpoint, no limit. About 30 KB of
