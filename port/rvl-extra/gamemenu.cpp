@@ -124,8 +124,7 @@ ImTextureID upload(int w, int h, const std::vector<uint8_t>& rgba) {
     if (w <= 0 || h <= 0 || rgba.size() < (size_t)w * h * 4) return 0;
     return aurora_imgui_add_texture((uint32_t)w, (uint32_t)h, rgba.data());
 }
-ImTextureID uploadPng(const std::string& path) {
-    SDL_Surface* s = SDL_LoadPNG(path.c_str());
+ImTextureID uploadSurface(SDL_Surface* s) {   /* and frees it */
     if (!s) return 0;
     SDL_Surface* c = SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32);
     SDL_DestroySurface(s);
@@ -136,6 +135,8 @@ ImTextureID uploadPng(const std::string& path) {
     SDL_DestroySurface(c);
     return id;
 }
+
+ImTextureID uploadPng(const std::string& path) { return uploadSurface(SDL_LoadPNG(path.c_str())); }
 
 /* one GX texture (TPL image or font sheet) -> RGBA. white: intensity formats become white with
    the intensity as alpha (font sheets, the highlight bar) */
@@ -673,7 +674,7 @@ const Page kPages[] = {
     {"Textures", fe10_rows_textures},
     {"Mods", fe10_rows_mods},
     {"Speed", rowsSpeed},
-    {"Rewind", fe10_rows_rewind},
+    {"Rewind and Checkpoints", fe10_rows_rewind},
     {"Game Rules", fe10_rows_rules},
     {"Controls", rowsControls},
     {"Button Bindings", fe10_rows_bindings},
@@ -718,7 +719,7 @@ void rowsMain(GRows& r) {
     sec(3, "Hidden items, portraits, battle models, HD movies, other installed mods and the danger zone.");
     if (!fe10_modbuild_rebuild(nullptr).empty()) r.back().names = {"Rebuild"};
     sec(4, "Turbo, the speed of battles, enemy phases and level-ups, instant text and auto-advance.");
-    sec(5, "Undo your last actions on the map.");
+    sec(5, "Undo your last actions on the map, or save any moment of your turn and load it again later.");
     sec(7, "Change keys and buttons, arrow keys for the camera or the cursor, mouse.");
     sec(6, "How level-ups decide stat gains.");
 #if !defined(FE10_IOS)
@@ -1213,7 +1214,53 @@ PicBox picBox() {
     float picW = std::min(ds.x, ds.y * want), picH = picW / want;
     return {picH / 448.f, picW, picH, (ds.x - picW) * 0.5f, (ds.y - picH) * 0.5f};
 }
+/* pictures of list entries; without one the entry stays empty until fe10_gamemenu_picture_changed */
+std::map<std::string, Tex> gPictures;
+const Tex* popupPicture(const GPopup& p, const std::string& key) {
+    if (key.empty() || !p.load) return nullptr;
+    auto it = gPictures.find(key);
+    if (it == gPictures.end()) {
+        Tex t;
+        std::vector<uint8_t> png;
+        if (p.load(key, png))
+            if (SDL_Surface* s = SDL_LoadPNG_IO(SDL_IOFromConstMem(png.data(), png.size()), true)) {
+                t.w = s->w, t.h = s->h;
+                t.id = uploadSurface(s);
+            }
+        it = gPictures.emplace(key, t).first;
+    }
+    return it->second ? &it->second : nullptr;
+}
 } // namespace
+
+void fe10_gamemenu_picture_changed(const std::string& key) { gPictures.erase(key); }
+
+std::vector<uint8_t> fe10_small_png(const uint8_t* rgba, unsigned sw, unsigned sh, unsigned w, unsigned h) {
+    std::vector<uint8_t> out;
+    if (!sw || !sh) return out;
+    const float k = std::min(1.f, std::min((float)w / sw, (float)h / sh));
+    w = std::max(1u, (unsigned)(sw * k + 0.5f)), h = std::max(1u, (unsigned)(sh * k + 0.5f));
+    std::vector<uint8_t> px((size_t)w * h * 3);
+    for (unsigned y = 0; y < h; y++)
+        for (unsigned x = 0; x < w; x++) {
+            const unsigned x0 = x * sw / w, x1 = std::max(x0 + 1, (x + 1) * sw / w), y0 = y * sh / h, y1 = std::max(y0 + 1, (y + 1) * sh / h);
+            uint64_t sum[3] = {};
+            for (unsigned yy = y0; yy < y1; yy++)
+                for (unsigned xx = x0; xx < x1; xx++)
+                    for (int c = 0; c < 3; c++) sum[c] += rgba[((size_t)yy * sw + xx) * 4 + c];
+            for (int c = 0; c < 3; c++) px[((size_t)y * w + x) * 3 + c] = (uint8_t)(sum[c] / ((uint64_t)(x1 - x0) * (y1 - y0)));
+        }
+    SDL_Surface* s = SDL_CreateSurfaceFrom((int)w, (int)h, SDL_PIXELFORMAT_RGB24, px.data(), (int)w * 3);
+    SDL_IOStream* io = SDL_IOFromDynamicMem();
+    if (s && io && SDL_SavePNG_IO(s, io, false)) {
+        const Sint64 n = SDL_TellIO(io);
+        const void* d = SDL_GetPointerProperty(SDL_GetIOProperties(io), SDL_PROP_IOSTREAM_DYNAMIC_MEMORY_POINTER, nullptr);
+        if (d && n > 0) out.assign((const uint8_t*)d, (const uint8_t*)d + n);
+    }
+    if (io) SDL_CloseIO(io);
+    if (s) SDL_DestroySurface(s);
+    return out;
+}
 
 GPopupResult fe10_gamemenu_popup(const GPopup& p) {
     GPopupResult res;
@@ -1225,13 +1272,25 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
     const ImU32 kWhite = IM_COL32(255, 255, 255, 255), kGrey = IM_COL32(150, 146, 138, 255),
                 kGold = IM_COL32(246, 226, 160, 255), kWarn = IM_COL32(255, 196, 110, 255), kDim = IM_COL32(200, 196, 188, 255);
     float sc = u * 1.0f;
-    float rowH = gFont.lineH * sc + 6 * u;
+    bool tall = false;
+    for (const GPopupItem& it : p.items) tall |= !it.sub.empty();
+    const float shotW = 80 * u, shotH = 45 * u, subSc = sc * 0.85f, textX = tall ? shotW + 12 * u : 0;
+    float rowH = tall ? shotH + 5 * u : gFont.lineH * sc + 6 * u;
     float noteSc = u * 0.9f, noteH = gFont.lineH * noteSc + 2 * u;
     int n = (int)p.items.size();
     int vis = std::max(1, std::min(p.rows, n));
-    float wU = (float)std::min<float>(p.width, pb.w / u - 40.f);
+    float wU = (float)p.width;
+    if (p.fit)
+        for (const GPopupItem& it : p.items)
+            wU = std::max(wU, (std::max(textW(toGame(it.label), sc), textW(toGame(it.sub), subSc)) + textX) / u + 84);
+    if (p.fit) wU = std::min(wU, 600.f);
+    wU = std::min(wU, pb.w / u - 40.f);
+    std::vector<std::string> help = p.help.empty() ? std::vector<std::string>{} : wrapText(toGame(p.help), noteSc, (wU - 70) * u);
+    if (help.size() > 3) help.resize(3);
+    const Tex* big = popupPicture(p, p.big);
+    const float bigW = 208 * u, bigH = big ? 117 * u : 0, bigGap = big ? bigH + 8 * u : 0;
     float titleH = gFont.lineH * u * 1.25f + 14 * u;
-    float hU = 24 + titleH / u + vis * rowH / u + 8 + p.notes.size() * noteH / u + 6 + 22 + 30;
+    float hU = 24 + titleH / u + (bigGap + vis * rowH) / u + 8 + (p.notes.size() + help.size()) * noteH / u + 6 + 22 + 30;
     hU = std::min(hU, pb.h / u - 30.f);
     float x0 = pb.ox + (pb.w - wU * u) * 0.5f, y0 = pb.oy + (pb.h - hU * u) * 0.5f;
     float x1 = x0 + wU * u, y1 = y0 + hU * u;
@@ -1248,6 +1307,14 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
     }
     float rowTop = titleY + titleH - 8 * u;
     dl->AddLine(ImVec2(x0 + 30 * u, rowTop - 4 * u), ImVec2(x1 - 30 * u, rowTop - 4 * u), IM_COL32(200, 190, 170, 90), std::max(1.f, u * 0.8f));
+    auto shot = [&](const Tex* t, float px, float py, float w, float h) {
+        dl->AddRectFilled(ImVec2(px - u, py - u), ImVec2(px + w + u, py + h + u), IM_COL32(200, 190, 170, 90));
+        dl->AddRectFilled(ImVec2(px, py), ImVec2(px + w, py + h), IM_COL32(12, 8, 14, 255));
+        if (!t) return;
+        const float k = std::min(w / t->w, h / t->h), tw = t->w * k, th = t->h * k;
+        img(dl, *t, px + (w - tw) * 0.5f, py + (h - th) * 0.5f, px + (w + tw) * 0.5f, py + (h + th) * 0.5f, 0, 0, (float)t->w, (float)t->h);
+    };
+    if (big) shot(big, (x0 + x1 - bigW) * 0.5f, rowTop + u, bigW, bigH), rowTop += bigGap;
     int first = std::clamp(p.sel - vis / 2, 0, std::max(0, n - vis));
     float labelX = x0 + 46 * u, tagR = x1 - 34 * u;
     ImVec2 mp = io.MousePos;
@@ -1263,7 +1330,14 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
         float ty = top + (rowH - gFont.lineH * sc) * 0.5f;
         std::string tag = toGame(it.tag);
         float tw = tag.empty() ? 0.f : textW(tag, sc * 0.9f) + 10 * u;
-        text(dl, labelX, ty, sc, ellipsize(toGame(it.label), sc, tagR - labelX - tw), it.dim ? kGrey : kWhite);
+        float lx = labelX;
+        if (!it.sub.empty()) {
+            shot(popupPicture(p, it.picture), labelX, top + (rowH - shotH) * 0.5f, shotW, shotH);
+            lx += textX;
+            ty = top + (rowH - gFont.lineH * (sc + subSc) - 2 * u) * 0.5f;
+            text(dl, lx, ty + gFont.lineH * sc + 2 * u, subSc, ellipsize(toGame(it.sub), subSc, tagR - lx), on ? kDim : kGrey);
+        }
+        text(dl, lx, ty, sc, ellipsize(toGame(it.label), sc, tagR - lx - tw), it.dim ? kGrey : kWhite);
         if (!tag.empty()) text(dl, tagR - textW(tag, sc * 0.9f), ty + 1 * u, sc * 0.9f, tag, on ? kGold : kDim);
         if (on && gArt.hand) {
             float hs = 40 * u, bob = std::sin(p.anim * 0.16f) * 2.5f * u;
@@ -1281,11 +1355,12 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
         dl->AddTriangleFilled(ImVec2(cx, y + 5 * u), ImVec2(cx - 6 * u, y - 1 * u), ImVec2(cx + 6 * u, y - 1 * u), kGold);
     }
     float ny = rowTop + vis * rowH + 8 * u;
-    if (!p.notes.empty()) dl->AddLine(ImVec2(x0 + 30 * u, ny - 3 * u), ImVec2(x1 - 30 * u, ny - 3 * u), IM_COL32(200, 190, 170, 90), std::max(1.f, u * 0.8f));
+    if (!p.notes.empty() || !help.empty()) dl->AddLine(ImVec2(x0 + 30 * u, ny - 3 * u), ImVec2(x1 - 30 * u, ny - 3 * u), IM_COL32(200, 190, 170, 90), std::max(1.f, u * 0.8f));
     for (size_t k = 0; k < p.notes.size(); k++) {
         std::string g = ellipsize(toGame(p.notes[k]), noteSc, x1 - x0 - 70 * u);
         text(dl, labelX - 6 * u, ny + k * noteH, noteSc, g, (int)k == p.warnNote ? kWarn : kDim);
     }
+    for (size_t k = 0; k < help.size(); k++) text(dl, labelX - 6 * u, ny + (p.notes.size() + k) * noteH, noteSc, help[k], kDim);
     {   /* button hints */
         std::vector<Hint> hs;
         for (auto& h : p.hints) hs.push_back({std::clamp(h.glyph, 0, 3), toGame(h.text)});
@@ -1302,6 +1377,7 @@ void fe10_gamemenu_message(const std::string& text_, int frames, bool warn) {
     float sc = u * 0.95f;
     std::string g = toGame(text_);
     float tw = textW(g, sc);
+    if (const float room = pb.w - 101 * u; tw > room) sc *= std::max(0.7f, room / tw * 0.99f), tw = textW(g, sc);   /* smaller before it is cut */
     float wU = std::min(tw / u + 90.f, pb.w / u - 30.f), hU = 22 + 24 + gFont.lineH * 0.95f + 14;
     float x0 = pb.ox + (pb.w - wU * u) * 0.5f, y0 = pb.oy + 40 * u;
     float a = std::min(1.f, std::min((frames + 1) / 6.f, 1.f));

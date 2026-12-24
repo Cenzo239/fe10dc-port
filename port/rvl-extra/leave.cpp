@@ -180,6 +180,7 @@ int fe10_leave_possible(void) {
     return gImage.empty() && !fe10_restart_leaving() && find(kGc) && (inChapter() || titleScreen() || fileMenuList());
 }
 int fe10_proc_running(uint32_t script) { return find(script) != nullptr; }   /* bot command "waitproc" */
+int fe10_leave_skipping(void) { return gSkip > 0 && gRounds >= kFadeRounds; }
 int fe10_leave_active(void) { return !gImage.empty(); }
 /* main loop, before the round of the game's processes */
 void fe10_leave_tick(void) {

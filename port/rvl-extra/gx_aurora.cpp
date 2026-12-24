@@ -64,6 +64,7 @@ static inline void* dlsym(void*, const char* name) { return (void*)GetProcAddres
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <thread>
 #include <set>
 #include <unordered_map>
 #include <vector>
@@ -448,6 +449,42 @@ void fe10_wgpipe_write(unsigned size, unsigned long long v) {
    capture is read back asynchronously, a few frames later) */
 extern "C" const char* fe10_lineup_shot_take(int* crop);   /* bmlineup.cpp: named, cropped captures */
 extern "C" void fe10_lineup_shot_written(void);
+/* pictures for the program itself (checkpointmenu.cpp), read back like the test shots but to memory */
+extern "C++" {
+struct PictureRequest { std::string key; void (*fn)(const std::string&, const uint8_t*, unsigned, unsigned); };
+static std::mutex gPictureLock;   /* its own: the menu windows run with gGfx held */
+static std::vector<PictureRequest> gPictureRequests;
+void fe10_gfx_request_picture(const std::string& key, void (*fn)(const std::string& key, const uint8_t* rgba, unsigned w, unsigned h)) {
+    std::lock_guard lk{gPictureLock};
+    if (gActive) gPictureRequests.push_back({key, fn});
+}
+static void pictures(int frame, bool drawn) {
+    static AuroraReadbackStream stream;
+    static PictureRequest now;
+    static u32 w, h;
+    static int pending = -1;
+    if (pending >= 0) {
+        std::vector<u32> px((size_t)w * h);
+        AuroraReadbackDest d{(u64)pending, px.data(), (u32)(px.size() * 4), GX_FALSE};
+        if (AuroraReadbackGet(stream, &d, 1) && d.found) {
+            std::thread([px = std::move(px), r = now, pw = w, ph = h] { r.fn(r.key, (const uint8_t*)px.data(), pw, ph); }).detach();
+            pending = -1;
+        } else if (frame - pending > 600) {
+            pending = -1;
+        }
+    }
+    if (pending >= 0 || !drawn) return;
+    {
+        std::lock_guard lk{gPictureLock};
+        if (gPictureRequests.empty()) return;
+        now = std::move(gPictureRequests.front());
+        gPictureRequests.erase(gPictureRequests.begin());
+    }
+    if (!stream) stream = AuroraReadbackCreateStream();
+    if (AuroraReadbackCaptureColor(stream, (u64)frame, &w, &h)) pending = frame;
+}
+
+}   /* extern "C++" */
 static void shots(int frame, bool drawn) {
     static const char* spec = getenv("FE10_SHOT");
     static AuroraReadbackStream stream;
@@ -615,7 +652,7 @@ void fe10_gfx_frame(void) {
     if (!gActive) return;
     static int sFrames;
     std::lock_guard lk{gGfx};
-    if (gInFrame) shots(sFrames, !gSkipping);
+    if (gInFrame) shots(sFrames, !gSkipping), pictures(sFrames, !gSkipping);
     if (!gSkipping) {
         gRendered++;
         /* The frame that opens next stays open while the map is taken down (below) and is the first one

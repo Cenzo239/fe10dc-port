@@ -41,6 +41,7 @@
 #include "fe10/update.h"
 #include "fe10/input.h"
 #include "fe10/rewind.h"
+#include "fe10/checkpoints.h"
 #include "fe10/gamemenu.h"
 
 #include <dolphin/gx.h>
@@ -797,7 +798,11 @@ void menu() {
             static int sScroll = getenv("FE10_MENU") && strcmp(getenv("FE10_MENU"), "rewind") == 0 ? 3 : 0;
             if (sScroll > 0 && --sScroll == 0) ImGui::SetScrollHereY(0.05f);
         }
-        if (header("Rewind")) fe10_rewind_menu();
+        if (header("Rewind and Checkpoints")) {
+            fe10_rewind_menu();
+            ImGui::Separator();
+            fe10_checkpoint_menu();
+        }
         /* FE10_MENU=2: start with the input page open (screenshots) */
         static bool sOpenInput = getenv("FE10_MENU") && atoi(getenv("FE10_MENU")) == 2;
         if (sOpenInput) ImGui::SetNextItemOpen(true, ImGuiCond_Once);
@@ -951,6 +956,7 @@ void fe10_mods_frame(void) {
     fe10_update_frame();   /* update.cpp: confirms a new version, installs a downloaded one */
     fe10_input_frame();
     gSceneFactor = fe10_gameplay_frame();
+    if (fe10_leave_skipping()) gSceneFactor = 8.f;   /* a checkpoint waits in black for the end of a battle */
     fe10_input_set_scene_speed(gSceneFactor);
     fe10_rewind_ui_frame(ui);
     fe10_saves_frame();

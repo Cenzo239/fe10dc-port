@@ -54,6 +54,7 @@ void fe10_checkpoint_frame(void);          /* once per frame, after fe10_rewind_
 void fe10_checkpoint_loaded(void);         /* restart.cpp: the dispatch has read the checkpoint */
 void fe10_checkpoint_failed(void);         /* leave.cpp: the place could not be left */
 int fe10_leave_possible(void);             /* leave.cpp: a chapter runs, or the title waits */
+int fe10_leave_skipping(void);   /* the picture is black and a battle or movie is being skipped */
 int fe10_leave_active(void);
 int fe10_checkpoint_loading(void);         /* 1: from the request until the map is back */
 

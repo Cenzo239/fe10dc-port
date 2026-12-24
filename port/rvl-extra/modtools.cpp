@@ -173,6 +173,30 @@ std::string pickFolder(const std::string& prompt) {
     return out;
 }
 
+}   /* namespace */
+/* for checkpointmenu.cpp; both block: call them off the game thread. "" = cancelled */
+std::string fe10_pick_folder(const std::string& prompt) { return pickFolder(prompt); }
+std::string fe10_pick_checkpoints(const std::string& prompt) {   /* several files, one path per line */
+    std::string out;
+#ifdef _WIN32
+    out = fe10_win_pick(prompt.c_str(), L"*.checkpoint");
+#elif defined(__APPLE__)
+    if (run({"/usr/bin/osascript", "-e", "set r to \"\"", "-e",
+             "repeat with f in (choose file with prompt \"" + prompt + "\" of type {\"checkpoint\"} with multiple selections allowed)", "-e",
+             "set r to r & POSIX path of f & linefeed", "-e", "end repeat", "-e", "r"}, &out) != 0) out.clear();
+#elif defined(FE10_HAVE_PORTAL)
+    static const SDL_DialogFileFilter kind[] = {{"Checkpoints", "checkpoint"}};
+    fe10_pick_result r = fe10_pick(SDL_FILEDIALOG_OPENFILE, prompt.c_str(), kind, 1, nullptr, "Import", true);
+    out = r.path;
+    if (r.failed) fprintf(stderr, "fe10: file dialog: no file chooser (xdg-desktop-portal)\n");
+#else
+    if (run({"zenity", "--file-selection", "--multiple", "--separator=\n", "--file-filter=*.checkpoint", "--title=" + prompt}, &out) != 0) out.clear();
+#endif
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
+    return out;
+}
+namespace {
+
 /* ---------------------------------------------------------------- battle model generator */
 std::mutex gGenMu;
 std::string gGenMsg;   /* last result ("" = none) */

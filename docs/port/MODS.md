@@ -321,6 +321,11 @@ settings `[map] hidden_items=on`, `FE10_TRACE_HIDDEN=1` (scripts, events, tile c
 `FE10_HID_TEST_SET=N` calls the script command `set` (fn_8009317C) for 埋宝２ at the N-th draw:
 the count drops 2 -> 1 and the veil at 11,11 is gone in the next frame (checked 2026-11-21).
 
+## Checkpoints (2026-12-24)
+
+Mod menu page "Rewind and Checkpoints", settings.ini `[checkpoints] enabled = on|off` (default off), `keys = on|off`
+(default on). Saves the running map as a file of its own. See [CHECKPOINTS.md](CHECKPOINTS.md).
+
 ## Rewind (2026-11-22)
 
 Menu section "Rewind", settings.ini `[rewind] enabled = on|off` (default off),

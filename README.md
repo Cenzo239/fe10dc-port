@@ -64,6 +64,7 @@ mod menu.
 | Arrow keys | move the map camera (directions in menus) |
 | C / E / M | next unit / unit status and help / map menu |
 | V / R / Tab | danger zone / rewind / turbo |
+| F5 / F9 | save a checkpoint / load the newest (when checkpoints are on) |
 | P / Q | conditions, skip / camera mode |
 | J L I K | turn and tilt the camera |
 | F11 | window / fullscreen |
@@ -80,6 +81,7 @@ the game plays like the original.
 Open the mod menu with **F1**, by holding **Select+Start** (Xbox View+Menu, PlayStation
 Create/Options), or from **Mod Settings** in the map menu.
 
+- **Checkpoints**: save at any moment of your turn and load it again later, even after closing the game; export and import as files
 - **Rewind** a turn or a single action, with a choice whether the RNG rerolls
 - **Restart** the chapter from the map menu: from its start, the base or the preparations
 - **Speed:** turbo, a separate speed for the enemy phase, faster battle animations, instant text

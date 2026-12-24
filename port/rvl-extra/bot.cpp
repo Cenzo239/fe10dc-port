@@ -6,6 +6,8 @@
    Script: one command per line, '#' comments.
      wait N                 idle N frames
      press MASK [HOLD] [AFTER]   hold MASK for HOLD reads (default 4), then idle AFTER frames (30)
+     key NAME               hold a key, mouse or controller button for 6 frames ("F5", "Return", "south"), like a
+                            real one: also in the mod menu, the rewind and the checkpoint window
      cursor X Y             move the map cursor to tile X,Y (d-pad; when it does not move, OK to
                             dismiss a dialog, up to 20 times)
      unit I                 move the cursor onto unit I (index into the unit table, 1-based)
@@ -77,6 +79,7 @@
 #include "fe10/rewind.h"
 #include "fe10/restart.h"
 #include "fe10/checkpoints.h"
+#include "fe10/input.h"
 #include <cmath>
 extern "C" void fe10_leave_dump(const char* label);
 extern "C" int fe10_proc_running(uint32_t script);
@@ -1394,6 +1397,12 @@ void step() {
             fprintf(stderr, "fe10-bot: process %08llx %s after %d frames (frame %d)\n", c.a, there ? "runs" : "did not come", gStepFrames, gFrame);
             next();
         } else if (c.b && gStepFrames % 60 == 0) press((uint32_t)c.b, 4);
+    } else if (c.op == "key") {   /* key NAME: like a real key or button (input.cpp), also in the port's windows */
+        if (gStepFrames == 1) {
+            fprintf(stderr, "fe10-bot: key %s (frame %d)\n", c.text.c_str(), gFrame);
+            fe10_input_sim_key(c.text.c_str(), 6);
+        }
+        if (gStepFrames >= 30) next();
     } else if (c.op == "cpsave") {   /* cpsave [TIMEOUT]: save a checkpoint at the next free cursor */
         if (fe10_checkpoint_ready()) {
             const int i = fe10_checkpoint_save(-1);

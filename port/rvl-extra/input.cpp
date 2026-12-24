@@ -34,6 +34,7 @@
    open the game gets nothing; controller input then drives Dear ImGui's gamepad navigation. */
 #include "fe10/input.h"
 #include "fe10/rewind.h"
+#include "fe10/checkpoints.h"
 #include "fe10/mods.h"
 #include "fe10/gamemenu.h"
 #include "fe10/setup.h"
@@ -99,7 +100,7 @@ const ActionInfo kActs[FE10_ACT_COUNT] = {
     {"menu", "Mod menu", "F1", "guide, back+start", "F1", "Opens and closes this menu."},
     {"texflip", "HD textures on/off", "F2", "", "F2", "Switches between the original and the HD textures."},
     {"fullscreen", "Fullscreen", "F11", "", "F11", "Switches between fullscreen and window."},
-    {"rewind", "Rewind", "R", "leftshoulder", "R", "Undoes your last actions on the map (page Rewind)."},
+    {"rewind", "Rewind", "R", "leftshoulder", "R", "Undoes your last actions on the map (page Rewind and Checkpoints)."},
     {"next_unit", "Next unit", "C", "righttrigger", "N", "Jumps to the next unit that can still act."},
     {"cam_left", "Turn camera left", "J", "rightx-", "J", kTurnHelp},
     {"cam_right", "Turn camera right", "L", "rightx+", "L", kTurnHelp},
@@ -112,6 +113,8 @@ const ActionInfo kActs[FE10_ACT_COUNT] = {
     {"pan_down", "Camera down", "Down", "", "", kPanHelp},
     {"pan_left", "Camera left", "Left", "", "", kPanHelp},
     {"pan_right", "Camera right", "Right", "", "", kPanHelp},
+    {"checkpoint_save", "Save checkpoint", "F5", "", "F5", "Saves a checkpoint (page Rewind and Checkpoints)."},
+    {"checkpoint_load", "Load checkpoint", "F9", "", "F9", "Loads the newest checkpoint at once, without asking."},
 };
 /* the order of the menu's list: what is used most comes first */
 const int kOrder[] = {
@@ -119,7 +122,7 @@ const int kOrder[] = {
     FE10_ACT_PLUS, FE10_ACT_CAM_MODE, FE10_ACT_UP, FE10_ACT_DOWN, FE10_ACT_LEFT, FE10_ACT_RIGHT,
     FE10_ACT_PAN_UP, FE10_ACT_PAN_DOWN, FE10_ACT_PAN_LEFT, FE10_ACT_PAN_RIGHT,
     FE10_ACT_CAM_LEFT, FE10_ACT_CAM_RIGHT, FE10_ACT_CAM_UP, FE10_ACT_CAM_DOWN,
-    FE10_ACT_TURBO, FE10_ACT_REWIND, FE10_ACT_MENU, FE10_ACT_FULLSCREEN, FE10_ACT_TEXFLIP, FE10_ACT_MINUS, FE10_ACT_HOME};
+    FE10_ACT_TURBO, FE10_ACT_REWIND, FE10_ACT_CHECKPOINT_SAVE, FE10_ACT_CHECKPOINT_LOAD, FE10_ACT_MENU, FE10_ACT_FULLSCREEN, FE10_ACT_TEXFLIP, FE10_ACT_MINUS, FE10_ACT_HOME};
 static_assert(sizeof kOrder / sizeof kOrder[0] == FE10_ACT_COUNT, "every action has a row");
 bool isPan(int a) { return a >= FE10_ACT_PAN_UP && a <= FE10_ACT_PAN_RIGHT; }
 
@@ -593,6 +596,10 @@ void evaluate() {
         case FE10_ACT_REWIND:
             if (rise && !menu) fe10_rewind_request();
             break;
+        case FE10_ACT_CHECKPOINT_SAVE:
+        case FE10_ACT_CHECKPOINT_LOAD:
+            if (rise && !menu) fe10_checkpoint_key(a == FE10_ACT_CHECKPOINT_LOAD);
+            break;
         case FE10_ACT_NEXT_UNIT:
             if (rise && !menu && !fe10_rewind_overlay_open()) gNextUnitReq++;
             break;
@@ -1005,7 +1012,30 @@ void fe10_input_event(const void* ev) {
 /* FE10_INPUT_SIM="F:NAME[:N];..." (tests without a keyboard/controller): from frame F, the input
    NAME (binding syntax: "Space", "Tab", "south", "leftx+", "Mouse Left") is held for N frames
    (default 10), as if it came from a real device (fake controller id 0x7FFF) */
+static std::string gSimKey;   /* the test driver's "key" command (bot.cpp, the same thread) */
+static int gSimFrames;
+void fe10_input_sim_key(const char* name, int frames) { gSimKey = name, gSimFrames = frames; }
+static void simulateBot(void) {
+    static In in;
+    static int left;
+    bool changed = false;
+    auto set = [&](bool on) {
+        changed = true;
+        if (in.kind == In::Key) gKey[in.code] = on;
+        else if (in.kind == In::MouseBtn) gMouse[in.code] = on;
+        else if (in.kind == In::PadBtn) gPads[0x7FFF].btn[in.code] = on;
+        if (on) gLastDev = in.kind == In::PadBtn ? DEV_PAD : DEV_KEYS, gLastPad = 0x7FFF;
+    };
+    if (left > 0 && --left == 0) set(false);
+    if (!gSimKey.empty()) {
+        if (left > 0) set(false), left = 0;
+        if (parseIn(gSimKey, in)) set(true), left = gSimFrames;
+        gSimKey.clear();
+    }
+    if (changed) evaluate();
+}
 static void simulate(int frame) {
+    simulateBot();
     static const char* spec = getenv("FE10_INPUT_SIM");
     static int left[32];
     static In ins[32];
@@ -1652,42 +1682,48 @@ void fe10_rows_controls(GRows& r) {
 }
 
 /* page "Button Bindings": every control with its inputs; Confirm opens "Change Control" */
+/* one control with its inputs; Confirm opens it on the page "Change Control" (gMtx held) */
+static GRow controlRow(int a) {
+    GRow g;
+    g.kind = GRow::Section;
+    g.label = kActs[a].label;
+    std::string v;
+    for (int col = 0; col < 2; col++)
+        for (const Chord& c : gBind[a][col]) v += (v.empty() ? "" : ", ") + chordName(c, true);
+    if (v.empty()) v = "-";
+    g.help = std::string(kActs[a].help) + " Now: " + v + ".";
+    if (!fe10_gamemenu_value_fits(v)) {   /* the first key and the first button, then as many as fit: "X, A / Cross +4" */
+        std::vector<std::string> in;
+        for (int col = 0; col < 2; col++)
+            for (const Chord& c : gBind[a][col]) in.push_back(chordName(c, true));
+        const size_t keys = gBind[a][0].size();
+        if (keys > 1 && keys < in.size()) std::rotate(in.begin() + 1, in.begin() + keys, in.begin() + keys + 1);
+        for (size_t n = in.size() - 1; n > 0; n--) {
+            v.clear();
+            for (size_t i = 0; i < n; i++) v += (i ? ", " : "") + in[i];
+            v += " +" + std::to_string(in.size() - n);
+            if (fe10_gamemenu_value_fits(v)) break;
+        }
+    }
+    g.names = {v};
+    g.act = [a] {
+        {
+            std::lock_guard lk2{gMtx};
+            gEdit = a;
+            gCapNote.clear();
+        }
+        fe10_gamemenu_go("Change Control");
+        fe10_gamemenu_select(kAddRow);
+    };
+    return g;
+}
+GRow fe10_input_control_row(int action) {
+    std::lock_guard lk{gMtx};
+    return controlRow(action);
+}
 void fe10_rows_bindings(GRows& r) {
     std::lock_guard lk{gMtx};
-    for (int a : kOrder) {
-        GRow g;
-        g.kind = GRow::Section;
-        g.label = kActs[a].label;
-        std::string v;
-        for (int col = 0; col < 2; col++)
-            for (const Chord& c : gBind[a][col]) v += (v.empty() ? "" : ", ") + chordName(c, true);
-        if (v.empty()) v = "-";
-        g.help = std::string(kActs[a].help) + " Now: " + v + ".";
-        if (!fe10_gamemenu_value_fits(v)) {   /* the first key and the first button, then as many as fit: "X, A / Cross +4" */
-            std::vector<std::string> in;
-            for (int col = 0; col < 2; col++)
-                for (const Chord& c : gBind[a][col]) in.push_back(chordName(c, true));
-            const size_t keys = gBind[a][0].size();
-            if (keys > 1 && keys < in.size()) std::rotate(in.begin() + 1, in.begin() + keys, in.begin() + keys + 1);
-            for (size_t n = in.size() - 1; n > 0; n--) {
-                v.clear();
-                for (size_t i = 0; i < n; i++) v += (i ? ", " : "") + in[i];
-                v += " +" + std::to_string(in.size() - n);
-                if (fe10_gamemenu_value_fits(v)) break;
-            }
-        }
-        g.names = {v};
-        g.act = [a] {
-            {
-                std::lock_guard lk2{gMtx};
-                gEdit = a;
-                gCapNote.clear();
-            }
-            fe10_gamemenu_go("Change Control");
-            fe10_gamemenu_select(kAddRow);
-        };
-        r.push_back(g);
-    }
+    for (int a : kOrder) r.push_back(controlRow(a));
     static uint64_t asked;
     GRow d = grow_action("Reset all controls", [] {
         const bool sure = asked && nowMs() - asked < 5000;
