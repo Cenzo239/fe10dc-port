@@ -1283,8 +1283,11 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
     if (p.fit)
         for (const GPopupItem& it : p.items)
             wU = std::max(wU, (std::max(textW(toGame(it.label), sc), textW(toGame(it.sub), subSc)) + textX) / u + 84);
-    if (p.fit) wU = std::min(wU, 600.f);
+    const std::string title = toGame(p.title);
+    float titleSc = u * 1.25f;
+    if (p.fit) wU = std::min(std::max(wU, textW(title, titleSc) / u + 76), 600.f);
     wU = std::min(wU, pb.w / u - 40.f);
+    if (const float tw = textW(title, titleSc), room = (wU - 60) * u; tw > room) titleSc *= room / tw;
     std::vector<std::string> help = p.help.empty() ? std::vector<std::string>{} : wrapText(toGame(p.help), noteSc, (wU - 70) * u);
     if (help.size() > 3) help.resize(3);
     const Tex* big = popupPicture(p, p.big);
@@ -1300,11 +1303,7 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
     dl->AddRectFilled(ImVec2(0, 0), ds, IM_COL32(0, 0, 0, (int)(70 * fade)));
     frame(dl, x0, y0, x1, y1, u);
     float titleY = y0 + 22 * u;
-    {
-        std::string t = toGame(p.title);
-        float tsc = u * 1.25f;
-        text(dl, (x0 + x1) * 0.5f - textW(t, tsc) * 0.5f, titleY, tsc, t, kGold);
-    }
+    text(dl, (x0 + x1) * 0.5f - textW(title, titleSc) * 0.5f, titleY, titleSc, title, kGold);
     float rowTop = titleY + titleH - 8 * u;
     dl->AddLine(ImVec2(x0 + 30 * u, rowTop - 4 * u), ImVec2(x1 - 30 * u, rowTop - 4 * u), IM_COL32(200, 190, 170, 90), std::max(1.f, u * 0.8f));
     auto shot = [&](const Tex* t, float px, float py, float w, float h) {

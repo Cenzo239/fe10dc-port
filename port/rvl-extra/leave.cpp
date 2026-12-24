@@ -89,6 +89,7 @@ constexpr uint32_t kGc = 0x803832E0, kAfterMap = 0x4E0, kFace = 0x80382918, kVis
 
 std::vector<uint8_t> gImage;   /* waits for the way out */
 int gRounds, gSkip, gTitle;
+bool gFromTitle;   /* the file menu is only passed through and stays black */
 
 bool trace() {
     static const bool t = getenv("FE10_TRACE_CHECKPOINTS") != nullptr;
@@ -144,6 +145,8 @@ void giveUp(const char* why) {
     fprintf(stderr, "fe10-checkpoint: could not leave: %s\n", why);
     gImage.clear();
     gRounds = gSkip = gTitle = 0;
+    if (gFromTitle) fn_800C835C(0, 0);
+    gFromTitle = false;
     fe10_checkpoint_failed();
 }
 bool fileMenuList() {   /* the main list waits for a choice */
@@ -156,13 +159,16 @@ Proc* titleScreen() {
     return p && p->cur - p->script >= 0x40 && p->cur - p->script <= 0x48 && !((uint8_t*)p)[0x55] ? p : nullptr;
 }
 void titleTick() {
+    if (gFromTitle && find(0x803887F8) && (fn_800C7F90() || !fn_800C7FA0())) fn_800C835C(1, 0);   /* instead of its fade in */
     if (Proc* p = titleScreen()) {   /* as + does (rN fn_8026B96C) */
         ((uint8_t*)p)[0x55] = 1;
         fn_800CD4A4(7);
         ((uint8_t*)p)[0x54] = 1;
         fn_80083DC4(p, 0);
+        gFromTitle = true;
     } else if (fileMenuList() && !fn_800C7F90()) {   /* as a loaded save does (rF fn_8019AEA8, state 0x1022) */
-        fn_800C835C(3, kFadeMs);
+        if (!gFromTitle) fn_800C835C(3, kFadeMs);
+        gFromTitle = false;
         fn_80252984(kFadeMs);
         fn_800CD4A4(0x1F);
         fn_80083B78(find(0x803887F8));
