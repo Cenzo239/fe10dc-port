@@ -5,6 +5,7 @@
    from the port. */
 #include "fe10/rewind.h"
 #include "fe10/restart.h"
+#include "fe10/checkpoints.h"
 #include "fe10/input.h"
 #include "fe10/mods.h"
 #include "fe10/gamemenu.h"
@@ -252,6 +253,7 @@ void fe10_rewind_ui_frame(int drawUi) {
     static bool sInit;
     if (!sInit) sInit = true, fe10_rewind_set_notify(notifyFromCore);
     fe10_rewind_frame();
+    fe10_checkpoint_frame();
     fe10_restart_ui_frame(drawUi);
     uint32_t now = fe10_input_actions();
     if (gSwallow && now == 0) gSwallow = false;

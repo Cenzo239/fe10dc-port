@@ -74,6 +74,7 @@ std::mutex gGfx;
 static unsigned long gPipeWrites, gBegins;
 static int gFrameNo;
 extern "C" u32 fe10_bot_buttons(int frame, u32* trig);   /* bot.cpp */
+extern "C" u32 fe10_leave_buttons(u32* trig);   /* leave.cpp */
 extern "C" bool fe10_bot_active(void);
 extern "C" bool fe10_bot_take_shot(void);
 namespace {
@@ -1076,7 +1077,9 @@ s32 fe10_KPADRead(s32 chan, KPADStatus* samples, s32 count) {
     /* FE10_BOT closed-loop test driver (bot.cpp) */
     if (chan == 0 && count > 0) {
         u32 t = 0;
-        u32 m = fe10_bot_buttons(gFrameNo, &t);
+        u32 m = fe10_bot_buttons(gFrameNo, &t), lt = 0;
+        m |= fe10_leave_buttons(&lt);
+        t |= lt;
         if (m) {
             if (n <= 0) {
                 memset(samples, 0, sizeof(KPADStatus));
