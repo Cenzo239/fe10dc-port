@@ -1015,6 +1015,8 @@ std::string fe10_mods_find_texture(const std::string& key, int cat) {
 
 extern "C" void fe10_mods_settings_changed(void) { gDirty = true; }
 extern "C" int fe10_present_aspect(void) { return presentAspect(); }
+/* graphics.black_borders: black instead of the ornamental side panels of the game's 4:3 scenes (rK fn_800D363C) */
+extern "C" int fe10_black_side_borders(void) { return fe10_setting_bool("graphics.black_borders", 0); }
 
 void fe10_rows_graphics(GRows& r) {
     r.push_back(grow_choice("Internal resolution", "graphics.resolution", {kResVals, kResVals + kNumRes},
@@ -1026,6 +1028,9 @@ void fe10_rows_graphics(GRows& r) {
     r.back().cur = fe10_aspect_setting() == FE10_ASPECT_16_9 ? 2 : fe10_aspect_setting() == FE10_ASPECT_4_3 ? 1 : 0;
     if ((fe10_aspect_setting() == FE10_ASPECT_16_9) != (fe10_aspect_boot() == FE10_ASPECT_16_9))
         r.push_back(grow_info("Switching 16:9 on/off takes effect after a restart.", true));
+    r.push_back(grow_toggle("Black side borders", "graphics.black_borders",
+                            "Conversations and other 4:3 scenes: black at the left and right instead of the "
+                            "ornamental panels (looks better on OLED screens). Only with 16:9."));
     r.push_back(grow_choice("Anti-aliasing", "graphics.msaa", {"1", "4"}, {"Off", "4x MSAA"},
                             "Smooths jagged edges of the 3D models (restart needed)."));
     r.push_back(grow_choice("Texture filter", "graphics.anisotropy", {"1", "4", "16"}, {"Bilinear", "4x aniso.", "16x aniso."},

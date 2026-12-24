@@ -193,6 +193,7 @@ frames. `FE10_SHOT` captures the EFB, which does not include the ImGui overlay.
 | `anisotropy` | `1`, `4`, `16` (default 16) | at start |
 | `vsync` | `on`, `off` (default off, as before) | live; turbo switches it off while active |
 | `aspect` | `16:9` (default: the game's own widescreen mode, docs/port/WIDESCREEN.md), `4:3` (pillarbox), `stretch` (fill the window, the old behaviour) | stretch/4:3 live, 16:9 on/off at start |
+| `black_borders` | `on`, `off` (default off): black instead of the ornamental side panels of 4:3 scenes in 16:9 (WIDESCREEN.md) | live |
 
 With MSAA on, Aurora has no asynchronous readback, so `FE10_SHOT` writes nothing; use
 `FE10_PRINT_WINID=1` and `screencapture -l <number>` (captures only the game window, with the

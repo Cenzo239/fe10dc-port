@@ -88,7 +88,7 @@ Create/Options), or from **Mod Settings** in the map menu.
 - **Mouse control** on the map and in menus, **keyboard controls** with your own keys
 - **Danger zone** for enemy ranges, next unit, hidden items
 - **Camera** on the right stick (turn and tilt), unit status on one button
-- **Graphics:** widescreen, higher resolution, MSAA, texture filtering
+- **Graphics:** widescreen, higher resolution, MSAA, texture filtering, black instead of ornamental side borders (for OLED screens)
 - **HD textures** (any Dolphin-format pack), **sharper font**, **button icons** for
   Xbox / PlayStation / Switch, **rounder map props**
 - **HD movies** from your own Blu-ray or your own WebM files, with English subtitles
