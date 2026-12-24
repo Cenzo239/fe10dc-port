@@ -124,16 +124,16 @@ void resetVm(uint8_t* vm) {   /* as rF fn_801D0B20 leaves it: no call waits */
 }
 /* A tutorial's script stands behind the chapter's, which sleeps ("cmbS"). The end of the chapter drops
    only the last one, so the chapter's would stay and the list would run in circles once it is loaded
-   again. As the game's own TutorialOut and ComebackFunc (Scripts/startup.cmb). */
+   again. As the game's own TutorialOut and ComebackFunc (Scripts/startup.cmb). Without a script behind
+   the sleeping one (the tutorial is just loading or ending) that one must stay. */
 void endTutorial() {
-    if (!lbl_804CB62C) return;
     for (const uint8_t* f = lbl_804CB6A0; f; f = at<const uint8_t>(*(const uint32_t*)(f + 0x1C)))
         if (f[3] == 'S') {
-            fn_800C3974();
+            if (*(const uint32_t*)(f + 0x1C)) fn_800C3974();
             fn_800C3B1C();
             break;
         }
-    fn_800A2C44("tut");
+    if (lbl_804CB62C) fn_800A2C44("tut");
 }
 void endProcesses(Proc* gc) {
     for (int i = 0; i < 0x100; i++) {
