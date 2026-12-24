@@ -1477,3 +1477,18 @@ extern "C" void fe10_prim_snap(float* q) {
     snapAxis(q, hx * p[1] * m[0], hx * (p[1] * m[3] + p[2] + 1.f) + vp[0] * sx);
     snapAxis(q + 1, hy * p[3] * m[5], hy * (p[3] * m[7] + p[4] - 1.f) + vp[1] * sy);
 }
+
+/* Depth under the sun, for its lens flare (rG fn_800A8CC0, the only GXPeekZ of the game). The value comes from a capture
+   of an earlier frame. Where the GPU cannot read depth back (4x MSAA), only the sun's position decides, as if nothing
+   stood in front of it. */
+extern "C" uint32_t fe10_peek_z(uint16_t x, uint16_t y) {
+    static AuroraReadbackStream stream;
+    static uint32_t last = 0xFFFFFF;
+    if (!gActive) return 0xFFFFFF;
+    if (!stream) stream = AuroraReadbackCreateStream();
+    AuroraReadbackDest d{0, &last, sizeof last, GX_FALSE};
+    AuroraReadbackGet(stream, &d, 1);
+    const AuroraReadbackPeekRequest rq{0, AURORA_READBACK_PEEK_Z, x, y};
+    if (!AuroraReadbackCapturePeeks(stream, &rq, 1)) last = 0xFFFFFF;
+    return last;
+}
