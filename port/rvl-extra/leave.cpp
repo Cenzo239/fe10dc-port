@@ -33,6 +33,8 @@ extern uint32_t lbl_804CB700;
 extern uint8_t* lbl_804CB6D4;     /* fader */
 extern int16_t lbl_804CB08C;
 extern uint8_t* lbl_804CB618;     /* the chapter's map while a scene or tutorial shows another one */
+extern void* lbl_804CB62C;        /* a tutorial's script file */
+extern uint8_t* lbl_804CB6A0;     /* first event script file; the next one is at +0x1C */
 }
 extern "C" void fe10_leave_dump(const char* label);
 namespace {
@@ -70,6 +72,9 @@ void fn_80083B78(Proc* p);                    /* end its loop */
 void fn_800CD4A4(int label);                  /* next label of the main process */
 void fn_800787E4(void);                       /* pop a heap */
 void fn_80079978(void* p);                    /* free */
+int fn_800C3974(void);                        /* CmFreeScript: drop the last event script */
+void fn_800C3B1C(void);                       /* CmWakeupScripts */
+int fn_800A2C44(const char* name);            /* CmbMessUnload */
 void fn_800C835C(int kind, int ms);           /* fade: 0 clear, 1 black, 2 from black, 3 to black */
 int fn_800C7F90(void);                        /* a fade runs */
 int fn_800C7FA0(void);                        /* black */
@@ -117,6 +122,19 @@ void resetVm(uint8_t* vm) {   /* as rF fn_801D0B20 leaves it: no call waits */
     memcpy(vm + 0x18, vm, 4);
     memset(vm + 0x1C, 0, 8);
 }
+/* A tutorial's script stands behind the chapter's, which sleeps ("cmbS"). The end of the chapter drops
+   only the last one, so the chapter's would stay and the list would run in circles once it is loaded
+   again. As the game's own TutorialOut and ComebackFunc (Scripts/startup.cmb). */
+void endTutorial() {
+    if (!lbl_804CB62C) return;
+    for (const uint8_t* f = lbl_804CB6A0; f; f = at<const uint8_t>(*(const uint32_t*)(f + 0x1C)))
+        if (f[3] == 'S') {
+            fn_800C3974();
+            fn_800C3B1C();
+            break;
+        }
+    fn_800A2C44("tut");
+}
 void endProcesses(Proc* gc) {
     for (int i = 0; i < 0x100; i++) {
         Proc* p = pool(i);
@@ -141,6 +159,7 @@ void endProcesses(Proc* gc) {
     fn_800C900C(0, 0);
     fn_800CDE60();
     fn_800C4348();
+    endTutorial();
     if (lbl_804CB618) {   /* the way back to the chapter's map is gone with its script; set, no cursor counts as free */
         fn_80079978(lbl_804CB618);
         lbl_804CB618 = nullptr;
