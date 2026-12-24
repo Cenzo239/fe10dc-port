@@ -210,7 +210,11 @@ void fe10_ClearEffect__Q44nw4r3snd6detail9AxManagerFQ34nw4r3snd6AuxBusi(void*, i
     std::lock_guard<std::mutex> g(snd::lock());
     snd::setBusEffect(bus, 0);
 }
-void fe10_SetOutputMode__Q44nw4r3snd6detail9AxManagerFQ34nw4r3snd10OutputMode(void*, int m) { gOutputMode = m; }
+void fe10_SetOutputMode__Q44nw4r3snd6detail9AxManagerFQ34nw4r3snd10OutputMode(void*, int m) {
+    std::lock_guard<std::mutex> g(snd::lock());
+    gOutputMode = m;   /* 0 stereo, 2 Dolby Pro Logic II (played as stereo), 3 mono */
+    snd::setMono(m == 3);
+}
 int fe10_GetOutputMode__Q44nw4r3snd6detail9AxManagerFv(void*) { return gOutputMode; }
 void fe10_PrepareReset__Q44nw4r3snd6detail9AxManagerFv(void*) {}
 

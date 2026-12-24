@@ -156,6 +156,7 @@ void setAmbient(Sound*, float vol, float pitch, float pan, float fx, float lpf);
    1 reverb, 2 chorus) */
 void setReverb(const void* reverbHiParam);
 void setChorus(const void* chorusParam);
+void setMono(bool on);
 void setBusEffect(int bus, int kind);
 void forEach(void (*fn)(Sound*, void*), void* ctx);
 void* userData(Sound*);
