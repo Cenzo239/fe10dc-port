@@ -32,6 +32,7 @@ extern int32_t lbl_804CBFF8;      /* depth of the sound group stack */
 extern uint32_t lbl_804CB700;
 extern uint8_t* lbl_804CB6D4;     /* fader */
 extern int16_t lbl_804CB08C;
+extern uint8_t* lbl_804CB618;     /* the chapter's map while a scene or tutorial shows another one */
 }
 extern "C" void fe10_leave_dump(const char* label);
 namespace {
@@ -68,6 +69,7 @@ void fn_80083DC4(Proc* p, int label);
 void fn_80083B78(Proc* p);                    /* end its loop */
 void fn_800CD4A4(int label);                  /* next label of the main process */
 void fn_800787E4(void);                       /* pop a heap */
+void fn_80079978(void* p);                    /* free */
 void fn_800C835C(int kind, int ms);           /* fade: 0 clear, 1 black, 2 from black, 3 to black */
 int fn_800C7F90(void);                        /* a fade runs */
 int fn_800C7FA0(void);                        /* black */
@@ -139,6 +141,10 @@ void endProcesses(Proc* gc) {
     fn_800C900C(0, 0);
     fn_800CDE60();
     fn_800C4348();
+    if (lbl_804CB618) {   /* the way back to the chapter's map is gone with its script; set, no cursor counts as free */
+        fn_80079978(lbl_804CB618);
+        lbl_804CB618 = nullptr;
+    }
     while (lbl_803CD868[3]) fn_800787E4();
 }
 void giveUp(const char* why) {
