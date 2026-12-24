@@ -57,11 +57,13 @@ struct Picture { std::string path; std::vector<uint8_t> png; };
 std::vector<Picture> gTaken;            /* for the game thread (gLock) */
 std::string gStatus;                    /* game thread */
 bool gStatusWarn;
+Clock::time_point gStatusUntil;          /* so long it stands in place of the help text, too */
 
 std::string plural(size_t n) { return std::to_string(n) + (n == 1 ? " checkpoint" : " checkpoints"); }
 void setStatus(const std::string& s, bool warn) {
     gStatus = s;
     gStatusWarn = warn;
+    gStatusUntil = Clock::now() + std::chrono::seconds(15);
     fprintf(stderr, "fe10-checkpoint: %s\n", s.c_str());
 }
 void notice(const std::string& s, bool warn) {
@@ -114,7 +116,8 @@ void doExport(const std::string& where) {
         std::vector<uint8_t> d;
         if (fe10_file_read(c.path, d, 4u << 20) && fe10_file_write((dir / fs::path(c.path).filename()).string(), d)) n++;
     }
-    const std::string to = dir.make_preferred().string();
+    fprintf(stderr, "fe10-checkpoint: export folder %s\n", dir.make_preferred().string().c_str());
+    const std::string to = "the new folder \"" + dir.filename().string() + "\"";   /* a whole path can be too wide for the page */
     if (n == list.size()) setStatus(plural(n) + " exported to " + to + ".", false);
     else setStatus("Only " + std::to_string(n) + " of " + plural(list.size()) + " could be written to " + to + ".", true);
 }
@@ -445,8 +448,14 @@ void fe10_rows_checkpoints(GRows& r) {
     add("Load Checkpoint...", openToLoad,
         "Closes this menu and opens the list. Possible at any time in a chapter, on the title screen and in the main menu.",
         any && fe10_checkpoint_can_load());
-    add("Export Checkpoints...", [] { ask(true); }, "Copies all your checkpoints into a new folder, one file each.", any && !gBusy);
-    add("Import Checkpoints...", [] { ask(false); }, "Adds checkpoint files, also from another computer or system. Your own checkpoints stay.", !gBusy);
+    /* the status line is the last one of the page, mostly out of sight: the result also takes the
+       place of the help text of these two rows, where the selection is */
+    const bool result = gBusy || (!gStatus.empty() && Clock::now() < gStatusUntil);
+    bool w;
+    const std::string status = result ? fe10_checkpoints_status(&w) : "";
+    add("Export Checkpoints...", [] { ask(true); }, result ? status.c_str() : "Copies all your checkpoints into a new folder, one file each.", any && !gBusy);
+    add("Import Checkpoints...", [] { ask(false); },
+        result ? status.c_str() : "Adds checkpoint files, also from another computer or system. Your own checkpoints stay.", !gBusy);
     add("Delete All Checkpoints...", [] { closeModMenu(), gWantAll = true; },
         "Closes this menu and asks before anything is deleted. A single one is deleted in the list (Load Checkpoint).", any && !gBusy);
     r.push_back(grow_toggle("Shortcuts", "checkpoints.keys",

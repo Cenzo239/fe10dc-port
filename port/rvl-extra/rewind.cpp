@@ -506,6 +506,8 @@ void noteAction() {
     gActTurn = turnNow();
 }
 
+const char kResumed[] = "Battle resumed";   /* first step of a map entered in the middle of a turn, last action not known */
+
 void takeSnapshot(uint64_t sig, uint64_t core) {
     Snap s;
     s.data.assign(kStreamSize, 0xFF);
@@ -544,7 +546,10 @@ void takeSnapshot(uint64_t sig, uint64_t core) {
         return;
     }
     s.action = (!gRing.empty() && gRing.back().turn == s.turn) ? gRing.back().action + 1 : 0;
-    if (gRing.empty()) s.what = s.turn <= 1 ? "Chapter start" : "Start of the turn";
+    if (gRing.empty() && gAct != "start") {   /* a loaded checkpoint or battle save (noteAction ran just before) */
+        s.action = 1;
+        s.what = gAct.empty() ? kResumed : gAct;
+    } else if (gRing.empty()) s.what = s.turn <= 1 ? "Chapter start" : "Start of the turn";
     else if (gRing.back().turn != s.turn) s.what = "Turn ended, enemy phase";
     else s.what = describe(gRing.back().units, s.units);
     char b[160];
@@ -746,7 +751,7 @@ int restoreTo(int i, bool force) {
     gLastSig = 0;
     gStable = 0;
     gRestored = true;
-    fe10_last_action_set(s.action ? s.what.c_str() : "start");
+    fe10_last_action_set(!s.action ? "start" : s.what == kResumed ? "" : s.what.c_str());
     {
         std::lock_guard lk{gUsesMu};
         loadUses();
