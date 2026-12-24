@@ -865,6 +865,7 @@ void fe10_mods_event(const void* ev) {
     (void)ev;   /* hotkeys (menu F1, texture flip F2) are input actions now (input.cpp) */
 }
 void fe10_mods_flip_textures(void) { gFlip = true; }
+int fe10_mods_msaa(void) { return gStartMsaa; }
 void fe10_mods_gfx_config(void* c) {
     AuroraConfig* cfg = (AuroraConfig*)c;
     gStartMsaa = fe10_setting_int("graphics.msaa", 1) >= 4 ? 4 : 1;

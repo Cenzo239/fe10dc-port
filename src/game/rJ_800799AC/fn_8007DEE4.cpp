@@ -1087,6 +1087,9 @@ void fn_800800D4(u32 type) {
 #endif
     c[4] = type;
     c[5] = size;
+#if TARGET_PC
+    c[6] = 0;   /* free byte: fe10_prim_over_hole */
+#endif
     F(c, 8) = 0.0f;
     *(int*)(c + 0xC) = -1;
 #if TARGET_PC

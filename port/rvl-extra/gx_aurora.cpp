@@ -20,6 +20,7 @@
 #include <unordered_set>
 #include <aurora/aurora.h>
 #include <aurora/event.h>
+#include <aurora/math.hpp>
 #include <dolphin/gx.h>
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/vi.h>
@@ -1432,4 +1433,47 @@ extern "C" void fe10_trace_fill(int x, int y, int lim, void* ra) {
     if (!on) return;
     Dl_info di{};
     fprintf(stderr, "fe10: fill f%d at %d,%d limit %d <- %s\n", gFrameNo, x, y, lim, dladdr(ra, &di) && di.dli_sname ? di.dli_sname : "?");
+}
+
+/* ---- eye and mouth sprites of portraits with MSAA (docs/port/P4_GFX.md "Dark lines across portraits") ----
+   A portrait has see-through holes and the sprites are drawn exactly over them. With MSAA a sprite covers a pixel at
+   its edge only in part, but the portrait's texture is read once, at the pixel's centre: there the hole, so the
+   background showed as a thin line. The edges of these sprites go to the pixel edges, the UVs along with them, so that
+   they cover exactly the pixels whose centre is inside, as without MSAA. */
+namespace aurora::vi {
+Vec2<uint32_t> configured_fb_size() noexcept;
+}
+/* the 2D command made last (rJ fn_8007DEE4.cpp CUR()) is such a sprite: free byte +6 of the command */
+extern "C" uint8_t* lbl_804CB5C0;
+extern "C" void fe10_prim_over_hole(void) {
+    const uint8_t* node = (const uint8_t*)fe10_p32(*(const uint32_t*)(lbl_804CB5C0 + 0xC));
+    ((uint8_t*)fe10_p32(*(const uint32_t*)(node + 4)))[6] = 1;
+}
+static const float* gPrimMtx;   /* 3x4 position matrix of the 2D node being drawn */
+extern "C" void fe10_prim_mtx(const float* m) { gPrimMtx = m; }
+/* one axis: positions q[0] and q[4], their UVs q[2] and q[6]; pixel = k * position + c */
+static void snapAxis(float* q, float k, float c) {
+    const float p0 = q[0], p1 = q[4], u0 = q[2], u1 = q[6];
+    if (k == 0.f || p0 == p1) return;
+    const float n0 = (std::ceil(k * p0 + c - 0.5f) - c) / k, n1 = (std::ceil(k * p1 + c - 0.5f) - c) / k;
+    if (std::fabs(k * (n1 - n0)) < 0.5f) return;   /* thinner than a pixel */
+    const float du = (u1 - u0) / (p1 - p0);
+    q[0] = n0, q[4] = n1;
+    q[2] = u0 + (n0 - p0) * du, q[6] = u1 + (n1 - p1) * du;
+}
+/* q: x0 y0 u0 v0 x1 y1 u1 v1 */
+extern "C" void fe10_prim_snap(float* q) {
+    if (!gActive || !gPrimMtx || fe10_mods_msaa() <= 1) return;
+    const float* m = gPrimMtx;
+    float p[7], vp[6];
+    GXGetProjectionv(p);
+    GXGetViewportv(vp);
+    if (p[0] == 0.f || m[1] != 0.f || m[4] != 0.f) return;   /* perspective or rotated */
+    const AuroraWindowSize ws = aurora_get_window_size();
+    const auto fb = aurora::vi::configured_fb_size();
+    if (!fb.x || !fb.y) return;
+    const float sx = (float)ws.fb_width / fb.x, sy = (float)ws.fb_height / fb.y;
+    const float hx = vp[2] / 2 * sx, hy = -vp[3] / 2 * sy;
+    snapAxis(q, hx * p[1] * m[0], hx * (p[1] * m[3] + p[2] + 1.f) + vp[0] * sx);
+    snapAxis(q + 1, hy * p[3] * m[5], hy * (p[3] * m[7] + p[4] - 1.f) + vp[1] * sy);
 }
