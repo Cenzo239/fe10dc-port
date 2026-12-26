@@ -26,6 +26,8 @@ Dialogs (CFUserNotification, from a helper thread): for a whole save file first 
 saves, or one of its used slots, each with chapter, difficulty, play time and battle save), then
 for one slot **into which slot** (the current six slots are listed). Both say that the current saves
 are backed up first and that the game restarts.
+On Windows and Linux the list is part of an SDL message box (`listAlert`): every entry is a line of the
+text and has its own button ("All saves", "Slot 1" ...).
 
 What is written:
 - **All saves:** the file as is. Every used block must pass its CRC (else: refused, import the good

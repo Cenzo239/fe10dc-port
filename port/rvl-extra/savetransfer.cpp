@@ -35,6 +35,10 @@
 #include "fe10/update.h"
 
 #include <imgui.h>
+#if defined(_WIN32) || defined(__linux__)
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_messagebox.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -81,7 +85,6 @@
 #endif
 #if defined(__linux__)
 #include <dlfcn.h>
-#include <SDL3/SDL_messagebox.h>
 #include "fe10/filedialog.h"
 #endif
 
@@ -788,6 +791,42 @@ std::string pickFile(bool save, const std::string& prompt, const std::string& de
 #endif
 }
 
+#if defined(_WIN32) || defined(__linux__)
+/* message box with a list to choose from (the popup of the macOS alert): every entry is a line of the
+   text and has its own button, named by the part before ":" or " (". Returns 0 and *pick = the entry,
+   1 = Cancel, -1 = closed or no box */
+int listAlert(const std::string& title, const std::string& msg, const char* cancel, const std::vector<std::string>& items, int* pick,
+              int def, bool caution) {
+    constexpr int kCancel = 1000;
+    std::string text = msg;
+    std::vector<std::string> names;
+    for (auto& it : items) {
+        text += "\n" + it;
+        names.push_back(it.substr(0, std::min(it.find(':'), it.find(" ("))));
+    }
+    def = std::clamp(def, 0, (int)items.size() - 1);
+    std::vector<SDL_MessageBoxButtonData> bt;
+    for (int i = 0; i < (int)names.size(); i++)
+        bt.push_back({i == def ? SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT : 0u, i, names[i].c_str()});
+    bt.push_back({SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, kCancel, cancel});
+    SDL_MessageBoxData d = {};
+    d.flags = (caution ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION) | SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT;
+    d.title = title.c_str();
+    d.message = text.c_str();
+    d.numbuttons = (int)bt.size();
+    d.buttons = bt.data();
+    int r = -1;
+    if (!SDL_ShowMessageBox(&d, &r)) {
+        fprintf(stderr, "fe10-saves: no message box: %s\n", SDL_GetError());
+        return -1;
+    }
+    if (r == kCancel) return 1;
+    if (r < 0 || r >= (int)items.size()) return -1;
+    if (pick) *pick = r;
+    return 0;
+}
+#endif
+
 #if defined(__APPLE__) && !defined(FE10_IOS)
 CFStringRef cf(const std::string& s) { return CFStringCreateWithCString(nullptr, s.c_str(), kCFStringEncodingUTF8); }
 /* alert with up to 3 buttons and an optional popup list; returns the button (0..2, -1 closed) and
@@ -849,32 +888,22 @@ int alert(const std::string& title, const std::string& msg, const char* b0, cons
 int alert(const std::string& title, const std::string& msg, const char* b0, const char* b1, const char* b2 = nullptr,
           const std::vector<std::string>* popup = nullptr, int* pick = nullptr, int def = 0, bool caution = false) {
     (void)b0;
-    std::string text = msg;
-    if (popup && !popup->empty()) {
-        int sel = std::clamp(def, 0, (int)popup->size() - 1);
-        if (pick) *pick = sel;
-        text += "\n\nSelected: " + (*popup)[sel];
-    }
+    if (popup && !popup->empty()) return listAlert(title, msg, b1, *popup, pick, def, caution);
     UINT flags = (caution ? MB_ICONWARNING : MB_ICONINFORMATION);
     if (!b1) flags |= MB_OK;
     else if (b2) flags |= MB_YESNOCANCEL;
     else flags |= MB_OKCANCEL;
-    int r = MessageBoxA(nullptr, text.c_str(), title.c_str(), flags);
+    int r = MessageBoxA(nullptr, msg.c_str(), title.c_str(), flags);
     if (r == IDOK || r == IDYES) return 0;
     if (r == IDNO) return 2;
     if (r == IDCANCEL) return 1;
     return -1;
 }
 #elif defined(__linux__)
-/* SDL message box: buttons as given; a popup list is shown as text with its default chosen (as on Windows) */
+/* SDL message box: buttons as given; a popup list goes to listAlert */
 int alert(const std::string& title, const std::string& msg, const char* b0, const char* b1, const char* b2 = nullptr,
           const std::vector<std::string>* popup = nullptr, int* pick = nullptr, int def = 0, bool caution = false) {
-    std::string text = msg;
-    if (popup && !popup->empty()) {
-        int sel = std::clamp(def, 0, (int)popup->size() - 1);
-        if (pick) *pick = sel;
-        text += "\n\nSelected: " + (*popup)[sel];
-    }
+    if (popup && !popup->empty()) return listAlert(title, msg, b1, *popup, pick, def, caution);
     SDL_MessageBoxButtonData bt[3];
     int n = 0;
     bt[n++] = {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, b0};
@@ -883,7 +912,7 @@ int alert(const std::string& title, const std::string& msg, const char* b0, cons
     SDL_MessageBoxData d = {};
     d.flags = caution ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION;
     d.title = title.c_str();
-    d.message = text.c_str();
+    d.message = msg.c_str();
     d.numbuttons = n;
     d.buttons = bt;
     int r = -1;
@@ -946,6 +975,16 @@ void askExportSlot(int i) {
                                  "Radiant Dawn Slot " + std::to_string(i + 1) + " " + stamp() + ".rdsave");
         if (!p.empty()) post({Job::ExportSlot, i, -1, -1, p});
     });
+}
+
+/* the line above the entries where the list is part of the message (listAlert) */
+std::string listHead(const char* t) {
+#ifdef __APPLE__
+    (void)t;
+    return "";
+#else
+    return std::string("\n\n") + t;
+#endif
 }
 
 std::string slotLine(int i, const std::string& t) { return "Slot " + std::to_string(i + 1) + ": " + t; }
@@ -1011,7 +1050,7 @@ void askImport(const std::string& given = {}) {
             int pick = 0;
             std::string here;
             for (int i = 0; i < 6; i++) here += "\n" + slotLine(i, mine[i]);
-            int b = alert("Import saves", "What do you want to import from this " + s.what + "?\n\nYour saves now:" + here,
+            int b = alert("Import saves", "What do you want to import from this " + s.what + "?\n\nYour saves now:" + here + listHead("In the file:"),
                           "Continue", "Cancel", nullptr, &items, &pick);
             if (b != 0) return;
             from = map[std::clamp(pick, 0, (int)map.size() - 1)];
@@ -1030,7 +1069,7 @@ void askImport(const std::string& given = {}) {
         int pick = def;
         int b = alert("Import into which slot?",
                       "Import: " + slotText(s.save(from), s.susp(from)) +
-                          "\n\nThe slot you choose is replaced (with its battle save)." + safe,
+                          "\n\nThe slot you choose is replaced (with its battle save)." + safe + listHead("Your saves now:"),
                       "Import", "Cancel", nullptr, &items, &pick, def, true);
         if (b != 0) return;
         to = std::clamp(pick, 0, 5);
