@@ -353,14 +353,16 @@ bool openWasapi() {
     auto pCoInitEx = (CoInitExFn)GetProcAddress(ole, "CoInitializeEx");
     auto pCoCreate = (CoCreateFn)GetProcAddress(ole, "CoCreateInstance");
     auto pCoUninit = (CoUninitFn)GetProcAddress(ole, "CoUninitialize");
-    if (!pCoInitEx || !pCoCreate || !pCoUninit) return false;
+    using CoFreeFn = void(WINAPI*)(LPVOID);
+    auto pCoFree = (CoFreeFn)GetProcAddress(ole, "CoTaskMemFree");
+    if (!pCoInitEx || !pCoCreate || !pCoUninit || !pCoFree) return false;
 
     std::mutex mu;
     std::condition_variable cv;
     bool ready = false;
     bool ok = false;
 
-    std::thread([pCoInitEx, pCoCreate, pCoUninit, &mu, &cv, &ready, &ok]() {
+    std::thread([pCoInitEx, pCoCreate, pCoUninit, pCoFree, &mu, &cv, &ready, &ok]() {
         HRESULT hrCo = pCoInitEx(nullptr, COINIT_MULTITHREADED);
         bool didCo = SUCCEEDED(hrCo);
         IMMDeviceEnumerator* en = nullptr;
@@ -454,6 +456,21 @@ bool openWasapi() {
             return;
         }
 
+        /* another default device was chosen in Windows while `dev` still works: asked once a second */
+        ULONGLONG checked = GetTickCount64();
+        auto defaultChanged = [&]() {
+            if (GetTickCount64() - checked < 1000) return false;
+            checked = GetTickCount64();
+            IMMDevice* now = nullptr;
+            LPWSTR a = nullptr, b = nullptr;
+            bool other = SUCCEEDED(en->GetDefaultAudioEndpoint(eRender, eConsole, &now)) && now && SUCCEEDED(now->GetId(&a)) &&
+                         SUCCEEDED(dev->GetId(&b)) && a && b && wcscmp(a, b) != 0;
+            if (a) pCoFree(a);
+            if (b) pCoFree(b);
+            if (now) now->Release();
+            return other;
+        };
+
         while (!gQuit.load()) {
             if (useEvent && ev) {
                 WaitForSingleObject(ev, 20);
@@ -462,14 +479,15 @@ bool openWasapi() {
             }
             if (gQuit.load()) break;
             UINT32 pad = 0;
-            if (FAILED(client->GetCurrentPadding(&pad))) {
+            const bool lost = FAILED(client->GetCurrentPadding(&pad));
+            if (lost || defaultChanged()) {
                 /* the device is gone (headphones off, monitor off, other format). Without a device the mixer keeps
                    real time by itself, so movies go on; the new default device is opened as soon as there is one */
                 gDevice.store(false);
                 closeClient();
-                fprintf(stderr, "fe10-snd: sound device lost\n");
-                while (!gQuit.load()) {
-                    for (int i = 0; i < 25 && !gQuit.load(); i++) Sleep(20);
+                fprintf(stderr, lost ? "fe10-snd: sound device lost\n" : "fe10-snd: another default sound device\n");
+                for (bool wait = lost; !gQuit.load(); wait = true) {
+                    for (int i = 0; wait && i < 25 && !gQuit.load(); i++) Sleep(20);
                     if (gQuit.load() || openClient()) break;
                     closeClient();
                 }
