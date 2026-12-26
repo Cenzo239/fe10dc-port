@@ -199,15 +199,18 @@ void recordOfCheckpoint() {
 }
 /* The game's save slot a checkpoint goes on with: the next Battle Save is written there without a
    question, so it must not be a slot with another playthrough. The checkpoint's own slot if it
-   still holds this playthrough, else another one that does, else an empty one. */
+   still holds this playthrough, else another one that does, else an empty one, else one without a
+   Battle Save of its own. */
 int saveSlotFor(uint64_t pt, int own) {
     std::vector<uint8_t> d = readFile(std::filesystem::path(fe10_nand_data_dir()) / "FE10_US.dat");
     if (d.size() < 0x4000 + 12 * kSlot) return own;
     int state[6];   /* 0 = empty, 1 = this playthrough, 2 = another one */
+    bool battle[6] = {};
     for (int i = 0; i < 6; i++) {
         state[i] = 0;
         for (int k = 0; k < 2; k++) {
             const uint8_t* p = d.data() + 0x4000 + (size_t)(i + 6 * k) * kSlot;
+            if (k && !memcmp(p, "FE10ADAT", 8)) battle[i] = true;
             if (!memcmp(p, "FE10ADAT", 8)) state[i] = std::max(state[i], be64(p + 0x10) == pt ? 1 : 2);
         }
     }
@@ -215,6 +218,9 @@ int saveSlotFor(uint64_t pt, int own) {
     for (int want = 1; want >= 0; want--)
         for (int i = 0; i < 6; i++)
             if (state[i] == want) return i;
+    if (own >= 0 && own < 6 && !battle[own]) return own;
+    for (int i = 0; i < 6; i++)
+        if (!battle[i]) return i;
     return own;
 }
 
