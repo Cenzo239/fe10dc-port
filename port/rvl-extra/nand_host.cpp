@@ -164,12 +164,13 @@ std::string backupSaves(const std::string& nandRoot, const char* why, bool force
         if (ce || !sameFile(f, dst / f.filename())) {
             whole = false;
             fprintf(stderr, "fe10: save backup of %s FAILED (%s)\n", f.string().c_str(), ce.message().c_str());
+            fs::remove(dst / f.filename(), ec);   /* no half copy */
         }
     }
     if (!whole) {   /* an incomplete copy never pushes out an older, whole one */
-        if (!ok) return dst.string();
-        *ok = false;   /* the caller stops: tried again, each attempt would leave a folder */
-        fs::remove_all(dst, ec);
+        if (ok) *ok = false;   /* the caller stops */
+        else if (fs::exists(dst / "FE10_US.dat", ec)) return dst.string();   /* the saves themselves are in it */
+        fs::remove_all(dst, ec);   /* worth nothing, and it would count among the 60 */
         return {};
     }
     fprintf(stderr, "fe10: save backup %s (%zu files)\n", dst.string().c_str(), files.size());
@@ -289,7 +290,8 @@ bool askRetry(const std::string& msg) {
    jobs start again on NAND_BUSY; after 5 s of that the player is asked. */
 std::chrono::steady_clock::time_point gBusySince;
 bool gBusy = false;
-int32_t busy(const std::string& path, const std::string& why) {
+int32_t busy(std::string path, const std::string& why) {
+    for (size_t k; (k = path.find("/./")) != std::string::npos;) path.erase(k, 2);   /* NAND paths keep "./" */
     auto now = std::chrono::steady_clock::now();
     if (!gBusy) {
         gBusy = true;

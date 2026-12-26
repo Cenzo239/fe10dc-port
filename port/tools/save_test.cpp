@@ -2,11 +2,14 @@
  * card_host.cpp) without the game or its data.
  *
  *   clang++ -std=c++20 -O1 -Iport/include port/tools/save_test.cpp port/rvl-extra/nand_host.cpp \
- *       port/rvl-extra/card_host.cpp -o save_test        (add -static on Windows)
+ *       port/rvl-extra/card_host.cpp -o save_test
+ *       (add -static on Windows, -framework CoreFoundation on macOS, -lSDL3 on Linux)
  *   save_test WORK                                       WORK: a scratch folder, emptied
  *
  * Part 1 saves four times the way the game does (safe open, write, safe close), reads each one back,
  * deletes and creates. Part 2 imports a made-up Path of Radiance save twice, removes it, imports again.
+ * An empty save file counts as missing; one that cannot be read (macOS, Linux: no permission) is busy (-3),
+ * never missing, and is not deleted; no backup folder without the save file is left behind.
  * On Windows another "program" keeps taking the files for 0.5 s at a time meanwhile. */
 #include <atomic>
 #include <chrono>
@@ -24,6 +27,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 namespace fs = std::filesystem;
 
@@ -32,6 +37,7 @@ extern "C" {
 const char* fe10_user_dir(void) { return gWork.c_str(); }
 void fe10_cloud_init(const char*) {}
 void fe10_cloud_saved(const char*) {}
+__attribute__((noreturn)) void fe10_exit_now(void) { exit(3); }   /* "Quit" in nand_host.cpp's message */
 int32_t NANDCreate(const char*, uint8_t, uint8_t);
 int32_t NANDDelete(const char*);
 int32_t NANDSafeOpen(const char*, void*, uint8_t, void*, uint32_t);
@@ -44,6 +50,13 @@ int fe10_por_remove(void);
 }
 static int gFail, gPass;
 #define CHECK(c) do { if (c) gPass++; else { gFail++; fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #c); } } while (0)
+
+/* the game starts again on NAND_RESULT_BUSY (few tries: after 5 s nand_host.cpp asks the player) */
+template <class F> static int32_t busyRetry(F fn) {
+    int32_t r = fn();
+    for (int i = 0; i < 3 && r == -3; i++) r = fn();
+    return r;
+}
 
 /* holds path without sharing for 0.5 s, again and again */
 struct Holder {
@@ -103,19 +116,48 @@ int main(int argc, char** argv) {
             CHECK(NANDSafeOpen(name, info, 2, nullptr, 0) == 0);
             CHECK(NANDWrite(info, d.data(), (uint32_t)d.size()) == (int32_t)d.size());
             CHECK(NANDSafeClose(info) == 0);
-            CHECK(NANDSafeOpen(name, info, 1, nullptr, 0) == 0);
+            CHECK(busyRetry([&] { return NANDSafeOpen(name, info, 1, nullptr, 0); }) == 0);
             CHECK(NANDRead(info, r.data(), (uint32_t)r.size()) == (int32_t)r.size());
             CHECK(NANDSafeClose(info) == 0);
             CHECK(r == d);
         }
         char where[512];
         CHECK(fe10_nand_backup("test", where, sizeof where) == 1 && where[0]);
-        CHECK(NANDDelete(name) == 0);
+        CHECK(busyRetry([&] { return NANDDelete(name); }) == 0);
     }
     CHECK(NANDDelete(name) == -12);
     int left = 0;
     for (auto& e : fs::directory_iterator((nand + name).substr(0, (nand + name).rfind('/')), ec)) (void)e, left++;
     CHECK(left == 0);
+
+    CHECK(NANDCreate(name, 0, 0) == 0);
+    CHECK(NANDSafeOpen(name, info, 1, nullptr, 0) == -12);   /* empty */
+#ifndef _WIN32
+    if (geteuid() != 0) {   /* root may read everything */
+        const std::string file = nand + name;
+        auto backups = [&] {
+            int n = 0;
+            for (auto& e : fs::directory_iterator(work / "save_backups", ec)) (void)e, n++;
+            return n;
+        };
+        CHECK(NANDSafeOpen(name, info, 2, nullptr, 0) == 0);
+        CHECK(NANDWrite(info, d.data(), (uint32_t)d.size()) == (int32_t)d.size());
+        CHECK(NANDSafeClose(info) == 0);
+        const int before = backups();
+        fs::permissions(file, fs::perms::none, ec);
+        CHECK(NANDSafeOpen(name, info, 1, nullptr, 0) == -3);
+        CHECK(NANDSafeOpen(name, info, 2, nullptr, 0) == -128);
+        CHECK(NANDDelete(name) == -3);
+        CHECK(fs::file_size(file, ec) == d.size());
+        CHECK(backups() == before);
+        fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write, ec);
+        CHECK(NANDSafeOpen(name, info, 1, nullptr, 0) == 0);
+        CHECK(NANDRead(info, r.data(), (uint32_t)r.size()) == (int32_t)r.size());
+        CHECK(NANDSafeClose(info) == 0);
+        CHECK(r == d);
+    }
+#endif
+    CHECK(NANDDelete(name) == 0);
 
     std::vector<uint8_t> g(0x40 + 19 * 0x2000);
     memcpy(g.data(), "GFEE01", 6);
