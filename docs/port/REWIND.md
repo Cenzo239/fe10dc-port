@@ -171,8 +171,9 @@ loaded the demo state into the chapter. Now no snapshot is taken and no rewind i
 
 ## Open points
 
-- Other map objects in the list (villages, breakable walls, ballistae, traps) are restored as
-  data; their look was not checked.
+- All other map objects of the list (ruins, burnt supplies, pits, light barriers, broken walls) are undone and
+  then set by the game's own load function (`fn_80138FF8`). Seen in the game: types 6, 0x0C, 0x21, 0x25, 0x26;
+  not seen: 0x12, 0x13, 0x24, 0x27, 0x28, 0x29.
 - A camera re-centred by the rewind can sit a fraction of a tile off from where it was.
 - An army 3 (other) acting on its own was not tested.
 - Rewinding during the enemy phase or with a unit selected is not possible by design (the

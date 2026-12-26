@@ -41,9 +41,17 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <algorithm>
 #include <utility>
 #include <vector>
 
+/* map objects (syncScenery) */
+extern "C" { void fn_80065FB0(void*, int); void fn_801CA2C4(uint8_t*); void fn_801CA3E4(void*, int); void fn_801CA3DC(uint8_t*, uint8_t); void fn_801CA49C(void*, int);
+void fn_8013E530(int, int, int, void*); int fn_8013599C(void*, int, int, uint32_t, uint32_t, void**); void fn_80138FF8(void*); }
+extern "C" { extern int lbl_804CA7B4, lbl_804CA7B8, lbl_804CA6FC, lbl_804CA700, lbl_804CA340, lbl_804CA344; }
+/* state of the game's sort (which of equal AI units acts first): without it the same action does not give the
+   same enemy phase. The original saves none of it */
+static int* const kSortState[6] = {&lbl_804CA7B4, &lbl_804CA7B8, &lbl_804CA6FC, &lbl_804CA700, &lbl_804CA340, &lbl_804CA344};
 extern "C" {
 extern uintptr_t fe10_win;
 extern uint8_t lbl_803D9A58[];   /* rJ process pool: 0x100 x 0xB0 (script +0, cur +4, Wii addresses) */
@@ -149,6 +157,7 @@ struct Snap {
     std::vector<uint8_t> data;
     uint8_t flagNames[kFlagNamesSize];
     uint16_t rng[3];
+    int sort[6];
     uint64_t sig;
     uint64_t core;   /* signature(true) */
     int turn;
@@ -337,7 +346,7 @@ uint64_t signature(bool core) {
         }
     return h;
 }
-/* the open doors, roofs and chests of the map object list, as x | y << 8 | type << 16 */
+/* the entries of the map object list (doors, chests, ruins, burnt supplies, light barriers ...), as x | y << 8 | type << 16 */
 std::vector<uint32_t> openScenery() {
     std::vector<uint32_t> v;
     uint32_t list = *(const uint32_t*)lbl_803CB770;
@@ -353,32 +362,58 @@ std::vector<uint32_t> openScenery() {
     if (!list || n <= 0 || n > 0x80) return v;
     const uint8_t* t = (const uint8_t*)(fe10_win + list);
     for (int i = 0; i < n; i++, t += 8)
-        if (t[2] == 0x21 || t[2] == 0x22 || t[2] == 0x23) v.push_back(t[0] | t[1] << 8 | (uint32_t)t[2] << 16);
+        v.push_back(t[0] | t[1] << 8 | (uint32_t)t[2] << 16);
     return v;
 }
-/* after the stream put the object list back: bring the 3D objects (door leaves, roofs, chest
-   lids) and the terrain they block to the restored state. The Instant* commands do it for doors
-   and roofs (and fix the passability); a chest only needs its lid animation put back. */
+/* what the map objects of the list look like: undo every entry that is gone, then let the game apply the
+   list as after a load (rL fn_80138FF8, which also makes the models of light barriers and marks) */
+void dropTrapModels() {
+    uint32_t list = *(const uint32_t*)lbl_803CB770;
+    int n = *(const int32_t*)(lbl_803CB770 + 4);
+    for (int i = 0; list && i < n && i < 0x80; i++) fn_80065FB0((uint8_t*)(fe10_win + list) + i * 8, 0);
+}
+void undoEntry(void* m, uint32_t k) {
+    int x = (int8_t)(k & 0xFF), y = (int8_t)(k >> 8 & 0xFF), type = (int)(k >> 16);
+    auto at = [&](int with, int without) { return (uint8_t*)fn_80135800(m, x, y, with, without); };
+    uint8_t* e = nullptr;
+    switch (type) {
+    case 0x21: fn_800DD940(x, y); break;
+    case 0x22: fn_800DDF54(x, y); break;
+    case 0x23: if ((e = at(0x200, 0x410))) fn_801CAA24(e, nullptr, 3); break;
+    case 0x24: if ((e = at(0x40000, 0x10))) fn_801CA2C4(e); break;
+    case 0x25:
+        if ((e = at(0x800, 0x20000))) fn_801CA3E4(e, 1), fn_801CA3DC(e, 0xFF);
+        if ((e = at(0x20000, 0))) fn_801CA2C4(e), fn_801CA3E4(e, 0);
+        break;
+    case 0x26: if ((e = at(0x800, 0x10))) fn_801CA49C(e, 0); break;
+    case 0x27: if ((e = at(0x10000, 0))) fn_801CA2C4(e), fn_801CA49C(e, 0); break;
+    case 0x28: if ((e = at(0x200, 0x10))) fn_801CA2C4(e); break;
+    case 0x29: if ((e = at(0x80000, 0x10))) fn_801CA3E4(e, 1); break;
+    case 6: fn_8013E530(x, y, 0, nullptr); break;
+    case 0x13: if ((e = at(0x40000000, 0x10))) fn_801CA3E4(e, 0); break;
+    case 0x12: {
+        void* l[16];
+        int n = fn_8013599C(m, x, y, 0x1004200, 0x10, l);
+        for (int i = 0; i < n && i < 16; i++) fn_801CA2C4((uint8_t*)l[i]), fn_801CA3E4(l[i], 1);
+        break;
+    }
+    default: return;
+    }
+    if (getenv("FE10_TRACE_REWIND")) fprintf(stderr, "fe10-rewind: scenery %#x undone at %d,%d (%p)\n", type, x, y, (void*)e);
+}
 void syncScenery(const std::vector<uint32_t>& before) {
+    void* m = fn_8013B9A8();
+    if (!m) return;
     std::vector<uint32_t> after = openScenery();
-    auto has = [](const std::vector<uint32_t>& v, uint32_t k) {
-        for (uint32_t e : v) if (e == k) return true;
-        return false;
-    };
-    auto apply = [](uint32_t k, bool open) {
-        int x = (int8_t)(k & 0xFF), y = (int8_t)(k >> 8 & 0xFF), type = (int)(k >> 16);
-        if (type == 0x21) open ? fn_800DD7C4(x, y) : fn_800DD940(x, y);
-        else if (type == 0x22) open ? fn_800DDE60(x, y) : fn_800DDF54(x, y);
-        else if (void* m = fn_8013B9A8())
-            if (void* e = fn_80135800(m, x, y, 0x200, 0x410)) fn_801CAA24(e, nullptr, open ? 4 : 3);
-        if (getenv("FE10_TRACE_REWIND"))
-            fprintf(stderr, "fe10-rewind: scenery %s %s at %d,%d\n", type == 0x21 ? "door" : type == 0x22 ? "roof" : "chest",
-                    open ? "opened" : "closed", x, y);
-    };
+    uint8_t* list = (uint8_t*)(fe10_win + *(const uint32_t*)lbl_803CB770);
+    int32_t& n = *(int32_t*)(lbl_803CB770 + 4);
+    const int n0 = n;
+    std::vector<uint8_t> keep(list, list + (size_t)n0 * 8);
     for (uint32_t k : before)
-        if (!has(after, k)) apply(k, false);
-    for (uint32_t k : after)
-        if (!has(before, k)) apply(k, true);
+        if (std::find(after.begin(), after.end(), k) == after.end()) undoEntry(m, k);
+    memcpy(list, keep.data(), keep.size());   /* the commands above change entries (a wall's hp) */
+    n = n0;
+    fn_80138FF8(m);
 }
 int turnNow() { return *(const int16_t*)(lbl_803CAB38 + 0x12); }
 
@@ -526,6 +561,7 @@ void takeSnapshot(uint64_t sig, uint64_t core) {
     }
     s.data.resize(used + 0x40);
     memcpy(s.rng, lbl_804CB5D0, sizeof s.rng);
+    for (int k = 0; k < 6; k++) s.sort[k] = *kSortState[k];
     memcpy(s.flagNames, lbl_803CAB38 + kFlagNames, kFlagNamesSize);
     s.sig = sig;
     s.core = core;
@@ -537,6 +573,7 @@ void takeSnapshot(uint64_t sig, uint64_t core) {
         Snap& top = gRing.back();
         top.data.swap(s.data);
         memcpy(top.rng, s.rng, sizeof s.rng);
+        memcpy(top.sort, s.sort, sizeof s.sort);
         memcpy(top.flagNames, s.flagNames, kFlagNamesSize);
         top.sig = sig;
         top.units = std::move(s.units);
@@ -730,6 +767,7 @@ int restoreTo(int i, bool force) {
        being offered. The names of the snapshot go back instead; the bits come from the stream. */
     fn_8012D78C();
     std::vector<uint32_t> scenery = openScenery();
+    dropTrapModels();
     MemStream r{};
     fn_8008A48C(&r, s.data.data());
     fn_8024C434(&r);
@@ -742,6 +780,7 @@ int restoreTo(int i, bool force) {
     fn_8012D620();
     fn_8012D908();
     if (fe10_rewind_same_rng()) memcpy(lbl_804CB5D0, s.rng, sizeof s.rng);
+    for (int k = 0; k < 6; k++) *kSortState[k] = s.sort[k];
     fn_800620A8(lbl_803CAB38, floorf(cx), floorf(cy));   /* takes the tile, adds 0.5 itself */
     fn_8012FF30();
     restoreMusic(s);

@@ -45,6 +45,9 @@
 #include <filesystem>
 #include <system_error>
 
+extern "C" { extern int lbl_804CA7B4, lbl_804CA7B8, lbl_804CA6FC, lbl_804CA700, lbl_804CA340, lbl_804CA344; }
+/* state of the game's sort, see rewind.cpp; in the header at 0x36 as value + 5 (0 = an older file) */
+static int* const kSortState[6] = {&lbl_804CA7B4, &lbl_804CA7B8, &lbl_804CA6FC, &lbl_804CA700, &lbl_804CA340, &lbl_804CA344};
 extern "C" {
 extern uintptr_t fe10_win;
 extern uint8_t lbl_803CAB38[];   /* GameData: +0x10 chapter, +0x12 turn */
@@ -67,6 +70,7 @@ bool gScanned;
 void (*gOnSaved)(const std::string&);
 enum { IDLE, REQUESTED, ENTERED } gState;   /* ENTERED: the dispatch has read it, wait for the free cursor */
 uint16_t gRng[3];
+uint8_t gSort[6];
 std::string gAction;   /* of the loaded checkpoint */
 
 bool trace() {
@@ -280,6 +284,7 @@ int fe10_checkpoint_save(int replace) {
     wr32(&d[0x24], (uint32_t)c.time);
     for (int i = 0; i < 3; i++) d[0x28 + 2 * i] = (uint8_t)(lbl_804CB5D0[i] >> 8), d[0x29 + 2 * i] = (uint8_t)lbl_804CB5D0[i];
     memcpy(&d[0x30], "RFEE01", 6);
+    for (int i = 0; i < 6; i++) d[0x36 + i] = (uint8_t)(*kSortState[i] + 5);
     memcpy(&d[0x40], c.title.data(), c.title.size());
     memcpy(&d[0x80], c.action.data(), c.action.size());
     d.insert(d.end(), image.begin(), image.end());
@@ -309,6 +314,7 @@ bool fe10_checkpoint_load(int i) {
         return false;
     }
     for (int k = 0; k < 3; k++) gRng[k] = (uint16_t)(d[0x28 + 2 * k] << 8 | d[0x29 + 2 * k]);
+    for (int k = 0; k < 6; k++) gSort[k] = d[0x36 + k];
     gAction = c.action;
     fprintf(stderr, "fe10-checkpoint: loading %s\n", gList[i].path.c_str());
     gState = REQUESTED;
@@ -381,6 +387,7 @@ void fe10_checkpoint_frame(void) {
     fe10_last_action_set(gAction.c_str());
     /* the option belongs to Rewind: while that is off, a hidden setting must not reroll */
     if (!fe10_rewind_enabled() || fe10_rewind_same_rng()) memcpy(lbl_804CB5D0, gRng, sizeof gRng);
+    for (int i = 0; i < 6; i++) *kSortState[i] = gSort[i] >= 1 && gSort[i] <= 9 ? gSort[i] - 5 : -4;
     fprintf(stderr, "fe10-checkpoint: on the map again, rng %04x %04x %04x\n", lbl_804CB5D0[0], lbl_804CB5D0[1], lbl_804CB5D0[2]);
 }
 }  // extern "C"
