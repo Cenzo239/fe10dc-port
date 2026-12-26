@@ -62,6 +62,12 @@ jobs:
           cmake --version
           ninja --version
           python --version
+      - name: Save files while another program holds them (save_test.cpp)
+        if: inputs.variant == 'core'
+        run: |
+          clang++ -std=c++20 -O1 -static -Iport/include port/tools/save_test.cpp port/rvl-extra/nand_host.cpp \
+            port/rvl-extra/card_host.cpp -o save_test.exe
+          ./save_test.exe "$RUNNER_TEMP/save_test"
       - name: Aurora checkout and patches
         if: inputs.variant == 'gfx'
         run: |
