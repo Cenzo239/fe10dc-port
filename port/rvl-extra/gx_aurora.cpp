@@ -640,7 +640,40 @@ static unsigned long gRendered, gSkipped, gCopies, gCopiesDropped;
 extern "C" bool fe10_bot_shot_pending(void);
 extern "C" bool fe10_lineup_shot_pending(void);
 extern "C" int fe10_gfx_skipping(void) { return gSkipping; }
+/* On the Wii an EFB copy lands in main memory. Aurora keeps it as a GPU texture under that address
+   and binds it for every later texture object there, for ever; but the game frees such buffers and
+   loads other textures into them (an old piece of screen in the HP circle of a battle). So a mark is
+   written where the Wii writes the pixels: once something else is there, the copy is dropped. */
+static std::unordered_set<uintptr_t> gCopyDest;
+static void copyMark(uintptr_t d, u32 m[4]) {
+    for (u32 i = 0; i < 4; i++) m[i] = 0x45464200u ^ (u32)d ^ (i * 0x9E3779B9u);
+}
+static bool copyAlive(uintptr_t d) {
+    u32 m[4];
+    copyMark(d, m);
+    return memcmp((const void*)d, m, sizeof m) == 0;
+}
+static void copyDropStale(uintptr_t d) {
+    auto it = gCopyDest.find(d);
+    if (it == gCopyDest.end() || copyAlive(d)) return;
+    GXDestroyCopyTex((void*)d);
+    gCopyDest.erase(it);
+}
+static void copyNote(uintptr_t d) {
+    static unsigned n;
+    if (n++ % 50 == 0)   /* old ones: frees their GPU memory */
+        for (auto it = gCopyDest.begin(); it != gCopyDest.end();)
+            if (*it != d && !copyAlive(*it)) {
+                GXDestroyCopyTex((void*)*it);
+                it = gCopyDest.erase(it);
+            } else ++it;
+    u32 m[4];
+    copyMark(d, m);
+    memcpy((void*)d, m, sizeof m);
+    gCopyDest.insert(d);
+}
 extern "C" void fe10_GXCopyTex(void* dest, GXBool clear) {
+    copyNote((uintptr_t)dest);
     gCopies++;
     if (gSkipping) gCopiesDropped++;
     GXCopyTex(dest, clear);
@@ -1039,6 +1072,7 @@ void fe10_GXLoadTexObj(void* o, GXTexMapID id) {
     }
     GXTexObj* t = tex(o);
     texRefresh(t);
+    copyDropStale((uintptr_t)GXGetTexObjData(t));
     GXLoadTexObj(t, id);
 }
 GXBool fe10_GXGetTexObjMipMap(const void* o) { return GXGetTexObjMipMap(texc(o)); }
