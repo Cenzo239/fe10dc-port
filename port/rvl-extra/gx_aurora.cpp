@@ -74,6 +74,7 @@ std::mutex gGfx;
 }
 static unsigned long gPipeWrites, gBegins;
 static int gFrameNo;
+extern "C" __attribute__((noreturn)) void fe10_exit_now(void);   /* os_rvl.cpp */
 extern "C" u32 fe10_bot_buttons(int frame, u32* trig);   /* bot.cpp */
 extern "C" u32 fe10_leave_buttons(u32* trig);   /* leave.cpp */
 extern "C" bool fe10_bot_active(void);
@@ -771,8 +772,8 @@ void fe10_gfx_frame(void) {
         fprintf(stderr, "fe10: FE10_QUIT_FRAME %d reached\n", sFrames);
         renderSkipReport(sFrames);
         fe10_wgpipe_report();
-        fflush(stderr);
-        _exit(0);
+        fflush(NULL);
+        fe10_exit_now();
     }
     if (getenv("FE10_TRACE_FRAMES") && sFrames % 60 == 0)
         fprintf(stderr, "fe10: aurora frame %d (pipe writes %lu, GXBegin %lu, arrays %lu/%lu)\n", sFrames, gPipeWrites, gBegins, gArrNew, gArrSets);

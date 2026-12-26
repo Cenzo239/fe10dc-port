@@ -316,6 +316,8 @@ struct HThread {
     bool detached;
     bool exited = false;      /* host thread called pthread_exit / exited custom stack */
     bool recycled = false;    /* its window stack went to a newer thread */
+    bool cancelled = false;   /* OSCancelThread by another thread: waitCpu ends the host thread */
+    bool inPoke = false;      /* inside preemptHandler (signal context) */
     HQueue* waitq;
     void* stack;
     size_t stackSize;
@@ -426,7 +428,21 @@ void handTo(HThread* n) {
 
 /* wait until this thread owns the CPU again. Called with gCpu held. */
 void waitCpu(HThread* self) {
-    while (gCur != self) osCondWait(&self->cv, &gCpu);
+    while (gCur != self) {
+        osCondWait(&self->cv, &gCpu);
+        /* OSCancelThread: end the host thread, so that its window stack is used again (the movie player
+           cancels its three threads after every movie: 12 MB each time, "window full" after about 38).
+           Not out of a signal handler: there it stays parked, as before */
+        if (self->cancelled && !self->inPoke && gCur != self) {
+            self->exited = true;
+            osMutexUnlock(&gCpu);
+#if defined(_WIN32) && defined(__x86_64__)
+            fe10_win64_exit_stack(&self->winCtx);
+#else
+            pthread_exit(NULL);
+#endif
+        }
+    }
     gIntrEnabled = self->intr;
     self->state = ST_RUNNING;
     mirror(self);
@@ -678,7 +694,9 @@ void preemptHandler(int, siginfo_t*, void* uc) {
     return;
 #endif
     int e = errno;
+    self->inPoke = true;
     poll();
+    self->inPoke = false;
     errno = e;
 }
 #ifdef __linux__
@@ -996,6 +1014,14 @@ extern "C" __attribute__((weak)) void fe10_snd_output_stop(void);
 extern "C" __attribute__((weak)) void fe10_builds_quit(void);
 extern "C" __attribute__((weak)) void fe10_update_clean_exit(void);
 #endif
+/* End the process at once. Windows: _exit (ExitProcess) first ends all other threads wherever they are and
+   then runs the unload code of every DLL; the graphics driver's can wait there for a lock such a thread held */
+extern "C" __attribute__((noreturn)) void fe10_exit_now(void) {
+#ifdef _WIN32
+    TerminateProcess(GetCurrentProcess(), 0);
+#endif
+    _exit(0);
+}
 [[noreturn]] static void quitClean(void) {
     /* modtools.cpp: temporary disc files. Before the CPU is taken: a game thread stopped inside its
        lock would hold it for good */
@@ -1007,7 +1033,7 @@ extern "C" __attribute__((weak)) void fe10_update_clean_exit(void);
     }
     if (fe10_snd_output_stop) fe10_snd_output_stop();
     fflush(NULL);
-    _exit(0);
+    fe10_exit_now();
 }
 
 void fe10_os_run_main(int (*fn)(void)) {
@@ -1198,13 +1224,17 @@ void OSCancelThread(void* thread) {
     HThread* t = H(thread);
     if (!t) return;
     if (t == tSelf) exitThread(NULL);
-    /* another thread: it never runs again (its host thread stays parked) */
+    /* another thread: it never runs again; its host thread ends in waitCpu */
     if (t->waitq) {
         auto& v = t->waitq->t;
         for (size_t i = 0; i < v.size(); i++) if (v[i] == t) { v.erase(v.begin() + i); break; }
     }
     t->state = ST_MORIBUND;
     mirror(t);
+    if (t->started && !t->exited) {
+        t->cancelled = true;
+        osCondSignal(&t->cv);
+    }
     wakeAll(side(gJoin, thread));
 }
 int32_t OSDisableScheduler(void) { return gSchedDisabled++; }
@@ -1212,7 +1242,7 @@ int32_t OSEnableScheduler(void) { return gSchedDisabled--; }
 void OSSleepTicks(int64_t ticks) {
     HThread* self = tSelf;
     uint8_t* alarm = new uint8_t[0x30];
-    HQueue q;
+    HQueue& q = *new HQueue;   /* not on the stack: the alarm of a cancelled thread can still fire */
     static std::unordered_map<uintptr_t, HQueue*> sSleepQ;
     /* interrupts off while the map changes: the alarm callback reads it from interrupt context,
        and the preemption signal can land in this (inlined libc++) code, which lies outside the
@@ -1240,6 +1270,7 @@ void OSSleepTicks(int64_t ticks) {
     sSleepQ.erase((uintptr_t)alarm);
     OSRestoreInterrupts(lvl);
     delete[] alarm;
+    delete &q;
 }
 /* OSSetIdleFunction(fn, param, stack, size): the idle thread runs at the lowest priority */
 void* OSSetIdleFunction(void (*fn)(void*), void* param, void* stack, uint32_t size) {
