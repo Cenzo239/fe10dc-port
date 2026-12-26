@@ -334,6 +334,15 @@ int32_t lookup(const char* path) {
         auto it = gVirtual.find(p);
         return it == gVirtual.end() ? -1 : (int32_t)it->second;
     }
+    if (const char* b = strrchr(path, '/'); b && !strncmp(b, "/bat_", 5)) {   /* battle stances of a unit (fe10_bm_motion): next to the folder's own files */
+        std::string p = path[0] == '/' ? path + 1 : path;
+        for (unsigned char c : p)
+            if (c >= 0x80) { p = fe10_dvd_host_name(p); break; }
+        fe10_battle_models_touch(p);
+        std::lock_guard<std::mutex> g(gDvdMu);
+        auto it = gVirtual.find(p);
+        return it == gVirtual.end() ? -1 : (int32_t)it->second;
+    }
     uint32_t dir = *path == '/' ? 0 : gCurDir;
     const char* p = path;
     while (*p) {

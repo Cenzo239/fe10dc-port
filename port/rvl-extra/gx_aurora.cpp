@@ -515,6 +515,43 @@ static void pictures(int frame, bool drawn) {
 }
 
 }   /* extern "C++" */
+/* attack films (bmlineup.cpp): every other frame of the running game, so several captures are on their
+   way at once (a stream only keeps its latest one) */
+extern "C" bool fe10_film_take(char* name, size_t n, int* crop);
+static void filmShots(int frame, bool drawn) {
+    struct Slot { AuroraReadbackStream s; u32 w, h; int at = -1; int crop[4]; char name[160]; };
+    static Slot slot[10];
+    static int lost;
+    for (Slot& c : slot) {
+        if (c.at < 0) continue;
+        std::vector<u32> px((size_t)c.w * c.h);
+        AuroraReadbackDest d{(u64)c.at, px.data(), (u32)(px.size() * 4), GX_FALSE};
+        if (AuroraReadbackGet(c.s, &d, 1) && d.found) {
+            u32 x0 = 0, y0 = 0, cw = c.w, ch = c.h;
+            if (c.crop[2] > 0) x0 = (u32)c.crop[0], y0 = (u32)c.crop[1], cw = std::min<u32>((u32)c.crop[2], c.w - x0), ch = std::min<u32>((u32)c.crop[3], c.h - y0);
+            std::string path = std::string(getenv("FE10_SHOT_DIR") ? getenv("FE10_SHOT_DIR") : ".") + "/" + c.name + ".ppm";
+            if (FILE* f = fopen(path.c_str(), "wb")) {
+                fprintf(f, "P6\n%u %u\n255\n", cw, ch);
+                std::vector<u8> row((size_t)cw * 3);
+                for (u32 y = y0; y < y0 + ch; y++) {
+                    for (u32 x = 0; x < cw; x++) memcpy(&row[x * 3], &px[(size_t)y * c.w + x0 + x], 3);
+                    fwrite(row.data(), 1, row.size(), f);
+                }
+                fclose(f);
+            }
+            c.at = -1;
+        }
+    }
+    int crop[4];
+    char name[160];
+    if (!drawn || !fe10_film_take(name, sizeof name, crop)) return;
+    for (Slot& c : slot) {
+        if (c.at >= 0) continue;
+        if (!c.s) c.s = AuroraReadbackCreateStream();
+        if (AuroraReadbackCaptureColor(c.s, (u64)frame, &c.w, &c.h)) { c.at = frame, memcpy(c.crop, crop, sizeof crop), strcpy(c.name, name); return; }
+    }
+    fprintf(stderr, "fe10-film: %s lost (%d)\n", name, ++lost);
+}
 static void shots(int frame, bool drawn) {
     static const char* spec = getenv("FE10_SHOT");
     static AuroraReadbackStream stream;
@@ -523,6 +560,7 @@ static void shots(int frame, bool drawn) {
     static std::string pendName;
     static int pendCrop[4];
     if (!spec && !fe10_bot_active()) return;
+    filmShots(frame, drawn);
     if (!stream) stream = AuroraReadbackCreateStream();
     if (pending >= 0) {
         std::vector<u32> px((size_t)w * h);

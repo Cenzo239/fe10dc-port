@@ -154,6 +154,8 @@ if want models; then
   rm -rf "$T"; mkdir -p "$T"
   only=(); [[ -n "${FE10_MODELS_ONLY:-}" ]] && only=(--only "$FE10_MODELS_ONLY")   # (tests: a few models)
   "$PY" tools/mods/battle_retarget.py "$T/motions" --files "$FILES" "${only[@]}" >/dev/null
+  "$PY" tools/mods/battle_stances.py "$T/motions" --files "$FILES" >/dev/null
+  "$PY" tools/mods/battle_attacks.py "$T/motions" --files "$FILES" >/dev/null
   cat > "$T/mod.ini" <<INI
 [mod]
 name = Battle Models: Map Animations

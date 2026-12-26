@@ -7,4 +7,4 @@
 font	sharp-font	2	93f4d713e5273920a1de29d5cf77a1b693b73c8980260a8ae7ae449213e924f3	2:Regular/textures/fonts/tex1_256x256_9ffc242518097e75_0.png	sharp letters for the Ancient Language
 icons	button-icons	1	08eef363cd118ace8597cc2c8cd3397cf791f9f93e6c0c30620f50e7a1c24915	-	-
 props	refined-props	1	e37ae8692ad294b1aa8bbab0d049c8379979b653e70915baa03f9f1cfdf348b8	-	-
-models	battle-models	2	71ef8a55f40098fe0bbfd31244a88676494c81b718c97e920550917621a20d5a	2:motions/magef/move_1.ga	better movement for Ilyana, Danved, Naesala, Vika and others
+models	battle-models	3	71ef8a55f40098fe0bbfd31244a88676494c81b718c97e920550917621a20d5a	2:motions/magef/move_1.ga	units stand, run and attack like in battle where it looks better
