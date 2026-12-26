@@ -1538,7 +1538,7 @@ void fadeIn(Sound* s, int frames) {
 }
 
 bool isPaused(Sound* s) { return s && !s->dead && s->pauseFlag; }
-void setVolume(Sound* s, float v, int frames) { if (s) s->ext.set(std::max(0.0f, v), frames); }
+void setVolume(Sound* s, float v, int frames) { if (s) s->ext.set(std::clamp(v, 0.0f, 1.0f), frames); }   /* limits: 0x802A2F5C */
 void setPitch(Sound* s, float v) { if (s) s->extPitch = v; }
 void setPan(Sound* s, float v) { if (s) s->extPan = v; }
 void setSurroundPan(Sound* s, float v) { if (s) s->extSurround = v; }
