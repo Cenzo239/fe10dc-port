@@ -5,6 +5,7 @@
    on save in its original order; keys the menu does not know are kept, so a newer build's
    settings survive an older build. Accessed as "section.key". */
 #include "fe10/mods.h"
+#include "fe10/replacefile.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -78,7 +79,7 @@ std::string fromAnsi(const std::string& s) {
 void loadLocked() {
     gLoaded = true;
     gEntries.clear();
-    FILE* f = fopen(path().c_str(), "r");
+    FILE* f = fe10::openFile(path(), "r");
     if (!f) return;
     char buf[1024];
     std::string sec = "general";
@@ -144,7 +145,7 @@ int fe10_settings_save(void) {
     std::lock_guard lk{gMu};
     mkdirs(fe10_user_dir());
     std::string tmp = path() + ".tmp";
-    FILE* f = fopen(tmp.c_str(), "w");
+    FILE* f = fe10::openFile(tmp, "w");
     if (!f) return 0;
     fprintf(f, "; fe10_host settings (written by the game; edit while it is not running)\n");
     std::vector<std::string> secs;
@@ -161,18 +162,14 @@ int fe10_settings_save(void) {
     bool ok = !ferror(f);
     ok &= fclose(f) == 0;
     if (!ok) return 0;   /* disk full: keep the old file */
-#ifdef _WIN32
-    return MoveFileExA(tmp.c_str(), path().c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
-#else
-    return rename(tmp.c_str(), path().c_str()) == 0;
-#endif
+    return !fe10::replaceFile(tmp, path());
 }
 /* a copy of settings.ini as it is on disk, next to it; 0 = not copied */
 int fe10_settings_backup(const char* suffix) {
     std::lock_guard lk{gMu};
-    FILE* a = fopen(path().c_str(), "rb");
+    FILE* a = fe10::openFile(path(), "rb");
     if (!a) return 0;
-    FILE* b = fopen((path() + suffix).c_str(), "wb");
+    FILE* b = fe10::openFile(path() + suffix, "wb");
     bool ok = b != nullptr;
     char buf[4096];
     for (size_t n; b && (n = fread(buf, 1, sizeof buf, a)) > 0;) ok &= fwrite(buf, 1, n, b) == n;

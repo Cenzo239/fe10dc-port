@@ -32,6 +32,7 @@
    FE10_TRACE_CHECKPOINTS=1 logs. */
 #include "fe10/checkpoints.h"
 #include "fe10/mods.h"
+#include "fe10/replacefile.h"
 #include "fe10/restart.h"
 #include "fe10/rewind.h"
 
@@ -194,7 +195,7 @@ int store(const std::vector<uint8_t>& d, const Checkpoint& head) {
 }
 /* the part before the picture */
 bool readBody(const std::string& path, std::vector<uint8_t>& out) {
-    FILE* f = fopen(path.c_str(), "rb");
+    FILE* f = fe10::openFile(path, "rb");
     if (!f) return false;
     out.resize(kHead + kSlot + 4);
     out.resize(fread(out.data(), 1, out.size(), f));
@@ -208,7 +209,7 @@ bool fe10_file_read(const std::string& path, std::vector<uint8_t>& out, size_t l
     std::error_code ec;
     const uintmax_t n = fs::file_size(fs::path(path), ec);
     if (ec || n > limit) return false;
-    FILE* f = fopen(path.c_str(), "rb");
+    FILE* f = fe10::openFile(path, "rb");
     if (!f) return false;
     out.resize((size_t)n);
     const bool ok = fread(out.data(), 1, out.size(), f) == out.size();
@@ -216,16 +217,14 @@ bool fe10_file_read(const std::string& path, std::vector<uint8_t>& out, size_t l
     return ok;
 }
 bool fe10_file_write(const std::string& path, const std::vector<uint8_t>& d) {
-    std::error_code ec;
     const fs::path p(path), t(path + ".tmp");
-    FILE* f = fopen(t.string().c_str(), "wb");
+    FILE* f = fe10::openFile(t.string(), "wb");
     if (!f) return false;
     bool ok = fwrite(d.data(), 1, d.size(), f) == d.size();
     ok = fflush(f) == 0 && ok;
     ok = fclose(f) == 0 && ok;
-    if (ok) fs::rename(t, p, ec);
-    if (!ok || ec) {
-        fs::remove(t, ec);
+    if (!ok || fe10::replaceFile(t, p)) {
+        fe10::removeFile(t);
         return false;
     }
     return true;
@@ -320,8 +319,7 @@ bool fe10_checkpoint_load(int i) {
 }
 bool fe10_checkpoint_delete(int i) {
     if (i < 0 || i >= (int)fe10_checkpoints().size()) return false;
-    std::error_code ec;
-    if (!fs::remove(fs::path(gList[i].path), ec) && ec) return false;
+    if (fe10::removeFile(gList[i].path)) return false;
     fprintf(stderr, "fe10-checkpoint: deleted %s\n", gList[i].path.c_str());
     gList.erase(gList.begin() + i);
     return true;

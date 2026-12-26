@@ -8,12 +8,11 @@
    -12 NOEXISTS, -6 EXISTS, -8 INVALID, -128 FATAL); reads/writes return the byte count.
    Asynchronous calls complete before they return (the callback runs synchronously; the game's
    save thread waits for its flag afterwards). */
+#include "fe10/replacefile.h"
+
 #include <cerrno>
-#include <chrono>
 #include <ctime>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -21,7 +20,6 @@
 #include <cstring>
 #include <string>
 #include <sys/stat.h>
-#include <thread>
 #include <unordered_map>
 #include <vector>
 #ifdef _WIN32
@@ -96,8 +94,18 @@ namespace fs = std::filesystem;
 bool sameFile(const fs::path& a, const fs::path& b) {
     std::error_code ec;
     if (fs::file_size(a, ec) != fs::file_size(b, ec) || ec) return false;
-    std::ifstream x(a, std::ios::binary), y(b, std::ios::binary);
-    return std::equal(std::istreambuf_iterator<char>(x), {}, std::istreambuf_iterator<char>(y));
+    FILE* x = fe10::openFile(a.string(), "rb");
+    FILE* y = x ? fe10::openFile(b.string(), "rb") : nullptr;
+    bool same = x && y;
+    char bx[1 << 14], by[1 << 14];
+    while (same) {
+        size_t n = fread(bx, 1, sizeof bx, x), m = fread(by, 1, sizeof by, y);
+        same = n == m && memcmp(bx, by, n) == 0 && !ferror(x) && !ferror(y);
+        if (n < sizeof bx) break;
+    }
+    if (x) fclose(x);
+    if (y) fclose(y);
+    return same;
 }
 /* returns the backup folder (or the newest one when the files are identical to it); "" when there
    was nothing to back up. force: also in test runs (save import, savetransfer.cpp); *ok = false
@@ -130,8 +138,9 @@ std::string backupSaves(const std::string& nandRoot, const char* why, bool force
     if (fs::exists(dst, ec)) dst += "-2";   /* two backups in the same second */
     fs::create_directories(dst, ec);
     for (auto& f : files) {
-        std::error_code ce;
-        fs::copy_file(f, dst / f.filename(), fs::copy_options::skip_existing, ce);
+        std::error_code ce = fe10::fileStep([&](std::error_code& e) {
+            fs::copy_file(f, dst / f.filename(), fs::copy_options::skip_existing, e);
+        });
         if (ce || !sameFile(f, dst / f.filename())) {
             if (ok) *ok = false;
             fprintf(stderr, "fe10: save backup of %s FAILED (%s)\n", f.string().c_str(), ce.message().c_str());
@@ -201,18 +210,10 @@ bool trace() {
     return t;
 }
 /* from -> to, replacing it. Windows refuses while another program has the file open (virus scanner,
-   cloud client): try again for about half a second. */
+   cloud client): like every step here it is tried again for up to a second (replacefile.h). */
 bool replaceFile(const std::string& from, const std::string& to) {
-    std::error_code ec;
-    for (int i = 0; i < 10; i++) {
-        fs::rename(from, to, ec);
-        if (!ec) return true;
-#ifdef _WIN32
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-#else
-        break;
-#endif
-    }
+    std::error_code ec = fe10::replaceFile(from, to);
+    if (!ec) return true;
     fprintf(stderr, "fe10: cannot replace %s (%s)\n", to.c_str(), ec.message().c_str());
     return false;
 }
@@ -236,17 +237,23 @@ int32_t openFile(const char* p, void* info, uint8_t mode, bool safe) {
         if (!fs::exists(h, ec)) safe = false;   /* the open below reports it */
         else {
             c.tmp = h + ".safe.fe10tmp";
-            fs::copy_file(h, c.tmp, fs::copy_options::overwrite_existing, ec);
+            ec = fe10::fileStep([&](std::error_code& e) {
+                fs::copy_file(h, c.tmp, fs::copy_options::overwrite_existing, e);
+            });
             if (ec) {
                 fprintf(stderr, "fe10: cannot copy %s before writing it (%s)\n", h.c_str(), ec.message().c_str());
-                remove(c.tmp.c_str());
+                fe10::removeFile(c.tmp);
                 return NAND_FATAL;
             }
         }
     }
-    FILE* f = fopen((safe ? c.tmp : h).c_str(), mode == 1 ? "rb" : "r+b");
+    FILE* f = fe10::openFile(safe ? c.tmp : h, mode == 1 ? "rb" : "r+b");
+    const int err = errno;
     if (trace()) fprintf(stderr, "fe10: NAND%sOpen %s mode %d -> %s\n", safe ? "Safe" : "", nandPath(p).c_str(), mode, f ? "ok" : "noexists");
-    if (!f) return NAND_NOEXISTS;
+    if (!f) {
+        if (err != ENOENT) fprintf(stderr, "fe10: cannot open %s (%s)\n", h.c_str(), strerror(err));
+        return NAND_NOEXISTS;
+    }
     gFiles.push_back(f);
     gPaths.push_back(h);
     gSafe.push_back(c);
@@ -275,7 +282,7 @@ int32_t NANDCreate(const char* p, uint8_t, uint8_t) {
     if (stat(h.c_str(), &st) == 0) return NAND_EXISTS;
     size_t slash = h.find_last_of("/\\");
     if (slash != std::string::npos) mkdirs(h.substr(0, slash));
-    FILE* f = fopen(h.c_str(), "wb");
+    FILE* f = fe10::openFile(h, "wb");
     if (trace()) fprintf(stderr, "fe10: NANDCreate %s -> %s\n", nandPath(p).c_str(), f ? "ok" : "fail");
     if (!f) return NAND_FATAL;
     fclose(f);
@@ -283,7 +290,9 @@ int32_t NANDCreate(const char* p, uint8_t, uint8_t) {
 }
 int32_t NANDDelete(const char* p) {
     if (trace()) fprintf(stderr, "fe10: NANDDelete %s\n", nandPath(p).c_str());
-    return remove(hostPath(p).c_str()) == 0 ? NAND_OK : NAND_NOEXISTS;
+    bool gone = false;
+    fe10::fileStep([&](std::error_code& ec) { gone = fs::remove(hostPath(p), ec); });
+    return gone ? NAND_OK : NAND_NOEXISTS;
 }
 int32_t NANDOpen(const char* p, void* info, uint8_t mode) { return openFile(p, info, mode, false); }
 /* As on the Wii, a safe open for writing works on a copy and the safe close puts it in place of the
@@ -307,7 +316,7 @@ int32_t NANDClose(void* info) {
         ok &= fclose(f) == 0;
         if (!ok || !replaceFile(c.tmp, gPaths[fd])) {
             fprintf(stderr, "fe10: %s not saved, the file keeps its old contents\n", gPaths[fd].c_str());
-            remove(c.tmp.c_str());
+            fe10::removeFile(c.tmp);
             res = NAND_FATAL;
         }
         c.tmp.clear();

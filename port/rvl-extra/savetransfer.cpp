@@ -30,6 +30,7 @@
                                   Radiance save (card_host.cpp, docs/port/POR_TRANSFER.md) */
 #include "fe10/gamemenu.h"
 #include "fe10/mods.h"
+#include "fe10/replacefile.h"
 #include "fe10/setup.h"
 #include "fe10/update.h"
 
@@ -200,7 +201,7 @@ struct Source {
 };
 
 bool readFile(const std::string& p, std::vector<uint8_t>& out, size_t max = 64u << 20) {
-    FILE* f = fopen(p.c_str(), "rb");
+    FILE* f = fe10::openFile(p, "rb");
     if (!f) return false;
     out.clear();
     uint8_t buf[1 << 16];
@@ -212,24 +213,19 @@ bool readFile(const std::string& p, std::vector<uint8_t>& out, size_t max = 64u 
 /* write through name.fe10tmp + rename (a crash never leaves half a save) */
 bool writeFile(const std::string& p, const uint8_t* d, size_t n) {
     std::string tmp = p + ".fe10tmp";
-    FILE* f = fopen(tmp.c_str(), "wb");
+    FILE* f = fe10::openFile(tmp, "wb");
     if (!f) return false;
     bool ok = fwrite(d, 1, n, f) == n;
 #ifdef _WIN32
     ok &= fflush(f) == 0 && _commit(_fileno(f)) == 0;
-    ok &= fclose(f) == 0;
-    if (!ok || !MoveFileExA(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        remove(tmp.c_str());
-        return false;
-    }
 #else
     ok &= fflush(f) == 0 && fsync(fileno(f)) == 0;
+#endif
     ok &= fclose(f) == 0;
-    if (!ok || rename(tmp.c_str(), p.c_str()) != 0) {
-        remove(tmp.c_str());
+    if (!ok || fe10::replaceFile(tmp, p)) {
+        fe10::removeFile(tmp);
         return false;
     }
-#endif
     return true;
 }
 void makeDir(const std::string& p) {

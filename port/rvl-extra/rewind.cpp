@@ -30,6 +30,7 @@
 #include "fe10/rewind.h"
 #include "fe10/checkpoints.h"
 #include "fe10/mods.h"
+#include "fe10/replacefile.h"
 
 #include <cmath>
 #include <cstdint>
@@ -180,7 +181,7 @@ std::string usesPath() { return std::string(fe10_user_dir()) + "/rewind_uses.txt
 void loadUses() {
     if (gUsesLoaded) return;
     gUsesLoaded = true;
-    FILE* f = fopen(usesPath().c_str(), "r");
+    FILE* f = fe10::openFile(usesPath(), "r");
     if (!f) return;
     unsigned long long pt;
     int ch, n;
@@ -189,13 +190,12 @@ void loadUses() {
 }
 void saveUses() {
     std::string p = usesPath(), tmp = p + ".tmp";
-    FILE* f = fopen(tmp.c_str(), "w");
+    FILE* f = fe10::openFile(tmp, "w");
     if (!f) return;
     for (auto& [k, n] : gUses)
         if (n > 0) fprintf(f, "%016llx %d %d\n", (unsigned long long)k.first, k.second, n);
     fclose(f);
-    std::error_code ec;
-    std::filesystem::rename(tmp, p, ec);   /* rename() does not replace a file on Windows */
+    fe10::replaceFile(tmp, p);
 }
 std::pair<uint64_t, int> chapterKey() {
     uint64_t pt;
