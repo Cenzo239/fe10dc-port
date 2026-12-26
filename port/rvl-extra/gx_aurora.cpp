@@ -673,7 +673,7 @@ static void copyNote(uintptr_t d) {
     gCopyDest.insert(d);
 }
 extern "C" void fe10_GXCopyTex(void* dest, GXBool clear) {
-    copyNote((uintptr_t)dest);
+    if (dest) copyNote((uintptr_t)dest);   /* no buffer: the paused tutorial demonstrations of 1-2 */
     gCopies++;
     if (gSkipping) gCopiesDropped++;
     GXCopyTex(dest, clear);
