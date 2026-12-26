@@ -417,6 +417,16 @@ static std::atomic<bool> gTestClose{false};   /* FE10_CLOSE_FRAME */
 /* main thread: window events (returns 0 when the window was closed) */
 int fe10_gfx_pump(void) {
     if (gTestClose) return 0;
+    /* Hidden, on the Mac also minimised: aurora_update waits for the next event, however long that takes.
+       Wait for it here first, without gGfx, or the game thread could not even get to its own wait
+       (fe10_gfx_frame) and its timers would stand still. */
+    if (SDL_Window* w = aurora_get_window()) {
+        SDL_WindowFlags away = SDL_WINDOW_HIDDEN;
+#if defined(__APPLE__)
+        away |= SDL_WINDOW_MINIMIZED;
+#endif
+        if ((SDL_GetWindowFlags(w) & away) && !SDL_WaitEventTimeout(nullptr, 50)) return 1;
+    }
     std::lock_guard lk{gGfx};
     const AuroraEvent* ev = aurora_update();
     for (; ev && ev->type != AURORA_NONE; ++ev)
@@ -646,12 +656,13 @@ static void renderSkipReport(int frames) {
 
 u32 VIGetRetraceCount(void);   /* os_rvl.cpp */
 extern "C" void fe10_crash_frame(int frame);   /* crashreport.cpp */
+extern "C" void fe10_vi_wait(void);   /* os_rvl.cpp */
 void fe10_gfx_frame(void) {
     traceProcs(gFrameNo);
     tracePad();
     if (!gActive) return;
     static int sFrames;
-    std::lock_guard lk{gGfx};
+    std::unique_lock lk{gGfx};
     if (gInFrame) shots(sFrames, !gSkipping), pictures(sFrames, !gSkipping);
     if (!gSkipping) {
         gRendered++;
@@ -661,6 +672,17 @@ void fe10_gfx_frame(void) {
         if (gInFrame && fe10_restart_leaving()) GXSetCopyClear(GXColor{0, 0, 0, 255}, 0xFFFFFF);
         if (gInFrame) aurora_end_frame();
         gInFrame = aurora_begin_frame();
+        /* Minimised on the Mac, or hidden: Aurora begins no frame and would keep every GX command until the
+           window is back; one frame then drew all of them, from memory freed long ago, and overflowed its
+           buffers (abort). The game waits here instead, one retrace at a time and without gGfx (the main
+           thread needs it for the event that ends this); sound, timers and quitting go on. Only with a
+           window: headless runs never wait. */
+        while (!gInFrame && aurora_get_window()) {
+            lk.unlock();
+            fe10_vi_wait();
+            lk.lock();
+            gInFrame = aurora_begin_frame();
+        }
         if (gInFrame) drawsBlockingForFast();
     } else {
         gSkipped++;   /* the Aurora frame stays open; its command processor keeps up on its own thread */

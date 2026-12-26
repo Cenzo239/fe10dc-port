@@ -1534,6 +1534,7 @@ void VIWaitForRetrace(void) {
     while (gRetraceCount == c) sleepOn(gRetraceQ);
     OSRestoreInterrupts(lvl);
 }
+void fe10_vi_wait(void) { VIWaitForRetrace(); }   /* gx_aurora.cpp: there the name is Aurora's */
 void* VISetPreRetraceCallback(void* cb) { void* o = (void*)gPreCb; gPreCb = (VIRetraceCallback)cb; return o; }
 void* VISetPostRetraceCallback(void* cb) { void* o = (void*)gPostCb; gPostCb = (VIRetraceCallback)cb; return o; }
 #ifndef FE10_AURORA
