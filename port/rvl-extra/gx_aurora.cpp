@@ -83,11 +83,18 @@ namespace {
 bool gActive;
 bool gInFrame;
 
+char gPipelineBad[1100];   /* <user dir>/pipeline_cache.bad */
 void logCb(AuroraLogLevel level, const char* module, const char* message, unsigned int) {
     static const char* names[] = {"DEBUG", "INFO", "WARN", "ERROR", "FATAL"};
     if (level < LOG_INFO && !getenv("FE10_AURORA_DEBUG")) return;
     fprintf(stderr, "aurora %s %s: %s\n", names[level < 5 ? level : 4], module, message);
-    if (level == LOG_FATAL) abort();
+    if (level == LOG_FATAL) {
+        /* Aurora saves a pipeline before it builds it: one it cannot build would stop every later
+           start at the same place. The next start drops the cache (gameConfig). */
+        if (gPipelineBad[0])
+            if (FILE* f = fopen(gPipelineBad, "wb")) fclose(f);
+        abort();
+    }
 }
 
 /* ---- texture / TLUT object handles ---- */
@@ -359,6 +366,7 @@ static void gameConfig(AuroraConfig& cfg) {
        platform) instead of SDL's pref path "FE10". Older builds wrote them there: copy them
        over once, the old folder stays as it is. */
     static std::string userCfg;
+    std::filesystem::path cacheDir;
     if (getenv("FE10_USER_DIR")) {
         namespace fs = std::filesystem;
         userCfg = fe10_user_dir();
@@ -380,6 +388,8 @@ static void gameConfig(AuroraConfig& cfg) {
                 if (!fs::exists(to, ec) && fs::exists(from, ec)) fs::copy_file(from, to, ec);
             }
         cfg.userPath = userCfg.c_str();
+        cacheDir = old;
+        snprintf(gPipelineBad, sizeof gPipelineBad, "%s/pipeline_cache.bad", userCfg.c_str());
     }
     /* Radiant Dawn.app (host_main.cpp sets FE10_APP): Aurora's caches (pipeline, Dawn) go to
        <user dir>/cache instead of ~/Library/Application Support/FE10 */
@@ -392,6 +402,15 @@ static void gameConfig(AuroraConfig& cfg) {
         mkdir(appCache.c_str(), 0755);
 #endif
         cfg.cachePath = appCache.c_str();
+    }
+    if (cfg.cachePath) cacheDir = cfg.cachePath;
+    std::error_code badEc;
+    if (gPipelineBad[0] && std::filesystem::exists(gPipelineBad, badEc)) {
+        fprintf(stderr, "fe10: the last run ended with a graphics error, pipeline cache dropped\n");
+        if (!cacheDir.empty())
+            for (const char* f : {"pipeline_cache.db", "pipeline_cache.db-wal", "pipeline_cache.db-shm"})
+                std::filesystem::remove(cacheDir / f, badEc);
+        std::filesystem::remove(gPipelineBad, badEc);
     }
     fe10_mods_gfx_config(&cfg);   /* settings.ini [graphics]: msaa, anisotropy, vsync */
     /* settings.ini [graphics] fullscreen = on (default, 2026-11-25): start in fullscreen;
