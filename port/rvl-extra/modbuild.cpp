@@ -785,7 +785,7 @@ void fe10_modbuild_options(void) {
             fe10ui::gap(4);
         }
         fe10ui::text("They are made from your own game again. What you have now keeps working until then.");
-        fe10ui::hint(rebuilds("models") ? "Takes 1 to 5 minutes, depending on your machine." : "Takes a few minutes at most.");
+        fe10ui::hint("Takes up to 2-3 minutes, depending on your machine.");
         fe10ui::hint("You can also do it later: mod menu, page Mods.");
         return;
     }
@@ -799,7 +799,7 @@ void fe10_modbuild_options(void) {
         if (gWin == FE10_WIN_PACK) {
             fe10ui::text("Battle models on the map: see every unit in full battle detail!");
             fe10ui::hint("Plus sharp fonts, button icons and other improved 3D models.");
-            fe10ui::hint("Takes 1 to 5 minutes once, depending on your machine, and 300 to 500 MB of disk space.");
+            fe10ui::hint("Takes up to 2-3 minutes once, depending on your machine, and 300 to 500 MB of disk space.");
             fe10ui::hint("Want to play the original? You can turn it off in the mod menu at any time.");
             return;
         }
