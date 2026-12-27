@@ -17,6 +17,7 @@
    Tests: `fe10_host --fe10-install-texpack <folder or zip>` (installs, prints the result, exits).
 
    Only libSystem (no Objective-C, no Aurora): the host link stubs unknown external names. */
+#include <cctype>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -54,6 +54,7 @@
 #include <aurora/gfx.h>
 
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
