@@ -96,7 +96,7 @@ void heading(const char* s);
 void error(const char* s);      /* boxed */
 void gap(float units);
 void progress(const char* name, float f, const char* state, bool failed);
-enum ButtonKind { Primary, Secondary };
+enum ButtonKind { Primary, Secondary, Found };          /* Found: green, with a tick */
 bool button(const char* label, ButtonKind kind);       /* at the cursor */
 /* footer buttons, placed from the right edge inwards (first call = rightmost) */
 bool footerButton(const char* label, ButtonKind kind);
@@ -105,7 +105,7 @@ bool checkbox(const char* label, bool* on);            /* heading-sized */
 
 /* test hook (no mouse needed): FE10_SETUP_AUTO=word[,word...] presses the button `what` once
    it has been shown for FE10_SETUP_AUTO_DELAY frames (default 300), so that a screenshot can
-   be taken first. Words: disc, folder, mods, nopack, start, play, cancel, go, again */
+   be taken first. Words: disc, folder, mods, nopack, start, play, skip, go; cancel, again (in the game) */
 bool autoPress(const char* what);
 }  // namespace fe10ui
 
