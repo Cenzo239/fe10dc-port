@@ -68,7 +68,7 @@
 #endif
 #include <windows.h>
 #include <bcrypt.h>
-#include <commdlg.h>
+#include "winfolder.h"
 #include <shellapi.h>
 #else
 #include <fcntl.h>
@@ -753,21 +753,8 @@ std::string asQuote(const std::string& s) {
 std::string pickFile(bool save, const std::string& prompt, const std::string& defName = {}) {
     if (const char* e = getenv("FE10_SAVES_PICK"); e && *e) return e;
 #if defined(_WIN32)
-    HMODULE cd = LoadLibraryA("comdlg32.dll");
-    if (!cd) return "";
-    using DlgFn = BOOL(WINAPI*)(LPOPENFILENAMEA);
-    auto pDlg = (DlgFn)GetProcAddress(cd, save ? "GetSaveFileNameA" : "GetOpenFileNameA");
-    if (!pDlg) return "";
-    char file[MAX_PATH] = "";
-    if (!defName.empty()) snprintf(file, sizeof file, "%s", defName.c_str());
-    OPENFILENAMEA ofn{};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.lpstrFilter = "Radiant Dawn Saves (*.dat;*.rdsave;*.bin)\0*.dat;*.rdsave;*.bin\0All Files (*.*)\0*.*\0";
-    ofn.lpstrFile = file;
-    ofn.nMaxFile = sizeof(file);
-    ofn.lpstrTitle = prompt.c_str();
-    ofn.Flags = (save ? OFN_OVERWRITEPROMPT : (OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST)) | OFN_NOCHANGEDIR;
-    return pDlg(&ofn) ? std::string(file) : std::string();
+    return fe10_win_pick_file(save, prompt.c_str(),
+                              "Radiant Dawn Saves (*.dat;*.rdsave;*.bin)\0*.dat;*.rdsave;*.bin\0All Files (*.*)\0*.*\0", defName.c_str());
 #elif defined(__linux__)
     /* the desktop's file chooser (fe10/filedialog.h) */
     static const SDL_DialogFileFilter kFilters[] = {
