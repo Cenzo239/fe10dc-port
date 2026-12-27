@@ -7,7 +7,7 @@
    mapping (keyboard arrows = remote UP/DOWN, which is rotated for a sideways remote, and the
    GameCube pad) is switched off while this layer is on (settings.ini [input] layer = on).
 
-   Actions: four screen directions, Confirm (Wii 2), Cancel (Wii 1), Wii A, Wii B, +, -, Home,
+   Actions: four screen directions, Confirm (Wii 2), Cancel (Wii 1), Wii A, Wii B, +, -,
    plus port actions: Turbo (item 5), Menu (mod menu), Texture flip (old F2), Fullscreen.
    Every action has a keyboard/mouse list and a controller list of bindings in settings.ini:
 
@@ -95,7 +95,6 @@ const ActionInfo kActs[FE10_ACT_COUNT] = {
      "Tapped on the map: shows where enemies can attack. Held: the game's Wii B."},
     {"plus", "Start / skip (Wii +)", "P", "start", "P", "Skips scenes and movies; on the map it shows the conditions."},
     {"minus", "Wii -", "3", "back", "M", "The Wii Remote's - button. In the file menu it opens this menu."},
-    {"home", "Wii Home", "H", "", "H", "The Wii Remote's Home button."},
     {"turbo", "Turbo", "Tab", "rightshoulder", "Tab", "Speeds the game up (page Speed)."},
     {"menu", "Mod menu", "F1", "guide, back+start", "F1", "Opens and closes this menu."},
     {"texflip", "HD textures on/off", "F2", "", "F2", "Switches between the original and the HD textures."},
@@ -122,7 +121,7 @@ const int kOrder[] = {
     FE10_ACT_PLUS, FE10_ACT_CAM_MODE, FE10_ACT_UP, FE10_ACT_DOWN, FE10_ACT_LEFT, FE10_ACT_RIGHT,
     FE10_ACT_PAN_UP, FE10_ACT_PAN_DOWN, FE10_ACT_PAN_LEFT, FE10_ACT_PAN_RIGHT,
     FE10_ACT_CAM_LEFT, FE10_ACT_CAM_RIGHT, FE10_ACT_CAM_UP, FE10_ACT_CAM_DOWN,
-    FE10_ACT_TURBO, FE10_ACT_REWIND, FE10_ACT_CHECKPOINT_SAVE, FE10_ACT_CHECKPOINT_LOAD, FE10_ACT_MENU, FE10_ACT_FULLSCREEN, FE10_ACT_TEXFLIP, FE10_ACT_MINUS, FE10_ACT_HOME};
+    FE10_ACT_TURBO, FE10_ACT_REWIND, FE10_ACT_CHECKPOINT_SAVE, FE10_ACT_CHECKPOINT_LOAD, FE10_ACT_MENU, FE10_ACT_FULLSCREEN, FE10_ACT_TEXFLIP, FE10_ACT_MINUS};
 static_assert(sizeof kOrder / sizeof kOrder[0] == FE10_ACT_COUNT, "every action has a row");
 bool isPan(int a) { return a >= FE10_ACT_PAN_UP && a <= FE10_ACT_PAN_RIGHT; }
 
@@ -1301,7 +1300,6 @@ uint32_t fe10_input_port_buttons(void) {
     static const struct { int a; uint32_t b; } btns[] = {
         {FE10_ACT_CONFIRM, FE10_BTN_2}, {FE10_ACT_CANCEL, FE10_BTN_1}, {FE10_ACT_WII_A, FE10_BTN_A},
         {FE10_ACT_WII_B, FE10_BTN_B}, {FE10_ACT_PLUS, FE10_BTN_PLUS}, {FE10_ACT_MINUS, FE10_BTN_MINUS},
-        {FE10_ACT_HOME, FE10_BTN_HOME},
     };
     for (auto& b : btns)
         if (act & (1u << b.a)) m |= b.b;
