@@ -1141,6 +1141,15 @@ class Retarget:
                            for r in mul(rot(W[i]), tr(rot(self.mrest[i])))]
         return sum(x * y for x, y in zip(carry(ja), carry(mrh))) < 0
 
+    def _piece(self, i, p, h, rel, wd, side, gid, at):
+        """an entry of self.cloth for the C function (the conditions of the loop in frame)"""
+        legs = getattr(self, "cloth_legs", {}).get(h)
+        if legs and wd is not None and CLOTH_CLEAR > 0 and any(side) and "Arm" not in self.b.nodes[p].name:
+            legs = [[(pj, off, int(knee or j == path[-1][0])) for j, pj, off, knee in path] for path in legs]
+        else:
+            legs = None
+        return i, p, h, rel, wd, *side, gid, [0.0] * 3 if getattr(self, "cloth_r4", False) else at, legs
+
     def frame(self, pose, ik=False):
         """map pose -> {battle node: (rx, ry, rz)} local Euler, hips translation"""
         mw = self.mw = map_world(self.m, pose)
@@ -1165,7 +1174,13 @@ class Retarget:
         if getattr(self, "arm_down", None):
             self._arm_down(dict(out), bw)   # (arm pose for the sleeves below; final locals at the end)
         gcorr = {}
-        for i, p, h, rel, wd, side, gid, at in getattr(self, "cloth", []):
+        cloth = getattr(self, "cloth", [])
+        if cloth and _cloth and not DEBUG_CLOTH and not getattr(self, "cape_on_back", False):
+            if getattr(self, "_cloth_of", None) is not cloth:
+                self._cloth_of, self._cloth_c = cloth, [self._piece(*c) for c in cloth]
+            _cloth(bw, self._cloth_c, out, CLOTH_CLEAR)
+            cloth = ()
+        for i, p, h, rel, wd, side, gid, at in cloth:
             y = yaw_m(bw[h])
             legs = getattr(self, "cloth_legs", {}).get(h)
             if gid in gcorr:
@@ -1435,6 +1450,12 @@ class Retarget:
             T = [mf[0] / self.size, C[1], mf[2] / self.size]
             la = math.dist(A, B)
             lb = math.dist(B, C)
+            if _leg:
+                pa = n[a].parent
+                new = _leg(A, B, C, T, la, lb, bw[a], bw[b], bw[c], bw[pa] if pa >= 0 else None)
+                if new:
+                    bw[a], bw[b], local[a], local[b], local[c] = new
+                continue
             dv = [T[k] - A[k] for k in range(3)]
             d = math.sqrt(sum(x * x for x in dv)) or 1e-6
             d = max(abs(la - lb) + 1e-3, min(la + lb - 1e-3, d))
@@ -1930,9 +1951,24 @@ def write_ga(src, tracks, start, end):
     return bytes(body)
 
 
+def columns(frames):
+    """[{joint: three numbers}, one per frame] -> {joint: one list per axis}"""
+    out = _columns(frames) if _columns else None
+    if out is None:
+        out = {}
+        for d in frames:
+            for i, e in d.items():
+                out.setdefault(i, []).append(e)
+        out = {i: [list(c) for c in zip(*v)] for i, v in out.items()}
+    return out
+
+
+_columns, _leg, _cloth = (gmodel._FAST.get(k) for k in ("columns", "leg", "cloth"))
+
+
 def retarget_anim(rt, anim, ik=False, yaw=0.0):
     start, end = anim.start_frame, anim.end_frame
-    per, trans, scl = {}, {}, {}
+    per, trans, scl = [], [], {}
     hips = next((i for i, n in enumerate(rt.b.nodes) if n.name == "Hips"), None) if yaw else None
     if hips is not None:
         a_ = math.radians(yaw)
@@ -1953,11 +1989,9 @@ def retarget_anim(rt, anim, ik=False, yaw=0.0):
             out[hips] = euler_xyz(mul(ry, euler_to_m(out[hips])))
         for i, v in getattr(rt, "frame_scale", {}).items():
             scl.setdefault(i, []).append(v)
-        for i, e in out.items():
-            per.setdefault(i, []).append(e)
-        for i, t in tr_.items():
-            trans.setdefault(i, []).append(t)
-    per, trans = ({i: [list(c) for c in zip(*v)] for i, v in d.items()} for d in (per, trans))   # one list per axis
+        per.append(out)
+        trans.append(tr_)
+    per, trans = columns(per), columns(trans)
     tracks = []
     for i in sorted(set(per) | set(trans) | set(scl) | set(getattr(rt, "scaled", {}))):
         chans = {}

@@ -47,7 +47,10 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-import mod_versions
+# numpy's OpenBLAS sets memory aside for every core in every process (Windows, 24 threads: 0.7 GB each)
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+
+import mod_versions  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FORMATS = os.path.normpath(os.path.join(HERE, '..', 'formats'))

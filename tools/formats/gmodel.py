@@ -26,6 +26,7 @@ CLI:
     gmodel.py obj FILE.gs OUTDIR [--g F.g] [--tpl F.tpl]
 """
 import ctypes
+import functools
 import math
 import os
 import struct
@@ -805,17 +806,28 @@ class GAnim:
         if self.tracks_off != 0x30:
             raise ValueError("not a .ga animation")
         self.mode = "s16" if self.flags & 0x10 else ("packed32" if self.flags & 0x20 else "float")
-        self.tracks = []
-        for i in range(ntracks):
-            node, extra_flags, first, count = struct.unpack_from(">IIII", raw, self.tracks_off + 16 * i)
-            curves = [self._curve(first + k) for k in range(count)]
-            self.tracks.append({"node": node, "flags": extra_flags, "curves": curves})
+        self.ntracks = ntracks
+        # the C functions read the keys right from the file
+        self._file = (raw, ntracks, self.tracks_off, self.curves_off, self.keys_off) if (
+            _file_sample and self.mode == "s16" and type(raw) is bytes) else None
+        self._still = [None] * ntracks
+        if not self._file:
+            self.tracks   # (a damaged file is noticed here)
         self.events = []
         o = self.event_off if self.has_events else 0
         while o:
             typ, ptr, nxt = struct.unpack_from(">III", raw, o)
             self.events.append((typ, ptr))
             o = nxt
+
+    @functools.cached_property
+    def tracks(self):
+        out = []
+        for i in range(self.ntracks):
+            node, extra_flags, first, count = struct.unpack_from(">IIII", self.raw, self.tracks_off + 16 * i)
+            curves = [self._curve(first + k) for k in range(count)]
+            out.append({"node": node, "flags": extra_flags, "curves": curves})
+        return out
 
     def _curve(self, ci):
         r = self.raw
@@ -851,6 +863,8 @@ class GAnim:
         """Evaluate every curve (linear interpolation; float-mode hermite for
         channels 27..30 is not reproduced). Returns {node: {"flags", "values"}}.
         shared: the caller only reads it (joints that never move have one entry for all frames)."""
+        if self._file and type(frame) is int:
+            return _file_sample(self._file, frame, self._still if shared else None)
         if _sample:
             return _sample(self.tracks, frame, int(shared))
         pose = {}
@@ -882,6 +896,10 @@ class GAnim:
 
     def channels(self, first, last):
         """sample for whole frames first..last: ({node: flags}, {node: {channel: [value per frame]}})"""
+        if self._file:
+            r = self.raw
+            if len({r[k:k + 4] for k in range(self.tracks_off, self.tracks_off + 16 * self.ntracks, 16)}) == self.ntracks:
+                return _file_channels(self._file, first, last)
         if _channels and len({t["node"] for t in self.tracks}) == len(self.tracks):
             return _channels(self.tracks, first, last)
         flags, chans = {}, {}
@@ -906,6 +924,7 @@ class GAnim:
 
 
 _sample, _channels = _FAST.get("sample"), _FAST.get("channels")
+_file_sample, _file_channels = _FAST.get("file_sample"), _FAST.get("file_channels")
 
 
 # =========================================================================== OBJ

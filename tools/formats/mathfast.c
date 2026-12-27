@@ -43,6 +43,7 @@ static struct {
   double (*cos)(double);
   double (*asin)(double);
   double (*atan2)(double, double);
+  double (*tan)(double);
 } P;
 static struct { Obj *Float, *List, *Tuple, *Long, *None, *TypeError; Obj *flags, *values, *channel, *keys, *konst, *node, *curves, *still; } K;
 
@@ -116,14 +117,15 @@ static Obj* f_norm(ARGS){ NEED(1); double v[3]; if(!three(a[0],v)) return 0; nor
 static Obj* f_mul_v(ARGS){ NEED(2); double m[9], v[3], o[3]; if(!get(a[0],m,3)||!three(a[1],v)) return 0;
   for(int i=0;i<3;i++) o[i]=add3(m[3*i]*v[0],m[3*i+1]*v[1],m[3*i+2]*v[2]);
   return row(o,3); }
-static Obj* f_align(ARGS){ NEED(2); double x[3], y[3]; if(!three(a[0],x)||!three(a[1],y)) return 0;
-  norm3(x,x); norm3(y,y);
+static void align3(const double* s, const double* t, double* o){
+  double x[3], y[3]; norm3(s,x); norm3(t,y);
   double v0=x[1]*y[2]-x[2]*y[1], v1=x[2]*y[0]-x[0]*y[2], v2=x[0]*y[1]-x[1]*y[0], c=add3(x[0]*y[0],x[1]*y[1],x[2]*y[2]);
-  if(c<-0.9999){ double t[9]={-1,0,0, 0,-1,0, 0,0,1}; return put(t,3); }
-  double k=1.0/(1.0+c), m[9]={0,-v2,v1, v2,0,-v0, -v1,v0,0}, q[9], o[9];
+  if(c<-0.9999){ static const double t9[9]={-1,0,0, 0,-1,0, 0,0,1}; memcpy(o,t9,sizeof t9); return; }
+  double k=1.0/(1.0+c), m[9]={0,-v2,v1, v2,0,-v0, -v1,v0,0}, q[9];
   mul3(m,m,q);
-  for(int i=0;i<9;i++) o[i]=(i%4==0?1:0)+m[i]+k*q[i];
-  return put(o,3); }
+  for(int i=0;i<9;i++) o[i]=(i%4==0?1:0)+m[i]+k*q[i]; }
+static Obj* f_align(ARGS){ NEED(2); double x[3], y[3]; if(!three(a[0],x)||!three(a[1],y)) return 0;
+  double o[9]; align3(x,y,o); return put(o,3); }
 static Obj* f_yaw_m(ARGS){ NEED(1); double m[9]; if(!get(a[0],m,3)) return 0;
   double g=P.atan2(m[2],m[8]), c=P.cos(g), s=P.sin(g), o[9]={c,0,s, 0,1,0, -s,0,c};
   return put(o,3); }
@@ -189,6 +191,102 @@ static Obj* f_eulers(ARGS){ NEED(2);
   if(!P.err()) return d;
 no: P.decref(d); return 0; }
 
+
+/* battle_retarget.Retarget._foot_ik, one leg: leg(thigh, knee, foot, target, length, length, their turns, parent's turn or
+   None) -> (turn of the thigh, of the knee, and the three on their parents); None: the leg is straight */
+static double root(const double* v){ return sqrt(add3(v[0]*v[0],v[1]*v[1],v[2]*v[2])); }
+static Obj* f_leg(ARGS){ NEED(10);
+  double A[3], B[3], C[3], T[3], Ra[9], Rb[9], Rc[9], Rp[9]={1,0,0,0,1,0,0,0,1};
+  if(!three(a[0],A)||!three(a[1],B)||!three(a[2],C)||!three(a[3],T)||!get(a[6],Ra,3)||!get(a[7],Rb,3)||!get(a[8],Rc,3)) return 0;
+  if(a[9]!=K.None&&!get(a[9],Rp,3)) return 0;
+  double la=num(a[4]), lb=num(a[5]), dv[3], uu[3], ab[3], vv[3], t[3], u[3], r1[9], r2[9], m[9], wa[9], wb[9], o[9], len, d, lo, hi;
+  if(P.err()) return 0;
+  for(int i=0;i<3;i++) dv[i]=T[i]-A[i];
+  len=root(dv); if(len==0.0) len=1e-6;
+  hi=la+lb-1e-3; d=len<hi?len:hi; lo=fabs(la-lb)+1e-3; d=d>lo?d:lo;
+  for(int i=0;i<3;i++){ uu[i]=dv[i]/len; ab[i]=B[i]-A[i]; }
+  double dot=add3(ab[0]*uu[0],ab[1]*uu[1],ab[2]*uu[2]);
+  for(int i=0;i<3;i++) vv[i]=ab[i]-dot*uu[i];
+  double nv=root(vv); if(nv<1e-6){ P.incref(K.None); return K.None; }
+  for(int i=0;i<3;i++) vv[i]=vv[i]/nv;
+  double ca=(la*la+d*d-lb*lb)/(2*la*d); ca=ca<1.0?ca:1.0; ca=ca>-1.0?ca:-1.0;
+  double sa=sqrt(1-ca*ca), B2[3], T2[3];
+  for(int i=0;i<3;i++){ B2[i]=A[i]+la*(ca*uu[i]+sa*vv[i]); T2[i]=A[i]+d*uu[i]; }
+  for(int i=0;i<3;i++) t[i]=B2[i]-A[i];
+  align3(ab,t,r1); mul3(r1,Ra,wa);
+  for(int i=0;i<3;i++) u[i]=add3(r1[3*i]*(C[0]-B[0]),r1[3*i+1]*(C[1]-B[1]),r1[3*i+2]*(C[2]-B[2]));
+  for(int i=0;i<3;i++) t[i]=T2[i]-B2[i];
+  align3(u,t,r2); mul3(r1,Rb,m); mul3(r2,m,wb);
+  Obj* l=P.tuple_new(5); if(!l) return 0;
+  P.tuple_set(l,0,put(wa,3)); P.tuple_set(l,1,put(wb,3));
+  tmul(Rp,wa,o); P.tuple_set(l,2,put(o,3));
+  tmul(wa,wb,o); P.tuple_set(l,3,put(o,3));
+  tmul(wb,Rc,o); P.tuple_set(l,4,put(o,3));
+  if(P.err()){ P.decref(l); return 0; }
+  return l; }
+/* the skirts and capes in Retarget.frame: cloth(turns, pieces, out, degrees); a piece is (joint, its parent, hips, turn,
+   direction or None, side x, side z, group, pivot, legs or None), a leg [(joint, offset, 1 at its knee and its end)] */
+static double angle(double x, const double* v){ return P.atan2(x,-v[1])*DEG; }
+static double cleared(double a0, const double* v, int k, long s, double by){
+  if(!s||!k) return a0;
+  double m=v[0];
+  for(int i=1;i<k;i++) if(s>0?v[i]>m:v[i]<m) m=v[i];
+  m=s>0?m+by:m-by;
+  return s>0?(m>a0?m:a0):(m<a0?m:a0); }
+static double slope(double a){ a=a<75.0?a:75.0; a=a>-75.0?a:-75.0; return P.tan(a*RAD); }
+static Obj* f_cloth(ARGS){ NEED(4);
+  double by=num(a[3]); Obj* seen; if(!IS(a[1],List)){ P.err_set(K.TypeError,"mathfast: a list expected"); return 0; }
+  if(!(seen=P.dict_new())) return 0;
+  for(ptrdiff_t q=0;q<((ListObj*)a[1])->n;q++){
+    Obj **c=items(((ListObj*)a[1])->item[q],10), *g, *b; if(!c) goto no;
+    double h[9], y[9], rel[9], up[9], t[9], e[3], G[9];
+    if(!(b=P.dict_get(a[0],c[2]))||!(g=P.dict_get(a[0],c[1]))){ P.err_set(K.TypeError,"mathfast: a joint without a turn"); goto no; }
+    if(!get(b,h,3)||!get(g,up,3)||!get(c[3],rel,3)) goto no;
+    { double w=P.atan2(h[2],h[8]), cs=P.cos(w), sn=P.sin(w), Y[9]={cs,0,sn, 0,1,0, -sn,0,cs}; memcpy(y,Y,sizeof y); }
+    g=P.dict_get(seen,c[7]);
+    if(g){ if(g!=K.None){ if(!get(g,G,3)) goto no; mul3(G,rel,t); memcpy(rel,t,sizeof t); } }
+    else if(c[9]!=K.None){
+      double wd[3], at[3], az[64], ax[64]; int kz=0, kx=0; long sx=P.as_long(c[5]), sz=P.as_long(c[6]);
+      if(!three(c[4],wd)||!three(c[8],at)) goto no;
+      ptrdiff_t nl=((ListObj*)c[9])->n;
+      for(ptrdiff_t l=0;l<nl;l++){ ListObj* path=(ListObj*)((ListObj*)c[9])->item[l]; double v[3]={0,0,0};
+        for(ptrdiff_t s=0;s<path->n;s++){ Obj **j=items(path->item[s],3), *w; double m[9], f[3], o[3], x;
+          if(!j||!(w=P.dict_get(a[0],j[0]))){ if(!P.err()) P.err_set(K.TypeError,"mathfast: a joint without a turn"); goto no; }
+          if(!get(w,m,3)||!three(j[1],f)) goto no;
+          for(int i=0;i<3;i++) v[i]=v[i]+add3(m[3*i]*f[0],m[3*i+1]*f[1],m[3*i+2]*f[2]);
+          if(!P.as_long(j[2])) continue;
+          for(int i=0;i<3;i++) o[i]=add3(y[i]*v[0],y[3+i]*v[1],y[6+i]*v[2])-at[i];
+          if(kz>=64){ P.err_set(K.TypeError,"mathfast: too many legs"); goto no; }
+          az[kz++]=angle(o[2],o); x=angle(o[0],o); if(x*(double)sx>0) ax[kx++]=x; } }
+      double z0=angle(wd[2],wd), x0=angle(wd[0],wd), z1=cleared(z0,az,kz,sz,by), x1=cleared(x0,ax,kx,sx,by);
+      if(fabs(z1-z0)>0.1||fabs(x1-x0)>0.1){
+        double nd[3]={slope(x1),-1.0,slope(z1)}; norm3(nd,nd); align3(wd,nd,G);
+        if(!keep(seen,c[7],put(G,3))) goto no;
+        mul3(G,rel,t); memcpy(rel,t,sizeof t); }
+      else P.dict_set(seen,c[7],K.None); }
+    mul3(y,rel,t); tmul(up,t,G); euler3(G,e);
+    if(!keep(a[2],c[0],row(e,3))) goto no; }
+  P.decref(seen); if(P.err()) return 0;
+  P.incref(K.None); return K.None;
+no: P.decref(seen); return 0; }
+/* columns([{joint: three numbers}, one per frame]) -> {joint: [[first per frame], [second], [third]]}; None: not
+   the same joints in every frame */
+static Obj* f_columns(ARGS){ NEED(1);
+  if(!IS(a[0],List)||!((ListObj*)a[0])->n){ P.incref(K.None); return K.None; }
+  ptrdiff_t m=((ListObj*)a[0])->n, at=0, cnt=0; Obj **f=((ListObj*)a[0])->item, *k, *v, *d=P.dict_new(); if(!d) return 0;
+  while(P.dict_next(f[0],&at,&k,&v)) cnt++;
+  for(ptrdiff_t t=1;t<m;t++){ ptrdiff_t c=0; at=0; while(P.dict_next(f[t],&at,&k,&v)) c++; if(c!=cnt) goto other; }
+  at=0;
+  while(P.dict_next(f[0],&at,&k,&v)){
+    Obj* l=P.list_new(3); if(!l) goto no;
+    for(int i=0;i<3;i++) if(!(((ListObj*)l)->item[i]=P.list_new(m))){ P.decref(l); goto no; }
+    for(ptrdiff_t t=0;t<m;t++){ Obj *w=P.dict_get(f[t],k), **e; if(!w){ P.decref(l); goto other; }
+      if(!(e=items(w,3))){ P.decref(l); goto no; }
+      for(int i=0;i<3;i++){ P.incref(e[i]); ((ListObj*)((ListObj*)l)->item[i])->item[t]=e[i]; } }
+    if(!keep(d,k,l)) goto no; }
+  if(!P.err()) return d;
+no: P.decref(d); return 0;
+other: P.decref(d); if(P.err()) return 0; P.incref(K.None); return K.None; }
 
 /* ---- 3x4 (gmodel.py) */
 static void mul4(const double* a, const double* b, double* o){
@@ -403,6 +501,70 @@ static Obj* f_keys(ARGS){ NEED(4);
     P.tuple_set(t,0,P.long_new((int16_t)(b[0]<<8|b[1]))); P.tuple_set(t,1,P.float_new((int16_t)(b[2]<<8|b[3])/q));
     ((ListObj*)l)->item[i]=t; }
   return l; }
+/* the same two right from the file (s16 keys). Its place: a tuple (data, joints, offsets of joints, curves, keys) */
+typedef struct { const unsigned char *d, *t, *c, *k; ptrdiff_t n; long tracks, to, co, ko; } File;
+typedef struct { long ch, n; double q; const unsigned char* k; } Curve;
+static long be2(const unsigned char* b){ return (int16_t)(b[0]<<8|b[1]); }
+static uint32_t be4(const unsigned char* b){ return (uint32_t)b[0]<<24|(uint32_t)b[1]<<16|(uint32_t)b[2]<<8|b[3]; }
+static int file(Obj* o, File* f){ Obj** e=items(o,5); if(!e) return 0;
+  f->d=(const unsigned char*)P.bytes_at(e[0]); if(!f->d) return 0;
+  f->n=P.bytes_len(e[0]); f->tracks=P.as_long(e[1]); f->to=P.as_long(e[2]); f->co=P.as_long(e[3]); f->ko=P.as_long(e[4]);
+  if(P.err()) return 0;
+  if(f->tracks<0||f->to<0||f->co<0||f->ko<0||(int64_t)f->to+16*(int64_t)f->tracks>f->n){ P.err_set(K.TypeError,"mathfast: a damaged .ga"); return 0; }
+  return 1; }
+static int curve_at(const File* f, uint32_t i, Curve* c){
+  int64_t o=(int64_t)f->co+12*(int64_t)i; if(o+12>f->n) goto bad;
+  const unsigned char* b=f->d+o; c->ch=b[0]<<8|b[1]; c->q=(double)((uint64_t)1<<(b[2]&0x3F)); c->n=b[6]<<8|b[7];
+  o=(int64_t)f->ko+4*(int64_t)be4(b+8); if(o+4*c->n>f->n) goto bad;
+  c->k=f->d+o; return 1;
+bad: P.err_set(K.TypeError,"mathfast: a damaged .ga"); return 0; }
+static double curve_value(const Curve* c, long fr, long* from){
+  const unsigned char* k=c->k; long lo=1, hi=c->n-1;
+  if(!c->n) return 0.0;
+  if(fr<=be2(k)) return be2(k+2)/c->q;
+  if(fr>=be2(k+4*hi)) return be2(k+4*hi+2)/c->q;
+  if(*from){ lo=*from; while(be2(k+4*lo)<fr) lo++; hi=lo; }
+  while(lo<hi){ long mid=(lo+hi)/2; if(be2(k+4*mid)<fr) lo=mid+1; else hi=mid; }
+  *from=lo;
+  double a0=be2(k+4*lo-4), b0=be2(k+4*lo), a1=be2(k+4*lo-2)/c->q, b1=be2(k+4*lo+2)/c->q, s=b0!=a0?(fr-a0)/(b0-a0):0.0;
+  return a1+(b1-a1)*s; }
+/* file_sample(file, frame, entries of the joints that never move: a list with a None for each track, or None) */
+static Obj* f_file_sample(ARGS){ NEED(3); File f; long fr=P.as_long(a[1]); if(!file(a[0],&f)) return 0;
+  Obj **still=0, *pose; if(a[2]!=K.None&&!(still=items(a[2],f.tracks))) return 0;
+  if(!(pose=P.dict_new())) return 0;
+  for(long t=0;t<f.tracks;t++){ const unsigned char* r=f.d+f.to+16*t; uint32_t first=be4(r+8), cnt=be4(r+12); int moves=0;
+    Obj *node=P.long_new((long)be4(r)), *e, *vals, *x; if(!node) goto no;
+    if(still&&still[t]!=K.None){ P.dict_set(pose,node,still[t]); P.decref(node); continue; }
+    e=P.dict_new(); vals=P.dict_new(); if(!e||!vals) goto no;
+    for(uint32_t i=0;i<cnt;i++){ Curve c; long from=0; if(!curve_at(&f,first+i,&c)) goto no;
+      if(c.n>1) moves=1;
+      if(!(x=P.long_new(c.ch))) goto no;
+      if(!keep(vals,x,P.float_new(curve_value(&c,fr,&from)))) goto no;
+      P.decref(x); }
+    if(!keep(e,K.flags,P.long_new((long)be4(r+4)))||!keep(e,K.values,vals)) goto no;
+    P.dict_set(pose,node,e); P.decref(node);
+    if(still&&!moves){ P.decref(still[t]); still[t]=e; } else P.decref(e); }
+  if(!P.err()) return pose;
+no: P.decref(pose); return 0; }
+/* file_channels(file, first frame, last frame) */
+static Obj* f_file_channels(ARGS){ NEED(3); File f; long s=P.as_long(a[1]), m=P.as_long(a[2])-s+1; if(!file(a[0],&f)) return 0;
+  Obj *fl=P.dict_new(), *ch=P.dict_new(), *two=P.tuple_new(2); if(!fl||!ch||!two) return 0;
+  P.tuple_set(two,0,fl); P.tuple_set(two,1,ch);
+  for(long t=0;t<f.tracks&&m>0;t++){ const unsigned char* r=f.d+f.to+16*t; uint32_t first=be4(r+8), cnt=be4(r+12);
+    Obj *node=P.long_new((long)be4(r)), *d, *x, *l; if(!node||!keep(fl,node,P.long_new((long)be4(r+4)))) goto no;
+    if(cnt){ if(!(d=P.dict_new())) goto no;
+      P.dict_set(ch,node,d); P.decref(d);
+      for(uint32_t i=0;i<cnt;i++){ Curve c; long from=0; if(!curve_at(&f,first+i,&c)) goto no;
+        if(!(l=P.list_new(m))) goto no;
+        if(c.n<2){ if(!(x=P.float_new(curve_value(&c,s,&from)))) goto no;
+          for(long k=0;k<m;k++){ P.incref(x); ((ListObj*)l)->item[k]=x; }
+          P.decref(x); }
+        else for(long k=0;k<m;k++) if(!(((ListObj*)l)->item[k]=P.float_new(curve_value(&c,s+k,&from)))) goto no;
+        if(!(x=P.long_new(c.ch))||!keep(d,x,l)) goto no;
+        P.decref(x); } }
+    P.decref(node); }
+  if(!P.err()) return two;
+no: P.decref(two); return 0; }
 /* battle_retarget.unwrap */
 static Obj* f_unwrap(ARGS){ NEED(1); ptrdiff_t k=IS(a[0],List)?((ListObj*)a[0])->n:-1;
   if(k<0){ P.err_set(K.TypeError,"mathfast: a list expected"); return 0; }
@@ -439,9 +601,82 @@ no:
   if(P.err()) return 0;
   P.incref(K.None); return K.None; }
 
+/* ---- refined_props.py */
+/* pca_axis: 0 = none */
+static void cross3(const double* a, const double* b, double* o){
+  o[0]=a[1]*b[2]-a[2]*b[1]; o[1]=a[2]*b[0]-a[0]*b[2]; o[2]=a[0]*b[1]-a[1]*b[0]; }
+static int least(const double (*p)[3], ptrdiff_t n, double E[3][3]){
+  double m[3], s[6]={0,0,0,0,0,0}, k=(double)n;
+  for(int i=0;i<3;i++){ double t=0; for(ptrdiff_t j=0;j<n;j++) t+=p[j][i]; m[i]=t/k; }
+  for(ptrdiff_t j=0;j<n;j++){ double x=p[j][0]-m[0], y=p[j][1]-m[1], z=p[j][2]-m[2];
+    s[0]+=x*x; s[1]+=x*y; s[2]+=x*z; s[3]+=y*y; s[4]+=y*z; s[5]+=z*z; }
+  for(int i=0;i<6;i++) s[i]=s[i]/k;
+  double t=s[0]+s[3]+s[5]; if(t<=0) return 0;
+  double a0=t-s[0], a1=0.0-s[1], a2=0.0-s[2], b1=t-s[3], b2=0.0-s[4], c2=t-s[5], x=0.577, y=x, z=x;
+  for(int i=0;i<200;i++){
+    double u=0.0+a0*x+a1*y+a2*z, v=0.0+a1*x+b1*y+b2*z, w=0.0+a2*x+b2*y+c2*z, l=sqrt(u*u+v*v+w*w); if(l==0.0) l=1.0;
+    u=u/l; v=v/l; w=w/l;
+    if(u==x&&v==y&&w==z) break;
+    x=u; y=v; z=w; }
+  E[0][0]=x; E[0][1]=y; E[0][2]=z;
+  double e[3]={fabs(x)<0.9,!(fabs(x)<0.9),0}, c[3];
+  cross3(E[0],e,c); norm3(c,E[1]); cross3(E[0],E[1],c); norm3(c,E[2]);
+  return 1; }
+/* could Prism._fit take these points? around(positions, indices, axis 0..2 or 3 = pca_axis, fewest corners, most) ->
+   1 or 0. The tests of _fit that nearly every shape fails: hollow, corners at even angles */
+#define POINTS 8192
+static int up(const void* a, const void* b){ double x=*(const double*)a, y=*(const double*)b; return (x>y)-(x<y); }
+static double mod(double a, double b){ double r=fmod(a,b); return r!=0.0&&r<0.0?r+b:r; }
+static Obj* f_around(ARGS){ NEED(5);
+  static double p[POINTS][3], q[POINTS][2], an[POINTS]; const double PI2=2*3.14159265358979323846, near=4*RAD;
+  long ax=P.as_long(a[2]), lo=P.as_long(a[3]), hi=P.as_long(a[4]);
+  if(!IS(a[0],List)||!IS(a[1],List)){ P.err_set(K.TypeError,"mathfast: lists expected"); return 0; }
+  ptrdiff_t np=((ListObj*)a[0])->n, k=((ListObj*)a[1])->n, m=0;
+  if(k>POINTS||!k) return P.long_new(1);
+  for(ptrdiff_t i=0;i<k;i++){ long j=P.as_long(((ListObj*)a[1])->item[i]);
+    if(j<0||j>=np){ P.err_set(K.TypeError,"mathfast: no such point"); return 0; }
+    if(!three(((ListObj*)a[0])->item[j],p[i])) return 0; }
+  double E[3][3]={{0}}, c0=0, c1=0, rmax=0, rmin=1e300;
+  if(ax==3){ if(!least((const double(*)[3])p,k,E)) return P.long_new(0); }
+  else { E[0][ax]=1.0; E[1][ax==0]=1.0; E[2][ax==2?1:2]=1.0; }
+  for(ptrdiff_t i=0;i<k;i++){ for(int c=0;c<2;c++) q[i][c]=p[i][0]*E[c+1][0]+p[i][1]*E[c+1][1]+p[i][2]*E[c+1][2];
+    c0+=q[i][0]; c1+=q[i][1]; }
+  c0=c0/(double)k; c1=c1/(double)k;
+  for(ptrdiff_t i=0;i<k;i++){ double x=q[i][0]-c0, y=q[i][1]-c1, r=sqrt(x*x+y*y);
+    if(r>rmax) rmax=r;
+    if(r<rmin) rmin=r;
+    an[i]=P.atan2(y,x); }
+  if(rmin<0.2*rmax*(1-1e-9)) return P.long_new(0);   /* (Python's hypot may differ in the last bit) */
+  qsort(an,(size_t)k,sizeof *an,up);
+  for(ptrdiff_t i=0;i<k;i++) if(!m||an[i]-an[m-1]>near) an[m++]=an[i];
+  if(m>1&&an[0]+PI2-an[m-1]<near) m--;
+  if(m<lo||m>hi) return P.long_new(0);
+  double step=PI2/(double)m;
+  for(ptrdiff_t i=0;i<m;i++) if(fabs(mod(an[(i+1)%m]-an[i],PI2)-step)>0.2*step) return P.long_new(0);
+  return P.long_new(1); }
+/* components(triangles, "pos"): the triangles in groups that share points, in the order of each group's first one */
+static Obj* f_components(ARGS){ NEED(2);
+  static int32_t par[65536], grp[65536];
+  if(!IS(a[0],List)){ P.err_set(K.TypeError,"mathfast: a list expected"); return 0; }
+  ptrdiff_t k=((ListObj*)a[0])->n, cnt=0; Obj **t=((ListObj*)a[0])->item, *out=0; int32_t *at=malloc(sizeof(int32_t)*(size_t)(k+1)), *sz=calloc((size_t)k+1,sizeof(int32_t));
+  if(!at||!sz){ P.err_set(K.TypeError,"mathfast: no memory"); goto end; }
+  for(int i=0;i<65536;i++){ par[i]=i; grp[i]=-1; }
+#define ROOT(x) while(par[x]!=x) x=par[x]=par[par[x]]
+  for(ptrdiff_t i=0;i<k;i++){ Obj** v=items(t[i],3); long r=0; if(!v) goto end;
+    for(int j=0;j<3;j++){ Obj* w=P.dict_get(v[j],a[1]); long x=w?P.as_long(w):-1;
+      if(x<0||x>65535){ if(!P.err()) P.err_set(K.TypeError,"mathfast: no such point"); goto end; }
+      ROOT(x);
+      if(!j){ r=x; at[i]=(int32_t)x; } else if(x!=r) par[x]=(int32_t)r; } }
+  for(ptrdiff_t i=0;i<k;i++){ long x=at[i]; ROOT(x); if(grp[x]<0) grp[x]=(int32_t)cnt++; at[i]=grp[x]; sz[at[i]]++; }
+#undef ROOT
+  if(!(out=P.list_new(cnt))) goto end;
+  for(ptrdiff_t i=0;i<cnt;i++){ if(!(((ListObj*)out)->item[i]=P.list_new(sz[i]))){ P.decref(out); out=0; goto end; } sz[i]=0; }
+  for(ptrdiff_t i=0;i<k;i++){ P.incref(t[i]); ((ListObj*)((ListObj*)out)->item[at[i]])->item[sz[at[i]]++]=t[i]; }
+end: free(at); free(sz); return out; }
+
 #define F(x) {#x, (void*)f_##x, 0x80, 0}   /* METH_FASTCALL */
-static MethodDef DEFS[]={F(mul),F(rot),F(tr),F(pos),F(norm),F(mul_v),F(align),F(yaw_m),F(euler_xyz),F(euler_to_m),F(turns),F(eulers),
-  F(mat_mul),F(mat_euler),F(joint_size),F(joint),F(world),F(worlds),F(clip_worlds),F(crosses),F(blend),F(pivot),F(sample),F(channels),F(keys),F(unwrap),F(curve)};
+static MethodDef DEFS[]={F(mul),F(rot),F(tr),F(pos),F(norm),F(mul_v),F(align),F(yaw_m),F(euler_xyz),F(euler_to_m),F(turns),F(eulers),F(leg),F(cloth),F(columns),
+  F(mat_mul),F(mat_euler),F(joint_size),F(joint),F(world),F(worlds),F(clip_worlds),F(crosses),F(blend),F(pivot),F(sample),F(channels),F(file_sample),F(file_channels),F(keys),F(unwrap),F(curve),F(around),F(components)};
 #undef F
 /* api: the addresses in P's order; konst: the objects in K's order. A dict {name: function} */
 Obj* fe10_math(void** api, Obj** konst){

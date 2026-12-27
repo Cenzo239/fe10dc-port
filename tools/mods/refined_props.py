@@ -38,7 +38,11 @@ sys.path.insert(0, os.path.join(HERE, "..", "formats"))
 from fullspeed import full_speed  # noqa: E402
 from gmodel import GModel  # noqa: E402
 from lz10 import compress as lz10_compress, decompress, load  # noqa: E402
+from mathfast import F as _FAST  # noqa: E402
 from pack import Pack  # noqa: E402
+
+_components = _FAST.get("components")
+_around = _FAST.get("around") if sum([0.1] * 10) != 1.0 else None   # Python 3.12 adds floats up in another way
 sys.path.insert(0, os.path.join(HERE, "..", "formats"))
 
 # map/scene models (terrain, rooms, castles): only barrels are rounded inside them
@@ -96,11 +100,11 @@ def cross(a, b):
 
 
 def sub(a, b):
-    return tuple(x - y for x, y in zip(a, b))
+    return tuple([x - y for x, y in zip(a, b)])
 
 
 def lerp(a, b, t):
-    return tuple(x + (y - x) * t for x, y in zip(a, b))
+    return tuple([x + (y - x) * t for x, y in zip(a, b)])
 
 
 def bilerp(c00, c10, c01, c11, t, s):
@@ -149,23 +153,25 @@ class Arrays:
 
     def add_pos(self, p):
         sc = 1 << self.m.pos_frac
-        return self._add("pos", struct.pack(">3h", *(max(-32768, min(32767, round(c * sc))) for c in p)))
+        return self._add("pos", struct.pack(">3h", *[max(-32768, min(32767, round(c * sc))) for c in p]))
 
     def add_nrm(self, n):
         sc = 1 << self.m.nrm_frac
-        return self._add("nrm", struct.pack(">3b", *(max(-128, min(127, round(c * sc))) for c in n)))
+        return self._add("nrm", struct.pack(">3b", *[max(-128, min(127, round(c * sc))) for c in n]))
 
     def add_tex(self, t):
         sc = 1 << self.m.tex_frac
-        return self._add("tex", struct.pack(">2h", *(max(-32768, min(32767, round(c * sc))) for c in t)))
+        return self._add("tex", struct.pack(">2h", *[max(-32768, min(32767, round(c * sc))) for c in t]))
 
     def add_clr(self, c):
-        return self._add("clr", bytes(max(0, min(255, round(x))) for x in c))
+        return self._add("clr", bytes([max(0, min(255, round(x))) for x in c]))
 
 
 # --------------------------------------------------------------------------- barrel analysis
 def components(tris):
     """Group triangles by shared position indices."""
+    if _components:
+        return _components(tris, "pos")
     parent = {}
 
     def find(x):
@@ -385,6 +391,8 @@ class Prism:
         if len(pidx) < min_m:
             return        # fewer points than corners asked for
         for ax in axes:
+            if _around and not _around(P, pidx, 3 if ax == "pca" else ax, min_m, max_m):
+                continue
             if self._fit(P, pidx, ax, min_m, max_m) and self._faces(tris, T, C, N):
                 self.ok = True
                 return
@@ -491,16 +499,16 @@ class Prism:
         return True
 
     def _comb(self, a, b, c):
-        E = self.E
-        return tuple(a * E[0][i] + b * E[1][i] + c * E[2][i] for i in range(3))
+        (x0, x1, x2), (y0, y1, y2), (z0, z1, z2) = self.E
+        return a * x0 + b * y0 + c * z0, a * x1 + b * y1 + c * z1, a * x2 + b * y2 + c * z2
 
     def _vec(self, h, r, th):
         return self._comb(h, self.c0 + r * math.cos(th), self.c1 + r * math.sin(th))
 
     def _local_n(self, n, th):
-        E = self.E
-        d = [sum(n[i] * E[k][i] for i in range(3)) for k in range(3)]
-        return (d[0], d[1] * math.cos(th) + d[2] * math.sin(th))
+        x, y, z = n
+        d0, d1, d2 = [0 + x * a + y * b + z * c for a, b, c in self.E]
+        return (d0, d1 * math.cos(th) + d2 * math.sin(th))
 
     def _world_n(self, nh, nr, th):
         return norm(self._comb(nh, nr * math.cos(th), nr * math.sin(th)))
@@ -596,9 +604,11 @@ def emit_tri(out, vs):
     a, b, c = vs
     if a[0][0] in (b[0][0], c[0][0]) or b[0][0] == c[0][0]:
         return
-    fn = cross(sub(b[1], a[1]), sub(c[1], a[1]))
-    n = tuple(x + y + z for x, y, z in zip(a[2], b[2], c[2]))
-    if sum(x * y for x, y in zip(fn, n)) > 0:
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = a[1], b[1], c[1]
+    ux, uy, uz, vx, vy, vz = bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az
+    n, o, p = a[2], b[2], c[2]
+    if (uy * vz - uz * vy) * (n[0] + o[0] + p[0]) + (uz * vx - ux * vz) * (n[1] + o[1] + p[1]) \
+            + (ux * vy - uy * vx) * (n[2] + o[2] + p[2]) > 0:
         b, c = c, b
     out.append((a[0], b[0], c[0]))
 
@@ -667,16 +677,13 @@ def rebuild_gs(raw, name="", segments=16, rows=2, report=None, kinds=("barrel", 
     struct.pack_into(">4H", d, 0x4C, len(arr.pos), len(arr.nrm), len(arr.tex), len(arr.clr))
     for me, names, out in new_dls:
         dl = bytearray()
+        pack = struct.Struct(">" + "".join("B" if nm == "pnmtx" else "H" for nm in names)).pack
+        order = [("pos", "nrm", "clr0", "tex0", "pnmtx").index(nm) for nm in names]
         for ti, t in enumerate(out):
             if ti % 21845 == 0:      # GX vertex count is u16: one triangle list per 21845 triangles
                 dl += struct.pack(">BH", 0x90, 3 * min(21845, len(out) - ti))
-            for (p, n, c, tx, mx) in t:
-                vals = {"pos": p, "nrm": n, "clr0": c, "tex0": tx}
-                for nm in names:
-                    if nm == "pnmtx":
-                        dl.append(mx)
-                    else:
-                        dl += struct.pack(">H", vals[nm])
+            for v in t:
+                dl += pack(*[v[i] for i in order])
         while len(dl) % 32:
             dl.append(0)
         off = append(bytes(dl))

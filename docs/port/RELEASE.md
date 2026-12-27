@@ -79,7 +79,7 @@ on Mac, Windows and Linux. Everything is chosen there, **Start** does the rest:
   something for the game is in the folder.
 
 The HD pack is always built then, without a question: the sharp font with the runes, controller button icons, rounder
-map props and battle models on the map (single mods are switched in the mod menu). About 10 CPU minutes: 80 seconds
+map props and battle models on the map (single mods are switched in the mod menu). About 7 CPU minutes: 60 seconds
 on a laptop with 8 threads. The page shows a progress bar for each of these parts and for the HD movies
 (`port/rvl-extra/modbuild.cpp` runs the bundled `tools/mods/build_all.py`, output in
 `<user folder>/mods`), and the game starts; it plays from the disc image where it is

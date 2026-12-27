@@ -30,6 +30,7 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')   # (see build_all.py)
 sys.path.insert(0, HERE)
 import battle_attacks  # noqa: E402
 import battle_stances  # noqa: E402
@@ -163,11 +164,14 @@ def main():
         with open(os.path.join(work, "mapping.json"), "w", encoding="utf-8") as f:
             json.dump(mapping, f)
 
-        def weight(k):   # the time a model takes goes about with the size of its map model
+        slow = {base(q) for q in battle_attacks.ATTACKS}
+
+        def weight(k):   # the time a model takes goes about with the size of its map model, and the battle attacks cost extra
             try:
-                return os.path.getsize(os.path.join(a.files, "ymu", k, "pack.cmp")) * sum(base(q) == k for q in mapping)
+                n = os.path.getsize(os.path.join(a.files, "ymu", k, "pack.cmp")) * sum(base(q) == k for q in mapping)
             except OSError:
-                return 1
+                n = 1
+            return n + (100000 if k in slow else 0)
 
         todo = sorted(keys, key=lambda k: (-weight(k), k))
         done, errors, lock = [], [], threading.Lock()

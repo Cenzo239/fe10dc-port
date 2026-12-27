@@ -19,6 +19,8 @@ API = ("PyFloat_FromDouble PyFloat_AsDouble PyList_New Py_IncRef Py_DecRef PyErr
        "PyTuple_SetItem PyBytes_FromStringAndSize PyBytes_AsString PyBytes_Size PyCFunction_NewEx").split()
 KONST = (float, list, tuple, int, None, TypeError, "flags", "values", "channel", "keys", "const", "node", "curves", "still")
 
+LIBM = "sin", "cos", "asin", "atan2", "tan"
+
 
 def _load():
     lib = fast_lib()
@@ -30,7 +32,15 @@ def _load():
     crt = ctypes.CDLL("ucrtbase" if sys.platform == "win32" else None)
     m = ctypes.CDLL("libm.so.6") if sys.platform.startswith("linux") else crt
     adr = [ctypes.cast(getattr(ctypes.pythonapi, n), ctypes.c_void_p).value for n in API]
-    adr += [ctypes.cast(getattr(m, n), ctypes.c_void_p).value for n in ("sin", "cos", "asin", "atan2")]
+    adr += [ctypes.cast(getattr(m, n), ctypes.c_void_p).value for n in LIBM]
+    r = random.Random(2)
+    for n, p in zip(LIBM, adr[-len(LIBM):]):   # the C runtime Python's math uses?
+        args = (ctypes.c_double,) * (1 + (n == "atan2"))
+        f = ctypes.CFUNCTYPE(ctypes.c_double, *args)(p)
+        for _ in range(100):
+            x = [r.uniform(-1.0, 1.0) for _ in args]
+            if f(*x) != getattr(math, n)(*x):
+                return {}
     make = ctypes.PyDLL(lib._name, handle=lib._handle).fe10_math
     make.restype = ctypes.py_object
     make.argtypes = [ctypes.c_void_p * len(adr), ctypes.py_object * len(KONST)]
