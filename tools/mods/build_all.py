@@ -278,14 +278,15 @@ def build_step(s, a, work):
     mod, title = STEPS[s]
     say('STEP %s %s' % (s, title))
     t0 = time.time()
-    final = os.path.join(a.mods, mod)
-    stage = os.path.join(a.mods, '.building')
+    mods = a.mods if s == 'movies' else a.new
+    final = os.path.join(mods, mod)
+    stage = os.path.join(mods, '.building')
     out = os.path.join(stage, mod)
     try:
         if s in MODULES:
             warm(s)
         if s == 'models':
-            build_models(a.files, a.mods, work)
+            build_models(a.files, a.new, work)
         elif s == 'movies':
             os.makedirs(stage, exist_ok=True)
             build_movies(a.files, a.mods, a)
@@ -330,6 +331,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--files', required=True)
     ap.add_argument('--mods', required=True)
+    ap.add_argument('--new', metavar='DIR', help='finished mods (all but the movies) go here instead: the app moves them '
+                                                  'into MODSDIR at its next start, the running game may be using the old ones')
     ap.add_argument('--only', default='font,icons,props,models')
     ap.add_argument('--latin')
     ap.add_argument('--jp')
@@ -339,6 +342,7 @@ def main():
     ap.add_argument('--ffmpeg')
     ap.add_argument('--work')
     a = ap.parse_args()
+    a.new = a.new or a.mods
     signal.signal(signal.SIGTERM, stopped)
     steps = [s for s in a.only.split(',') if s in STEPS]
     if not os.path.isdir(os.path.join(a.files, 'Fonts')) or not os.path.isdir(os.path.join(a.files, 'window')):
@@ -347,6 +351,8 @@ def main():
     where = a.mods
     try:
         os.makedirs(a.mods, exist_ok=True)
+        where = a.new
+        os.makedirs(a.new, exist_ok=True)
         where = a.work or tempfile.gettempdir()
         work = a.work or tempfile.mkdtemp(prefix='fe10-modbuild-')
         os.makedirs(work, exist_ok=True)
@@ -356,10 +362,11 @@ def main():
     global PYC
     PYC = os.path.join(work, 'pyc')
     ok = 0
-    stage = os.path.join(a.mods, '.building')
+    stages = {os.path.join(d, '.building') for d in (a.mods, a.new)}
     try:
         lz10.fast_lib()   # the C functions, before the steps share them (a checkout compiles them on first use)
-        shutil.rmtree(stage, ignore_errors=True)
+        for d in stages:
+            shutil.rmtree(d, ignore_errors=True)
         results = {}
         try:
             for group in ([s for s in steps if s != 'movies'], [s for s in steps if s == 'movies']):
@@ -373,10 +380,11 @@ def main():
             for t in threading.enumerate():
                 if t is not threading.current_thread() and not t.daemon:
                     t.join()
-            shutil.rmtree(os.path.join(a.mods, '.battle-models.building'), ignore_errors=True)
+            shutil.rmtree(os.path.join(a.new, '.battle-models.building'), ignore_errors=True)
             raise
         finally:
-            shutil.rmtree(stage, ignore_errors=True)
+            for d in stages:
+                shutil.rmtree(d, ignore_errors=True)
         ok = sum(1 for s in steps if results.get(s))
     finally:
         if not a.work:

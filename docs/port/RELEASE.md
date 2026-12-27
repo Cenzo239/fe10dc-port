@@ -82,7 +82,9 @@ The HD pack is always built then, without a question: the sharp font with the ru
 map props and battle models on the map (single mods are switched in the mod menu). About 7 CPU minutes: 60 seconds
 on a laptop with 8 threads. The page shows a progress bar for each of these parts and for the HD movies
 (`port/rvl-extra/modbuild.cpp` runs the bundled `tools/mods/build_all.py`, output in
-`<user folder>/mods`), and the game starts; it plays from the disc image where it is
+`<user folder>/mods/.new`, from where the finished mods move into `mods` before the game reads them: a build out
+of the mod menu is used from the next start, never under the running game; the movies go straight into `mods`),
+and the game starts; it plays from the disc image where it is
 ([DISC_IMAGE.md](DISC_IMAGE.md)). While only movies are left,
 **Play Now** starts the game and they go on in the background; a conversion that was broken off
 goes on at the next start (`mods.movies_pending`). `mods.setup=done` in settings.ini keeps the page from

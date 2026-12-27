@@ -391,7 +391,7 @@ int fe10_bmgen_start(void) {
     std::string mods = absPath(fe10_mods_dir()), files = absPath(fe10_dvd_root());
     const bool image = fe10_disc_active();
     std::vector<std::string> args = py;
-    args.insert(args.end(), {src + "/" + kScript, "--files", image ? genDiscDir() : files, "--mods", mods, "--status", statusPath()});
+    args.insert(args.end(), {src + "/" + kScript, "--files", image ? genDiscDir() : files, "--mods", mods + "/.new", "--status", statusPath()});
     if (image) args.push_back("--remove-files");
     if (const char* o = getenv("FE10_BMGEN_ONLY"); o && *o) args.insert(args.end(), {"--only", o});   /* tests */
     if (!image) {

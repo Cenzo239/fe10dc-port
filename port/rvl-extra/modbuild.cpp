@@ -201,9 +201,12 @@ const std::vector<Made>& madeMods() {
     }();
     return v;
 }
+/* built by this run or the last one, moved in at the next start (dvd_rvl.cpp fe10_mods_install) */
+fs::path newMods() { return fs::path(fe10_mods_dir()) / ".new"; }
 int builtVersion(const Made& m) {   /* 0 = not built (or a link to a mod the package brings) */
     std::error_code ec;
-    const fs::path mod = fs::path(fe10_mods_dir()) / m.folder;
+    fs::path mod = fs::path(fe10_mods_dir()) / m.folder;
+    if (fs::path n = newMods() / m.folder; fs::is_regular_file(n / "mod.ini", ec)) mod = n;
     if (!fs::is_directory(mod, ec) || fs::is_symlink(mod, ec)) return 0;
     std::ifstream f(mod / "mod.ini");
     int n;
@@ -435,9 +438,10 @@ void runBuilder(std::vector<std::string> args) {
         gJob = nullptr;
     }
     removeTree(work);
-    removeTree(user / "mods" / ".building");
+    removeTree(fs::path(fe10_mods_dir()) / ".building");
+    removeTree(newMods() / ".building");
     /* after a failure it stays until the next build: the logs of the workers are in it */
-    if (gCancelled) removeTree(user / "mods" / ".battle-models.building");
+    if (gCancelled) removeTree(newMods() / ".battle-models.building");
     builderEnded();
 }
 #else
@@ -563,7 +567,7 @@ void start() {
         }
     }
     std::vector<std::string> a = {b.py, "-B", "-E", "-s", "-X", "utf8", b.script, "--files", files, "--mods",
-                                  fe10_mods_dir(), "--only", only};
+                                  fe10_mods_dir(), "--new", newMods().string(), "--only", only};
     if (!b.dir.empty()) {
         std::error_code ec;
         fs::path g = fs::path(b.dir) / "glyphs";
@@ -1011,7 +1015,7 @@ std::string fe10_modbuild_rebuild(std::string* what) {
 bool fe10_modbuild_have_pack(void) {
     std::error_code ec;
     for (const char* m : {"sharp-font", "button-icons", "refined-props", "battle-models"})
-        if (!fs::is_directory(fs::path(fe10_mods_dir()) / m, ec)) return false;
+        if (!fs::is_directory(fs::path(fe10_mods_dir()) / m, ec) && !fs::is_directory(newMods() / m, ec)) return false;
     return true;
 }
 void fe10_modbuild_show(int win) {
