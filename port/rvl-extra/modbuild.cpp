@@ -802,7 +802,7 @@ void fe10_modbuild_options(void) {
             fe10ui::gap(4);
         }
         fe10ui::text("They are made from your own game again. What you have now keeps working until then.");
-        fe10ui::hint("Takes up to 2-3 minutes, depending on your machine.");
+        fe10ui::hint("This can take up to 5 minutes on slower computers.");
         fe10ui::hint("You can also do it later: mod menu, page Mods.");
         return;
     }
@@ -816,7 +816,7 @@ void fe10_modbuild_options(void) {
         if (gWin == FE10_WIN_PACK) {
             fe10ui::text("Battle models on the map: see every unit in full battle detail!");
             fe10ui::hint("Plus sharp fonts, button icons and other improved 3D models.");
-            fe10ui::hint("Takes up to 2-3 minutes once, depending on your machine, and 300 to 500 MB of disk space.");
+            fe10ui::hint("Done only once. This can take up to 5 minutes on slower computers and needs 300 to 500 MB of disk space.");
             fe10ui::hint("Want to play the original? You can turn it off in the mod menu at any time.");
             return;
         }
@@ -913,6 +913,7 @@ void fe10_modbuild_rows(void) {
     /* a bar for each part, from its own progress: parts may be built at the same time */
     const bool idle = gPhase.load() == 0;   /* Start was pressed, the disc is still checked: what will be built */
     static const char* const order[] = {"models", "font", "icons", "props", "movies"};
+    std::string said;   /* one reason for all of them (the mods folder cannot be used) is shown once */
     for (const char* id : order)
         for (const Step& p : gSteps) {
             if (strcmp(p.id, id)) continue;
@@ -922,7 +923,10 @@ void fe10_modbuild_rows(void) {
             char s[32];
             snprintf(s, sizeof s, "%d%%", (int)(f * 100));
             fe10ui::progress(p.title, f, p.state == 2 ? "Done" : p.state == 3 ? "Not complete" : p.state == 1 ? s : "Waiting", p.state == 3);
-            if (p.state == 3) fe10ui::error(p.msg.empty() ? "failed" : p.msg.c_str());
+            if (p.state == 3) {
+                if (p.msg.empty() || p.msg != said) fe10ui::error(p.msg.empty() ? "failed" : p.msg.c_str());
+                said = p.msg;
+            }
             else if (p.state == 1 && !p.msg.empty()) fe10ui::hint(p.msg.c_str());
             fe10ui::gap(4);
         }

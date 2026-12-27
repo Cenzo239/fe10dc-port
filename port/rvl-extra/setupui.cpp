@@ -487,7 +487,7 @@ bool runningPage() {
                  : st == FE10_BUILD_FAILED ? "You can start the game anyway and try again later from the mod menu."
                  : st == FE10_BUILD_MOVIES ? "The game is ready. You can play now: the movies are converted in the background "
                                              "and used as soon as each one is done."
-                                           : "This takes up to 2-3 minutes, but only once. The game then starts by itself.");
+                                           : "This can take up to 5 minutes on slower computers, but only once. Then the game starts.");
     if ((st == FE10_BUILD_RUNNING || (work == 4 && fe10_modbuild_wanted())) && !gSkip)
         fe10ui::hint("Skip starts the game without the unfinished mods. You can make them later in the mod menu.");
     fe10ui::gap(8);

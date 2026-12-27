@@ -48,7 +48,7 @@ Neither is needed to play, and both can be changed later in the mod menu.
 
 - **HD pack**, made on the first start (**Skip** starts the game right away): battle models on the map, so your
   units appear in full battle detail right on the map, plus sharp fonts, button icons and rounder
-  map props. Takes up to 2-3 minutes once, depending on your machine, and 300 to 500 MB of disk space.
+  map props. Made only once: this can take up to 5 minutes on slower computers. It needs 300 to 500 MB of disk space.
 - **Mod folder**, chosen in the same window: a folder with your HD texture pack (Dolphin format) or your
   *Fire Emblem HD Movie Collection* Blu-ray ([formats](docs/port/HD_MOVIES.md#from-the-blu-ray),
   without copy protection). The movies need about 900 MB of extra disk space.
