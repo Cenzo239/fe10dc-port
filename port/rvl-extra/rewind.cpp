@@ -545,8 +545,8 @@ std::string describe(const std::vector<UInfo>& pv, const std::vector<UInfo>& nv,
         return who + " attacked";
     }
     if (std::string o = objectAction(po, no); !o.empty()) return who + o;
+    if (healed >= 0 && (itemsChanged || n.hp < p.hp)) return who + " healed " + unitName(nv[healed]);   /* Sacrifice costs own hp */
     if (n.hp < p.hp) return who + " attacked";   /* the target dodged and hit back */
-    if (healed >= 0 && itemsChanged) return who + " healed " + unitName(nv[healed]);
     if (tradeWith >= 0 && itemsChanged) return who + " traded with " + unitName(nv[tradeWith]);
     if (itemsChanged) {
         if (n.hp > p.hp) return who + " used an item";

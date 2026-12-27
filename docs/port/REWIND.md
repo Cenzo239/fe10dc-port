@@ -239,3 +239,22 @@ Tests (`FE10_SND_OUT=null FE10_TRACE_MUSIC=1`, prints pool A + channel faders on
   battle theme stopped, map theme BGM_MAP04 untouched, channel 6 at 1.0.
 * Bot command `bgm LABEL` (test shortcut, plays LABEL into slot 0) shows the keeper putting the
   chapter theme back on the next frame.
+
+## Round 5 (2026-12-27, branch rewind-tests): one example of every special action
+
+Method: `rwdump` writes every static of the game, the unit table and the map objects. Dump, do an action, dump, rewind,
+dump, do the same action again, dump. The state after the rewind has to equal the first dump, and the result of the
+replay has to equal the first result (animation counters and the like left out).
+
+Equal in all cases: shove, rescue, drop, staff, Sacrifice, trade, vulnerary, dropped item, level-up, broken weapon,
+fight on low hp, Wrath, chest, door, village, steal, Talk (Aran joins), Stefan's tile, galdr, heron and laguz
+transformation, Olivi Grass, revert, Canto, ballista, setting and putting out a fire, burning houses; ending a turn on
+nine maps (enemy phase, reinforcements, fog). Also 16 rewinds in a row, a rewind after a
+loaded checkpoint and after a battle save, "Reroll" (state equal, result new), the limit per chapter, and Game Over
+with the limit used up.
+
+Found: the step of Sacrifice was called "Micaiah attacked", because the own hp loss was tested before the healing.
+Fixed in `describe()`.
+
+Harmless differences: unit +0x3C0 (AI target, set again before use), unit +0x108 bit 4, the order of two entries in
+the skill list of some units.

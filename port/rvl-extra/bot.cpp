@@ -56,6 +56,15 @@
      dump                   print the units (index, side, x, y, hp, flags)
      rewind STEPS [TIMEOUT] wait for the free map cursor, then rewind STEPS snapshots (rewind.cpp)
      rewindinfo             print the rewind snapshots and uses
+     rewindmark             remember the newest rewind step
+     rewindto               rewind to the step of rewindmark
+     rwdump PATH            write all game statics once the rewind is ready (statedump.cpp, macOS only)
+     round N                test shortcut: this is playthrough N (extra talks from 2 on)
+     who                    the units by name with items, then the map objects
+     place U X Y            test shortcut: put unit U on tile X,Y
+     copyitem U S V T       test shortcut: slot T of unit V becomes a copy of slot S of unit U
+     untilfree PERIOD TIMEOUT   OK every PERIOD frames until the map cursor is free
+     fin [TIMEOUT]          end the acting unit's turn (OK on its tile, Wait) until the cursor is free
      rewindopen             press the rewind button (overlay, rewind_ui.cpp)
      restart POINT [TIMEOUT]  wait for the free map cursor, then restart the chapter (0 preparations, 1 base,
                             2 chapter start; restart.cpp)
@@ -120,6 +129,17 @@ static signed char* gMenuCur;   /* cursor of the menu opened last (MenuProc::cur
 static int gMenuSerialCur = -1;
 static int downsTo(int idx);
 static int gPickIdx;
+static int gRewindMark;
+static int gRound;   /* round */
+extern "C" uint8_t lbl_80429400[];   /* save header in memory, +0x34 playthrough number */
+extern "C" int fe10_rwdump(const char* path);
+extern "C" uint8_t lbl_803CB770[];
+extern "C" void fn_8012D78C(void);
+extern "C" void fn_8012D620(void);
+extern "C" void fn_8012D908(void);
+extern "C" void fn_80114D00(void* map);
+extern "C" void* fn_8013B9A8(void);
+extern "C" void* fn_80135800(void* map, int x, int y, int kind, int mask);
 static int gMapStart;   /* counts map starts (preparations Fight, chapter-start need): winafter's turn base */
 static std::vector<std::string> gBaseMenu;   /* the base camp menu (stays open under its prompts) */
 static signed char* gBaseCur;   /* the Wait after an attack was taken (Canto) */
@@ -1213,6 +1233,9 @@ void step() {
     } else if (c.op == "tutno") {   /* tutno 1|0: answer every Yes/No prompt with No (1-1 tutorial offers) */
         gTutNo = c.a != 0;
         next();
+    } else if (c.op == "round") {   /* round N: test shortcut, this is playthrough N (GameGetRound, extra talks from 2 on) */
+        gRound = (int)c.a;
+        next();
     } else if (c.op == "setflag") {   /* setflag NAME: test shortcut, the script command set("NAME") (gf_complete wins the map) */
         fprintf(stderr, "fe10-bot: setflag %s (frame %d)\n", c.text.c_str(), gFrame);
         fn_8009317C(c.text.c_str());
@@ -1444,6 +1467,70 @@ void step() {
         fprintf(stderr, "fe10-bot: restart ready %d, preparations %d, base %d, chapter start %d (frame %d)\n", fe10_restart_ready(),
                 fe10_restart_have(0), fe10_restart_have(1), fe10_restart_have(2), gFrame);
         next();
+    } else if (c.op == "who") {   /* who: the units by name with items (uses), gauge, skills are left out; then the map objects */
+        for (int i = 1; i <= 0xFE; i++) {
+            uint8_t* u = unitPtr(i);
+            if (!u || !*(uint32_t*)(u + 0xEC)) continue;
+            auto str = [](uint32_t rec, int off) { uint32_t q = rec ? *(uint32_t*)(fe10_p32(rec + off)) : 0; return q ? (const char*)fe10_p32(q) : "-"; };
+            const uint32_t pe = *(uint32_t*)(u + 0xEC), jo = *(uint32_t*)(u + 0xF0);
+            std::string it;
+            for (int k = 0; k < 7; k++)
+                if (uint32_t r = *(uint32_t*)(u + 0x1BC + k * 0x28)) it += std::string(" ") + str(r, 0) + ":" + std::to_string(u[0x1C0 + k * 0x28]) + (u[0x1C1 + k * 0x28] & 1 ? "*" : "");
+            fprintf(stderr, "who %d side %d at %d,%d hp %d lv %d/%d gauge %d fl %08x:%08x %s %s%s\n", i, unitSide(u), (int8_t)u[0x102], (int8_t)u[0x103], (int8_t)u[0x114], u[0xFE], u[0xFF], u[0x100],
+                    *(uint32_t*)(u + 0x108), *(uint32_t*)(u + 0x10C), str(pe, 0), str(jo, 0), it.c_str());
+        }
+        if (uint32_t l = *(const uint32_t*)lbl_803CB770)
+            for (int k = 0; k < *(const int32_t*)(lbl_803CB770 + 4); k++) { const uint8_t* e = (const uint8_t*)fe10_p32(l + k * 8); fprintf(stderr, "obj %d at %d,%d type %02x data %02x %02x %02x %02x %02x\n", k, (int8_t)e[0], (int8_t)e[1], e[2], e[3], e[4], e[5], e[6], e[7]); }
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++)
+                if (fn_80135800(fn_8013B9A8(), x, y, 0x200, 0x410)) fprintf(stderr, "chest at %d,%d\n", x, y);
+        next();
+    } else if (c.op == "place") {   /* place U X Y: put a unit on a tile (test setups; the unit objects are rebuilt as a rewind does) */
+        if (uint8_t* u = unitPtr((int)c.a); u && *(uint32_t*)(u + 0xEC)) {
+            fn_8012D78C();
+            u[0x102] = (uint8_t)c.b, u[0x103] = (uint8_t)c.c;
+            fn_80114D00(lbl_803EC898);
+            fn_8012D620();
+            fn_8012D908();
+        }
+        next();
+    } else if (c.op == "copyitem") {   /* copyitem U S V T: slot T (0..6) of unit V becomes a copy of slot S of unit U */
+        if (unitPtr((int)c.a) && unitPtr((int)c.c)) memcpy(unitPtr((int)c.c) + 0x1BC + c.d * 0x28, unitPtr((int)c.a) + 0x1BC + c.b * 0x28, 0x28), unitPtr((int)c.c)[0x1C1 + c.d * 0x28] &= ~0x80;
+        next();
+    } else if (c.op == "untilfree") {   /* untilfree PERIOD TIMEOUT: OK every PERIOD frames until the map cursor is free (talks, item messages) */
+        if (fe10_map_free_cursor()) gStable++; else gStable = 0;
+        if (gStable >= 60 || gStepFrames > c.b) { fprintf(stderr, "fe10-bot: untilfree: %s after %d frames\n", gStable >= 60 ? "free" : "not free", gStepFrames); next(); }
+        else if (!gStable && gStepFrames % c.a == 0) press(0x100, 4);
+    } else if (c.op == "fin") {   /* fin [TIMEOUT]: end the acting unit's turn: OK on its tile (Canto), Wait in its menu, until the cursor is free */
+        static int seen;
+        if (gStepFrames == 1) seen = gMenuSerial;
+        if (fe10_map_free_cursor()) gStable++; else gStable = 0;
+        if (gStable >= 60 || gStepFrames > (c.a > 0 ? c.a : 4000)) { fprintf(stderr, "fe10-bot: fin: %s after %d frames\n", gStable >= 60 ? "free" : "not free", gStepFrames); next(); return; }
+        if (gStable || !gQueue.empty() || gStepFrames % 120) return;
+        int idx = -1;
+        if (gMenuSerial != seen) for (size_t k = 0; k < gMenu.size(); k++) if (gMenu[k] == "Wait") idx = (int)k;
+        seen = gMenuSerial;
+        if (idx >= 0) gPickIdx = idx, queue(0xFFFFFFF9u, 0, 5);
+        queue(0x100, 4, 60);
+    } else if (c.op == "rwdump") {   /* rwdump PATH: once the rewind is ready, write all game statics (statedump.cpp) */
+        if (fe10_rewind_ready() || gStepFrames > 6000) {
+            fprintf(stderr, "fe10-bot: rwdump %s: %d, ready %d, %d snapshots, newest \"%s\", rng %04x %04x %04x (frame %d)\n", c.text.c_str(), fe10_rwdump(c.text.c_str()), fe10_rewind_ready(),
+                    fe10_rewind_count(), fe10_rewind_label(fe10_rewind_count() - 1), lbl_804CB5D0[0], lbl_804CB5D0[1], lbl_804CB5D0[2], gFrame);
+            next();
+        }
+    } else if (c.op == "rewindmark") {   /* rewindmark: remember the newest step for rewindto */
+        if (fe10_rewind_ready() || gStepFrames > 6000) {
+            gRewindMark = fe10_rewind_count() - 1;
+            next();
+        }
+    } else if (c.op == "rewindto") {   /* rewindto: back to the step of rewindmark */
+        if (fe10_rewind_ready() && fe10_rewind_count() - 1 > gRewindMark) {
+            fprintf(stderr, "fe10-bot: rewindto %d of %d: %s\n", gRewindMark, fe10_rewind_count() - 1, fe10_rewind_restore(gRewindMark) ? "ok" : "refused");
+            next();
+        } else if (gStepFrames > 6000) {
+            fprintf(stderr, "fe10-bot: rewindto: timeout (ready %d, %d steps, mark %d)\n", fe10_rewind_ready(), fe10_rewind_count(), gRewindMark);
+            next();
+        }
     } else if (c.op == "rewindinfo") {
         fprintf(stderr, "fe10-bot: rewind ready %d, uses %d/%d, map mode %d, %d snapshots:", fe10_rewind_ready(), fe10_rewind_uses(),
                 fe10_rewind_limit(), lbl_804CB830, fe10_rewind_count());
@@ -1568,6 +1655,7 @@ extern "C" {
 /* buttons to OR into channel 0 for this read; `frame` advances once per game frame */
 uint32_t fe10_bot_buttons(int frame, uint32_t* trig) {
     fe10_statedump_tick(frame);
+    if (gRound > 0) lbl_80429400[0x34] = (uint8_t)gRound;
     if (!gLoaded) load();
     if (!gActive) return 0;
     if (frame != gFrame) {

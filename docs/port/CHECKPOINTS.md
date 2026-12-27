@@ -21,8 +21,8 @@ Code: `port/rvl-extra/checkpoints.cpp` (files, save, load), `leave.cpp` (the way
 | | possible |
 |---|---|
 | save | in your own phase with the free map cursor |
-| load | anywhere in a chapter (other phases, 3D battle, talks, menus, base, preparations, Game Over), on the title screen and in the main list of the file menu |
-| not | between two chapters, in the save menu after a chapter, in the ending, in the lower lists of the file menu |
+| load | anywhere in a chapter (other phases, 3D battle, talks, menus, base, preparations, Game Over), in the epilogue, the credits and the records, on the title screen and in the main list of the file menu |
+| not | between two chapters, in the save menu after a chapter, in the lower lists of the file menu |
 
 What happened since the last save or checkpoint is lost after loading. The list says so; F9 does not ask.
 

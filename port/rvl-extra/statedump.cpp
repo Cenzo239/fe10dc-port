@@ -104,3 +104,37 @@ extern "C" void fe10_statedump_tick(int frame) {
         s = q + 1;
     }
 }
+
+#ifdef __APPLE__
+/* rwdump PATH (bot.cpp): every static the game has, for comparing a state with the one a rewind brings back.
+   Chunks: name (16 bytes), u64 address, u64 length, data; window pages that are all zero are left out. */
+#include <mach-o/getsect.h>
+#include <mach-o/dyld.h>
+extern "C" uint8_t lbl_803CB770[];
+extern "C" int fe10_rwdump(const char* path) {
+    FILE* f = fopen(path, "wb");
+    if (!f) return 0;
+    auto put = [&](const char* name, uint64_t addr, const void* p, uint64_t n) {
+        char b[16] = {};
+        snprintf(b, sizeof b, "%s", name);
+        fwrite(b, 1, 16, f), fwrite(&addr, 8, 1, f), fwrite(&n, 8, 1, f), fwrite(p, 1, n, f);
+    };
+    auto pages = [&](const char* name, uint32_t lo, uint32_t hi) {
+        static const uint8_t zero[0x1000] = {};
+        for (uint32_t a = lo; a < hi; a += 0x1000)
+            if (memcmp(FE10_WII(a), zero, 0x1000)) put(name, a, FE10_WII(a), 0x1000);
+    };
+    pages("static", 0x80360000u, 0x804D4000u);
+    pages("wide", FE10_WIDE_LO, FE10_WIDE_HI);
+    put("units", w(lbl_804CB810), lbl_804CB810, 0xFE * 0x3F0);
+    if (uint32_t l = *(const uint32_t*)lbl_803CB770) put("traps", l, FE10_WII(l), (uint64_t) * (const int32_t*)(lbl_803CB770 + 4) * 8);
+    for (const char* sec : {"__data", "__bss", "__common"}) {
+        unsigned long n = 0;
+        if (const uint8_t* p = getsectiondata((const mach_header_64*)_dyld_get_image_header(0), "__DATA", sec, &n)) put(sec, (uint64_t)(p - (const uint8_t*)_dyld_get_image_header(0)) + 0x100000000ull, p, n);
+    }
+    fclose(f);
+    return 1;
+}
+#else
+extern "C" int fe10_rwdump(const char*) { return 0; }   /* the sections are read the Mach-O way */
+#endif
