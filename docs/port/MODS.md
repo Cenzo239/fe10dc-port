@@ -384,8 +384,8 @@ Palatino (2026-11-15); tested in game with system.cms (file menu text).
 
 ### Sharp-font mod (installed 2026-11-15)
 
-Palatino as standard, Palatino Bold as option. `tools/mods/build_font_mod.sh`
-builds `build/mods/sharp-font` with `mod.ini` `variants = Palatino, Palatino Bold` (folders
+Palatino; a bold variant existed until 2026-12-27 (see "8x sheets" below). `tools/mods/build_font_mod.sh`
+builds `build/mods/sharp-font` with a `variants` line in `mod.ini` (folders
 `<mod>/<variant>/files|textures`, setting `[mods] sharp-font.variant`; the menu shows the
 variants as radio buttons (`labels = ...` in mod.ini can rename them); the font files switch
 at the next start). Replaced: alpha, ruby,
@@ -404,7 +404,7 @@ traces the game's own glyphs: the two files are two samplings of the same outlin
 `_w` is 21/16 as wide), and for each of the 71 glyphs one smooth shape is fitted that gives both
 pictures when reduced to their pixels (rms coverage error at most 0.09, a warning above 0.10).
 It writes one 8x sheet per font as a texture replacement; the font files, and with them all
-metrics, stay the original ones. Every sharp-font builder runs it for both variants (about 15 s).
+metrics, stay the original ones. Every sharp-font builder runs it.
 Quick look in game: save `prologue_pp1`, Micaiah attacks the bandit ("O light, gather").
 
 ### 8x sheets, one weight, same spacing everywhere (2026-12-27)
