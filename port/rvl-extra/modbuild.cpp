@@ -95,7 +95,7 @@ constexpr int kPack = 4;             /* gSteps before the movies: the HD pack */
 
 std::atomic<bool> gOpen{false};
 std::atomic<bool> gBackground{false}, gCancelled{false};
-bool gPackWant = true;               /* the check box */
+bool gPackWant = true;               /* the HD pack is built (always on the first start) */
 std::atomic<int> gPhase{0};          /* 0 ask, 1 running, 2 finished */
 std::mutex gLock;                    /* gSteps progress, gDiscStep, gLog */
 int gDiscDone, gDiscTotal;
@@ -814,17 +814,14 @@ void fe10_modbuild_options(void) {
         fe10ui::hint("Runs in the background while you play. Needs about 900 MB of disk space.");
         fe10ui::gap(6);
     } else {
-        if (gWin == FE10_WIN_ALL) {
-            if (fe10ui::autoPress("nopack")) gPackWant = false;
-            fe10ui::checkbox("Generate HD Pack", &gPackWant);
-        }
-        if (gWin != FE10_WIN_FOLDER) {
+        if (fe10ui::autoPress("nopack")) gPackWant = false;   /* tests */
+        if (gWin == FE10_WIN_PACK) {
             fe10ui::text("Battle models on the map: see every unit in full battle detail!");
             fe10ui::hint("Plus sharp fonts, button icons and other improved 3D models.");
             fe10ui::hint("Takes 3 to 15 minutes once, depending on your machine, and 300 to 500 MB of disk space.");
             fe10ui::hint("Want to play the original? You can turn it off in the mod menu at any time.");
+            return;
         }
-        if (gWin == FE10_WIN_PACK) return;
         if (gWin == FE10_WIN_ALL) {
             fe10ui::gap(6);
             fe10ui::heading("Mod folder (optional)");
@@ -835,8 +832,12 @@ void fe10_modbuild_options(void) {
                      "protection): the game's movies are cut out and converted. Needs about 900 MB of extra disk space.");
     }
     const std::string dir = modFolder();
+    const Found f = found();
+    const bool fits = !f.videos.empty() || (gWin != FE10_WIN_MOVIES && !f.textures.empty());
     ImGui::BeginDisabled(gChoosing.load());
-    if (fe10ui::button(dir.empty() ? (gWin == FE10_WIN_MOVIES ? "Choose Folder..." : "Choose Mod Folder...") : "Change Folder...", fe10ui::Secondary) || fe10ui::autoPress("mods"))
+    if (fe10ui::button(fits ? "Folder found###modfolder" : !dir.empty() ? "Change Folder...###modfolder"
+                       : gWin == FE10_WIN_MOVIES ? "Choose Folder...###modfolder" : "Choose Mod Folder...###modfolder",
+                       fits ? fe10ui::Found : fe10ui::Blue) || fe10ui::autoPress("mods"))
         if (!gChoosing.exchange(true) && !getenv("FE10_SETUP_PICK_MODS"))
             fe10_pick_folder_async(gWin == FE10_WIN_MOVIES ? "Choose the folder with your Blu-ray files"
                                                : "Choose the folder with your HD texture pack or your Blu-ray files");
@@ -849,7 +850,6 @@ void fe10_modbuild_options(void) {
             return;
         }
     }
-    const Found f = found();
     fe10ui::path(dir.c_str());
     if (f.dir.empty()) fe10ui::hint("Looking into the folder...");
     else if (gWin == FE10_WIN_MOVIES) fe10ui::hint(f.videos.empty() ? "No videos in it yet." : ("Found: " + f.videos).c_str());
@@ -903,29 +903,19 @@ int fe10_modbuild_state(void) {
 }
 void fe10_modbuild_rows(void) {
     std::lock_guard<std::mutex> g(gLock);
-    bool any = false;
-    for (int i = 0; i < kPack; i++) any |= gSteps[i].state != 4;
-    if (any) {
-        const Step* now;
-        const float f = packShare(&now);
-        bool failed = false, over = true;
-        for (int i = 0; i < kPack; i++) failed |= gSteps[i].state == 3, over &= gSteps[i].state >= 2;
-        char s[64];
-        snprintf(s, sizeof s, over ? (failed ? "Not complete" : "Done") : "%d%%", (int)(f * 100));
-        fe10ui::progress(gWin == FE10_WIN_REBUILD ? "Your mods" : "HD pack", f, s, over && failed);
-        if (now) fe10ui::hint(now->title);
-        for (int i = 0; i < kPack; i++)
-            if (gSteps[i].state == 3) fe10ui::error((std::string(gSteps[i].title) + ": " + gSteps[i].msg).c_str());
-    }
-    const Step& m = gSteps[kPack];
-    if (m.state == 4) return;
-    fe10ui::gap(4);
-    const float f = m.state == 2 ? 1.f : m.total ? (float)m.done / (float)m.total : 0.f;
-    char s[32];
-    snprintf(s, sizeof s, "%d%%", (int)(f * 100));
-    fe10ui::progress("HD movies", f, m.state == 2 ? "Done" : m.state == 3 ? "Not complete" : m.state == 1 ? s : "Waiting", m.state == 3);
-    if (m.state == 3) fe10ui::error(m.msg.c_str());
-    else if (m.state && !m.msg.empty()) fe10ui::hint(m.msg.c_str());
+    /* a bar for each part, from its own progress: parts may be built at the same time */
+    static const char* const order[] = {"models", "font", "icons", "props", "movies"};
+    for (const char* id : order)
+        for (const Step& p : gSteps) {
+            if (strcmp(p.id, id) || p.state == 4) continue;
+            const float f = p.state == 2 ? 1.f : p.total > 0 ? (float)p.done / (float)p.total : 0.f;
+            char s[32];
+            snprintf(s, sizeof s, "%d%%", (int)(f * 100));
+            fe10ui::progress(p.title, f, p.state == 2 ? "Done" : p.state == 3 ? "Not complete" : p.state == 1 ? s : "Waiting", p.state == 3);
+            if (p.state == 3) fe10ui::error(p.msg.empty() ? "failed" : p.msg.c_str());
+            else if (p.state == 1 && !p.msg.empty()) fe10ui::hint(p.msg.c_str());
+            fe10ui::gap(4);
+        }
 }
 void fe10_modbuild_cancel(void) { cancelBuilder(); }
 void fe10_modbuild_done(void) {

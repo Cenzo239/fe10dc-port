@@ -73,14 +73,14 @@ on Mac, Windows and Linux. Everything is chosen there, **Start** does the rest:
   Choose Extracted Folder... (Dolphin's Extract Entire Disc). The checks of `gamesetup.cpp` run at
   once (RFEE01 revision 1, SHA-1 of main.dol). The button of a disc that fits turns green ("Disc found",
   "Folder found"); pressed again it chooses another one.
-- **Generate HD Pack** (on by default): the sharp font with the runes, controller button icons, rounder map
-  props and battle models on the map, always all of them (single mods are switched in the mod menu).
-  About 20 CPU minutes: 2 to 3 minutes on 16 cores.
 - **Mod folder** (optional): one folder for the HD texture pack (Dolphin format, used in place) and the
   Blu-ray "Fire Emblem HD Movie Collection" in any form `tools/mods/hd_movies.py` reads
-  ([HD_MOVIES.md](HD_MOVIES.md#from-the-blu-ray)). The page shows what it found in it.
+  ([HD_MOVIES.md](HD_MOVIES.md#from-the-blu-ray)). The page shows what it found in it. Its button is blue without a choice and turns green ("Folder found") once
+  something for the game is in the folder.
 
-Then a page with a progress row each for the HD pack and the HD movies
+The HD pack is always built then, without a question: the sharp font with the runes, controller button icons, rounder
+map props and battle models on the map (single mods are switched in the mod menu). About 20 CPU minutes: 2 to 3 minutes
+on 16 cores. The page shows a progress bar for each of these parts and for the HD movies
 (`port/rvl-extra/modbuild.cpp` runs the bundled `tools/mods/build_all.py`, output in
 `<user folder>/mods`), and the game starts; it plays from the disc image where it is
 ([DISC_IMAGE.md](DISC_IMAGE.md)). While only movies are left,

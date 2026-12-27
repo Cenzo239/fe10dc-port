@@ -33,7 +33,7 @@ const char* fe10_setup_run(int argc, char** argv, const char* userDir, const cha
 bool fe10_setup_automated(void);          /* a test run: no pages, no search for updates */
 
 /* ---- HD pack and mod folder (modbuild.cpp) ---- */
-void fe10_modbuild_options(void);         /* draws "Generate HD Pack" and the mod folder */
+void fe10_modbuild_options(void);         /* draws the mod folder (first start), or what the window in the game offers */
 bool fe10_modbuild_wanted(void);          /* something is chosen there */
 bool fe10_modbuild_start(void);           /* starts it; false: nothing to do */
 void fe10_modbuild_rows(void);            /* draws the progress */
@@ -43,7 +43,7 @@ void fe10_modbuild_cancel(void);
 void fe10_modbuild_done(void);            /* the result was seen: idle again */
 void fe10_modbuild_background(void);      /* the game starts while the movies are converted */
 void fe10_modbuild_cleanup(void);         /* at the start: disc files a killed build left */
-void fe10_modbuild_pack_off(void);        /* "Generate HD Pack" is not ticked when the page opens */
+void fe10_modbuild_pack_off(void);        /* only the disc is to be chosen: do not build the HD pack again */
 void fe10_modbuild_resume(void);          /* go on with movies left over from the last session */
 void fe10_modbuild_stop(void);            /* the program ends: stop a running build, remove its disc files */
 extern "C" void fe10_builds_quit(void);   /* modtools.cpp: the same for the game, with "Generate Battle Models" */
@@ -96,12 +96,11 @@ void heading(const char* s);
 void error(const char* s);      /* boxed */
 void gap(float units);
 void progress(const char* name, float f, const char* state, bool failed);
-enum ButtonKind { Primary, Secondary, Found };          /* Found: green, with a tick */
+enum ButtonKind { Primary, Secondary, Blue, Found };   /* Blue: Primary without the focus; Found: green, with a tick */
 bool button(const char* label, ButtonKind kind);       /* at the cursor */
 /* footer buttons, placed from the right edge inwards (first call = rightmost) */
 bool footerButton(const char* label, ButtonKind kind);
 bool footerLeft(const char* label);
-bool checkbox(const char* label, bool* on);            /* heading-sized */
 
 /* test hook (no mouse needed): FE10_SETUP_AUTO=word[,word...] presses the button `what` once
    it has been shown for FE10_SETUP_AUTO_DELAY frames (default 300), so that a screenshot can

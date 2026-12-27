@@ -44,13 +44,12 @@ To build it yourself instead, see [below](#building-it-yourself).
 
 ### Optional extras
 
-The same window offers two extras. Neither is needed to play, and both can be changed later in the
-mod menu.
+Neither is needed to play, and both can be changed later in the mod menu.
 
-- **Generate HD Pack** (ticked; untick it to play right away): battle models on the map, so your
+- **HD pack**, made on the first start (**Skip** starts the game right away): battle models on the map, so your
   units appear in full battle detail right on the map, plus sharp fonts, button icons and rounder
   map props. Takes 3 to 15 minutes once, depending on your machine, and 300 to 500 MB of disk space.
-- **Mod folder:** a folder with your HD texture pack (Dolphin format) or your
+- **Mod folder**, chosen in the same window: a folder with your HD texture pack (Dolphin format) or your
   *Fire Emblem HD Movie Collection* Blu-ray ([formats](docs/port/HD_MOVIES.md#from-the-blu-ray),
   without copy protection). The movies need about 900 MB of extra disk space.
 

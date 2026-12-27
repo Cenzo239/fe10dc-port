@@ -1,7 +1,7 @@
 /* setupui.cpp: the page the app shows in its own window before the game starts
  * (docs/port/RELEASE.md "First start"), in the look of the Path of Radiance port's pages, the
- * same on every platform. Everything is chosen on one page: the game disc, "Generate HD Pack" and
- * a mod folder (modbuild.cpp); Start then builds the mods and starts the game. Shown when
+ * same on every platform. Everything is chosen on one page: the game disc and
+ * a mod folder (modbuild.cpp); Start then builds the HD pack and starts the game. Shown when
  * no usable disc is stored (settings.ini game.root) or on the first start (mods.setup unset).
  * They run on the main thread, with Aurora frames of their own (gx_aurora.cpp
  * fe10_gfx_setup_frame); no game code has run yet. Afterwards the window becomes the game's
@@ -311,15 +311,6 @@ bool button(const char* label, ButtonKind kind) {
     ImGui::PopStyleColor(5);
     return hit;
 }
-bool checkbox(const char* label, bool* on) {
-    const float s = scale();
-    ImGui::PushFont(gFonts[Heading]);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4 * s, 3 * s));
-    const bool hit = ImGui::Checkbox(label, on);
-    ImGui::PopStyleVar();
-    ImGui::PopFont();
-    return hit;
-}
 bool footerButton(const char* label, ButtonKind kind) {
     const float w = ImGui::CalcTextSize(label, nullptr, true).x + 2 * ImGui::GetStyle().FramePadding.x;
     const ImVec2 p = ImGui::GetCursorPos();
@@ -496,7 +487,7 @@ bool runningPage() {
                  : st == FE10_BUILD_FAILED ? "You can start the game anyway and try again later from the mod menu."
                  : st == FE10_BUILD_MOVIES ? "The game is ready. You can play now: the movies are converted in the background "
                                              "and used as soon as each one is done."
-                                           : "This is done only once. The game starts by itself when everything is ready.");
+                                           : "This takes a few minutes, but only once. The game then starts by itself.");
     if (st == FE10_BUILD_RUNNING && !gSkip)
         fe10ui::hint("Skip starts the game without the unfinished mods. You can make them later in the mod menu.");
     fe10ui::gap(8);
