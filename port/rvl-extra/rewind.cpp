@@ -674,6 +674,7 @@ void fe10_rewind_map_start(int resume) {
 namespace {
 void mapStart(bool resume) {
     gRing.clear();
+    gGameOver = false;   /* a caught Game Over belongs to the map before (a save or checkpoint was loaded) */
     gStable = 0;
     gRestored = false;
     gActUnits.clear();
