@@ -1055,7 +1055,7 @@ static void fe10_rows_bmgen(GRows& r, bool have) {
         }
         fe10_menu_sound("SFX_SYS_SELECT1");
     }, can ? std::string(have ? "Builds the animations of all battle models again" : "Builds the animations of all battle models")
-                 + " from your game files: 1 to 10 minutes, depending on your machine. Restart the game afterwards."
+                 + " from your game files: 1 to 5 minutes, depending on your machine. Restart the game afterwards."
            : std::string(why));
     g.enabled = can && gGenState != 1;
     r.push_back(g);

@@ -20,6 +20,8 @@ The port reads them from <user dir>/mods/battle-models/motions/ (battlemodels.cp
 Game data: never commit the output.
 """
 import argparse
+import ctypes
+import functools
 import math
 import os
 import re
@@ -31,6 +33,8 @@ import fe10data  # noqa: E402
 import gmodel  # noqa: E402
 import isbin  # noqa: E402
 import pack  # noqa: E402
+
+open_pack = functools.lru_cache(6)(pack.open_file)   # (a model's two packs are asked for several times)
 
 FOOT_SIZE, MOUNT_SIZE, BEAST_SIZE, WYVERN_SIZE, RIDER_SCALE = 1.8, 1.15, 1.15, 0.8, 1.3
 DEFAULT_UNITS = "mikaya1=micL:mg,sworder1_e=swoLe:sw,archer1_le=arcLl:bw"
@@ -110,6 +114,7 @@ CAPE_CLOSE = float(os.environ.get("BM_CAPE_CLOSE", "0.15"))
 CLOTH_BIND = os.environ.get("BM_CLOTH_BIND", "1") != "0"
 CLOTH_CLEAR = float(os.environ.get("BM_CLOTH_CLEAR", "6"))     # degrees beyond the legs (walking)
 CLOTH_DRAPE = float(os.environ.get("BM_CLOTH_DRAPE", "0.35"))   # riders' capes: down per unit back
+DEBUG_CLOTH = os.environ.get("BM_DEBUG_CLOTH")
 CLOTH_NAMES = ("mant", "cape", "cover", "skirt", "muf", "nuno", "cloth", "robe", "cloak", "coat",
                "sode", "sleeve")   # round 3: Soren's sleeves hang down
 SEAT_FOLLOW = os.environ.get("BM_SEAT_FOLLOW", "1") != "0"
@@ -172,15 +177,16 @@ def tr(a):
 
 
 def norm(v):
-    n = math.sqrt(sum(c * c for c in v)) or 1.0
-    return [c / n for c in v]
+    x, y, z = v
+    n = math.sqrt(0 + x * x + y * y + z * z) or 1.0
+    return [x / n, y / n, z / n]
 
 
 def align(a, b):
     """rotation taking unit direction a onto b (shortest arc)"""
     a, b = norm(a), norm(b)
     v = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-    c = sum(x * y for x, y in zip(a, b))
+    c = 0 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
     if c < -0.9999:
         return [[-1, 0, 0], [0, -1, 0], [0, 0, 1]]
     k = 1.0 / (1.0 + c)
@@ -203,19 +209,76 @@ def euler_xyz(m):
     return [math.degrees(rx), math.degrees(ry), math.degrees(rz)]
 
 
+def _strip(n):
+    """what track_euler puts before and after a turn of battle node n: None or (before, after), either None"""
+    st = n.__dict__.get("strip", 0)
+    if st == 0:
+        f, v = n.flags, n.values
+        st = (tr(rot(gmodel.mat_euler(v[9], v[10], v[11], n.rot_order))) if f & 0x40 else None,
+              tr(rot(gmodel.mat_euler(v[24], v[25], v[26], n.rot_order))) if f & 0x800 else None)
+        st = n.strip = st if f & 0x840 else None
+    return st
+
+
 def track_euler(n, m):
     """rotation track values of battle node n for the local rotation m: the game puts the node's
     joint orient (flag 0x40) and rotate axis (0x800) around the track again"""
-    f, v = n.flags, n.values
-    if f & 0x40:
-        m = mul(tr(rot(gmodel.mat_euler(v[9], v[10], v[11], n.rot_order))), m)
-    if f & 0x800:
-        m = mul(m, tr(rot(gmodel.mat_euler(v[24], v[25], v[26], n.rot_order))))
+    st = _strip(n)
+    if st:
+        if st[0]:
+            m = mul(st[0], m)
+        if st[1]:
+            m = mul(m, st[1])
     return euler_xyz(m)
+
+
+def eulers(local, strips):
+    """{joint: track_euler}; strips: _strip of every joint"""
+    out = {}
+    for i, m in local.items():
+        st = strips[i]
+        if st and st[0]:
+            m = mul(st[0], m)
+        if st and st[1]:
+            m = mul(m, st[1])
+        out[i] = euler_xyz(m)
+    return out
+
+
+def turns(pairs, mats, order, rest):
+    """the battle joints' turns: pairs [(joint, tr(rot(map rest)), correction, rot(battle rest))], mats: the map
+    joints' world matrices, order [(joint, parent)] parents first, rest [rot(local)]
+    -> ({joint: world turn}, {mapped joint: turn on its parent})"""
+    want, bw, local = {}, {}, {}
+    for (bi, m0, c, b0), m in zip(pairs, mats):
+        want[bi] = mul(mul(mul(rot(m), m0), c), b0)
+    for i, p in order:
+        pr = bw[p] if p >= 0 else [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+        if i in want:
+            local[i] = mul(tr(pr), want[i])
+            bw[i] = want[i]
+        else:
+            bw[i] = mul(pr, rest[i])
+    return bw, local
+
+
+def turner(pairs, order, rest):
+    """turns for these pairs, as a function of the map joints' matrices"""
+    if not _turns:
+        return lambda mats: turns(pairs, mats, order, rest)
+    flat = lambda ms: struct.pack("=%dd" % (9 * len(ms)), *(x for m in ms for r in m for x in r))  # noqa: E731
+    a = struct.pack("=%di" % len(pairs), *(p[0] for p in pairs)), flat([m for p in pairs for m in p[1:]])
+    b = struct.pack("=%di" % (2 * len(order)), *(x for o in order for x in o)), flat(rest), tuple(range(len(rest)))
+    return lambda mats: _turns(*a, mats, *b)
 
 
 def pos(m):
     return [m[0][3], m[1][3], m[2][3]]
+
+
+def mul_v(m, v):
+    a, b, c = v
+    return [0 + r[0] * a + r[1] * b + r[2] * c for r in m]
 
 
 def bhead_bind(rt, hi):
@@ -243,6 +306,12 @@ def euler_to_m(e):
     ry = [[math.cos(y), 0, math.sin(y)], [0, 1, 0], [-math.sin(y), 0, math.cos(y)]]
     rz = [[math.cos(z), -math.sin(z), 0], [math.sin(z), math.cos(z), 0], [0, 0, 1]]
     return mul(rz, mul(ry, rx))
+
+
+# the same in C, where the library is there (tools/formats/mathfast.c)
+rot, mul, tr, norm, align, euler_xyz, eulers, pos, mul_v, yaw_m, euler_to_m = (
+    gmodel._FAST.get(f.__name__, f) for f in (rot, mul, tr, norm, align, euler_xyz, eulers, pos, mul_v, yaw_m, euler_to_m))
+_pivot, _curve, _turns = (gmodel._FAST.get(k) for k in ("pivot", "curve", "turns"))
 
 
 # ---------------------------------------------------------------- shields
@@ -422,22 +491,39 @@ def battle_shield(bscene, model, base=None):
 
 
 # ---------------------------------------------------------------- joint positions
+class MapWorld:
+    """map_world's matrices, each worked out when it is asked for (gmodel.World)"""
+    __slots__ = "W", "nodes", "out"
+
+    def __init__(self, scene, pose):
+        self.W, self.nodes, self.out = scene.world(pose), scene.nodes, [None] * len(scene.nodes)
+
+    def __getitem__(self, i):
+        m = self.out[i]
+        if m is None:
+            m, n = self.W[i], self.nodes[i]
+            if n.flags & 0x80 and _pivot:
+                m = _pivot(m, n.values)
+            elif n.flags & 0x80:
+                a, b, c = n.values[12:15]
+                m = [[r[0], r[1], r[2], 0 + r[0] * a + r[1] * b + r[2] * c + r[3]] for r in m]
+            self.out[i] = m
+        return m
+
+    def __len__(self):
+        return len(self.out)
+
+    def __iter__(self):
+        return (self[i] for i in range(len(self.out)))
+
+
 def map_world(scene, pose=None):
     """world matrices of a map skeleton with the translation column = the joint position.
     Rigid-part skeletons (generals, soldiers: node flags 0x180, rotate/scale pivots) keep every
     translation 0 and place each joint at its rotate pivot (channels 12..14, Maya style), so
     the joint sits at W * pivot, not at W's origin (all at the origin = no bone directions:
     the retargeted arms stayed in the battle T-pose). Rotations are unchanged."""
-    W = scene.world_matrices(pose)
-    out = []
-    for n, m in zip(scene.nodes, W):
-        if n.flags & 0x80:
-            rp = n.values[12:15]
-            m = [list(r) for r in m]
-            for k in range(3):
-                m[k][3] = sum(m[k][j] * rp[j] for j in range(3)) + W[n.index][k][3]
-        out.append(m)
-    return out
+    return MapWorld(scene, pose)
 
 
 def structural_names(scene, W, have):
@@ -999,6 +1085,10 @@ class Retarget:
         for n in self.b.nodes:
             if n.parent < 0:
                 rec(n.index)
+        self.order = list(dict.fromkeys(self.order))
+        self.links = [(i, self.b.nodes[i].parent) for i in self.order]
+        self.restl = [rot(n.local_matrix()) for n in self.b.nodes]
+        self.strips = [_strip(n) for n in self.b.nodes]
         # rest translation of every battle node in its parent's frame (for _foot_ik)
         self.tloc = {}
         for n in self.b.nodes:
@@ -1027,6 +1117,15 @@ class Retarget:
             if self.bow["ar"] is not None:
                 self.held.pop(self.bow["ar"], None)
 
+    def above(self, joints):
+        """these battle joints and the ones they hang on, parents first"""
+        need = set()
+        for i in joints:
+            while i >= 0 and i not in need:
+                need.add(i)
+                i = self.b.nodes[i].parent
+        return [i for i in self.order if i in need]
+
     def javelin_turned(self, anim):
         """the clip shows the javelin _ja_ alone (spear _sp_ scale 0 at its start) and turns it
         round against the hand marker: the weapon axis carried by _ja_ points against the one
@@ -1044,40 +1143,25 @@ class Retarget:
 
     def frame(self, pose, ik=False):
         """map pose -> {battle node: (rx, ry, rz)} local Euler, hips translation"""
-        mw = map_world(self.m, pose)
-        want = {}
-        pairs = self.pairs
+        mw = self.mw = map_world(self.m, pose)
         jp = getattr(self, "ja_pair", None)
-        if jp is not None and getattr(self, "javelin_clip", False):
-            pairs = [jp if b_ == jp[1] else (m_, b_, c_) for m_, b_, c_ in pairs]
-        for mi, bi, c in pairs:
-            d = mul(rot(mw[mi]), tr(rot(self.mrest[mi])))
-            want[bi] = mul(mul(d, c), rot(self.brest[bi]))
+        if not getattr(self, "javelin_clip", False):
+            jp = None
+        kept = self.__dict__.setdefault("_pairs", {}).get(jp is None)
+        if kept is None or kept[0] is not self.pairs:
+            pairs = [jp if jp and b_ == jp[1] else (m_, b_, c_) for m_, b_, c_ in self.pairs]
+            kept = self._pairs[jp is None] = (self.pairs, [m_ for m_, _, _ in pairs], turner([
+                (b_, tr(rot(self.mrest[m_])), c_, rot(self.brest[b_])) for m_, b_, c_ in pairs], self.links, self.restl))
         # battle world rotations along the hierarchy
-        bw = {}
-        local = {}
-        for i in self.order:
-            n = self.b.nodes[i]
-            pr = bw[n.parent] if n.parent >= 0 else [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
-            ad = None
-            if ad and n.name in ad and self.hips_i in bw:
-                # round 5 (Tauroneo: the rigid map arm lifted the shield over his head): the
-                # shield arm hangs at the side, forearm forward, in the hips' yaw frame
-                bd = [a - b for a, b in zip(pos(self.brest[ad[n.name][0]]), pos(self.brest[i]))]
-                want[i] = mul(yaw_m(bw[self.hips_i]), mul(align(norm(bd), norm(ad[n.name][1])), rot(self.brest[i])))
-            if i in want:
-                lr = mul(tr(pr), want[i])
-                local[i] = lr
-                bw[i] = want[i]
-            else:
-                bw[i] = mul(pr, rot(n.local_matrix()))
+        w = mw.W   # (a pivot does not change the turn)
+        bw, local = kept[2]([w[i] for i in kept[1]])
         trans = {}
         for mi, bi, base_t in self.roots:
-            dp = [a - b for a, b in zip(pos(mw[mi]), pos(self.mrest[mi]))]
-            trans[bi] = [base_t[k] + self.hscale * dp[k] for k in range(3)]
+            a, b = mw[mi], self.mrest[mi]
+            trans[bi] = [base_t[k] + self.hscale * (a[k][3] - b[k][3]) for k in range(3)]
         if ik and getattr(self, "legs", None) and not getattr(self, "flies", False):
             self._foot_ik(mw, bw, local, trans)
-        out = {i: track_euler(self.b.nodes[i], local[i]) for i in local}
+        out = eulers(local, self.strips)
         if getattr(self, "arm_down", None):
             self._arm_down(dict(out), bw)   # (arm pose for the sleeves below; final locals at the end)
         gcorr = {}
@@ -1099,11 +1183,13 @@ class Retarget:
                 for path in legs:
                     v = [0.0, 0.0, 0.0]
                     for j, pj, off, knee in path:
-                        v = [v[r] + sum(bw[pj][r][c] * off[c] for c in range(3)) for r in range(3)]
+                        o = mul_v(bw[pj], off)
+                        v = [v[0] + o[0], v[1] + o[1], v[2] + o[2]]
                         if knee or j == path[-1][0]:
                             # round 5: seen from the cloth's pivot (capes hang from the shoulders:
                             # measured from the hips they swung out far too much)
-                            lv.append([sum(yt[r][c] * v[c] for c in range(3)) - (0 if getattr(self, "cloth_r4", False) else at[r]) for r in range(3)])
+                            o = mul_v(yt, v)
+                            lv.append([o[r] - (0 if getattr(self, "cloth_r4", False) else at[r]) for r in range(3)])
                 angz = lambda v: math.degrees(math.atan2(v[2], -v[1]))
                 angx = lambda v: math.degrees(math.atan2(v[0], -v[1]))
 
@@ -1114,7 +1200,7 @@ class Retarget:
                 az0, ax0 = angz(wd), angx(wd)
                 az1 = clear(az0, [angz(v) for v in lv], sz)
                 ax1 = clear(ax0, [angx(v) for v in lv if angx(v) * sx > 0], sx)
-                if os.environ.get("BM_DEBUG_CLOTH"):
+                if DEBUG_CLOTH:
                     print("cloth", self.b.nodes[i].name, side, "z %.0f->%.0f x %.0f->%.0f" % (az0, az1, ax0, ax1))
                 gcorr[gid] = None
                 if abs(az1 - az0) > 0.1 or abs(ax1 - ax0) > 0.1:
@@ -1152,7 +1238,7 @@ class Retarget:
             if sp not in bw or hp not in bw:
                 continue
             if self.b.nodes[nk].name == "Neck":
-                nloc = rot(self.b.nodes[nk].local_matrix())
+                nloc = self.restl[nk]
                 out[nk] = track_euler(self.b.nodes[nk], nloc)
                 nw = mul(bw[sp], nloc)
             else:
@@ -1333,14 +1419,16 @@ class Retarget:
         n = self.b.nodes
         # battle node positions along the hierarchy from the new rotations
         P = {}
-        for i in self.order:
+        if not hasattr(self, "leg_order"):
+            self.leg_order = self.above(i for leg in self.legs for i in leg[1:])
+        for i in self.leg_order:
             p = n[i].parent
             t = trans.get(i, self.tloc[i])
             if p < 0:
                 P[i] = list(t)
             else:
-                R = bw[p]
-                P[i] = [P[p][k] + sum(R[k][j] * t[j] for j in range(3)) for k in range(3)]
+                a, b = P[p], mul_v(bw[p], t)
+                P[i] = [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
         for mfoot, a, b, c in self.legs:
             A, B, C = P[a], P[b], P[c]
             mf = pos(mw[mfoot])
@@ -1430,10 +1518,6 @@ RIDER_JOINTS = [
     ("thigh_r", "RightUpLeg", "knee_r", "RightLeg"), ("knee_r", "RightLeg", "foot_r", "RightFoot"),
     ("foot_r", "RightFoot", "@knee_r", None),
 ]
-
-
-def mul_v(m, v):
-    return [sum(m[r][c] * v[c] for c in range(3)) for r in range(3)]
 
 
 def _rebuild_world(scene, iw, bw0):
@@ -1599,22 +1683,25 @@ class MountRetarget(Retarget):
         if not self.seat:
             return out, trans
         msad, mrid, bsad, bhip, off = self.seat
-        mw = map_world(self.m, pose)
+        mw = self.mw
         n = self.b.nodes
         # battle world rotations / positions from the new local rotations and translations
         R, P = {}, {}
-        for i in self.order:
+        if not hasattr(self, "seat_order"):
+            self.seat_order = self.above((bsad, n[bhip].parent))
+        for i in self.seat_order:
             p = n[i].parent
             if i in out:
                 lr = euler_to_m(out[i])
             else:
-                lr = rot(n[i].local_matrix())
+                lr = self.restl[i]
             t = trans.get(i, self.tloc[i])
             if p < 0:
                 R[i], P[i] = lr, list(t)
             else:
                 R[i] = mul(R[p], lr)
-                P[i] = [P[p][k] + sum(R[p][k][j] * t[j] for j in range(3)) for k in range(3)]
+                a, b = P[p], mul_v(R[p], t)
+                P[i] = [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
         tgt = [P[bsad][k] + sum(R[bsad][k][j] * off[j] for j in range(3)) for k in range(3)]
         # map rider against the map saddle, change from the rest pose, in world axes
         dm = mul(rot(mw[msad]), tr(rot(self.mrest[msad])))
@@ -1751,6 +1838,9 @@ def unwrap(seq):
     return out
 
 
+unwrap = gmodel._FAST.get("unwrap", unwrap)
+
+
 # ---------------------------------------------------------------- .ga writer (s16 keys)
 def sort_tracks(raw):
     """a finished .ga with its track records in node order (see write_ga)"""
@@ -1759,19 +1849,24 @@ def sort_tracks(raw):
     return raw[:off] + b"".join(sorted(rec, key=lambda r: r[:4])) + raw[off + 16 * n:]
 
 
-def write_ga(src, tracks, start, end):
-    """src: original GAnim (header values, event blocks); tracks: [(node, flags, {ch: [v per frame]})]"""
-    # by node number: while two motions are blended the game merges their track lists (rA
-    # fn_8000BEA8) and takes a joint out of order for missing: shields, capes, hair and fingers
-    # jumped to the bind pose at every change of motion (review of 2026-12-26: Meg's shield)
-    tracks = sorted(tracks, key=lambda t: t[0])
-    frames = list(range(start, end + 1))
+def key_tables(tracks, frames):
+    """the track, curve and key tables of a .ga: tracks as for write_ga"""
     tbuf, cbuf, kbuf = bytearray(), bytearray(), bytearray()
     ncurve = nkey = 0
+    buf = bytearray(4 * len(frames) + 4)
+    at = ctypes.addressof(ctypes.c_char.from_buffer(buf))
     for node, flags, chans in tracks:
         tbuf += struct.pack(">IIII", node, flags, ncurve, len(chans))
         for ch in sorted(chans):
             vals = chans[ch]
+            fast = _curve(vals, frames, at) if _curve and type(vals) is list and vals else None
+            if fast:
+                shift, last, n, raw = fast
+                cbuf += struct.pack(">HBBHHI", ch, shift, 0, last, n, nkey)
+                kbuf += raw
+                nkey += n
+                ncurve += 1
+                continue
             mx = max(abs(v) for v in vals) or 1.0
             shift = 0
             while shift < 15 and mx * (1 << (shift + 1)) < 32000:
@@ -1788,6 +1883,17 @@ def write_ga(src, tracks, start, end):
                 kbuf += struct.pack(">hh", f, raw)
             nkey += len(keys)
             ncurve += 1
+    return tbuf, cbuf, kbuf
+
+
+def write_ga(src, tracks, start, end):
+    """src: original GAnim (header values, event blocks); tracks: [(node, flags, {ch: [v per frame]})]"""
+    # by node number: while two motions are blended the game merges their track lists (rA
+    # fn_8000BEA8) and takes a joint out of order for missing: shields, capes, hair and fingers
+    # jumped to the bind pose at every change of motion (review of 2026-12-26: Meg's shield)
+    tracks = sorted(tracks, key=lambda t: t[0])
+    frames = list(range(start, end + 1))
+    tbuf, cbuf, kbuf = key_tables(tracks, frames)
     curves_off = 0x30 + len(tbuf)
     keys_off = curves_off + len(cbuf)
     body = bytearray(0x30) + tbuf + cbuf + kbuf
@@ -1832,7 +1938,7 @@ def retarget_anim(rt, anim, ik=False, yaw=0.0):
         a_ = math.radians(yaw)
         ry = [[math.cos(a_), 0, math.sin(a_)], [0, 1, 0], [-math.sin(a_), 0, math.cos(a_)]]
     for f in range(start, end + 1):
-        out, tr_ = rt.frame(anim.sample(f), ik)
+        out, tr_ = rt.frame(anim.sample(f, True) if type(anim) is gmodel.GAnim else anim.sample(f), ik)
         if getattr(rt, "arm_src", None):
             sa, idx = rt.arm_src
             n_ = max(1, end - start)
@@ -1848,13 +1954,10 @@ def retarget_anim(rt, anim, ik=False, yaw=0.0):
         for i, v in getattr(rt, "frame_scale", {}).items():
             scl.setdefault(i, []).append(v)
         for i, e in out.items():
-            per.setdefault(i, [[], [], []])
-            for k in range(3):
-                per[i][k].append(e[k])
+            per.setdefault(i, []).append(e)
         for i, t in tr_.items():
-            trans.setdefault(i, [[], [], []])
-            for k in range(3):
-                trans[i][k].append(t[k])
+            trans.setdefault(i, []).append(t)
+    per, trans = ({i: [list(c) for c in zip(*v)] for i, v in d.items()} for d in (per, trans))   # one list per axis
     tracks = []
     for i in sorted(set(per) | set(trans) | set(scl) | set(getattr(rt, "scaled", {}))):
         chans = {}
@@ -1926,7 +2029,7 @@ class ArmFrom:
         try:
             om = motions(files, other)
             src = om.get(name) or om.get(name.split("_")[0] + "_1.ga")
-            os_ = gmodel.GScene(pack.open_file(os.path.join(files, "ymu", other, "pack.cmp")).get("skeleton.g"))
+            os_ = gmodel.GScene(open_pack(os.path.join(files, "ymu", other, "pack.cmp")).get("skeleton.g"))
         except Exception:  # noqa: BLE001
             return
         if src is None:
@@ -2024,7 +2127,7 @@ def review_hand(rt, rv):
 def motions(files, mid):
     d = os.path.join(files, "ymu", mid)
     out = {}
-    for n, b in pack.open_file(os.path.join(d, "pack.cmp")).items():
+    for n, b in open_pack(os.path.join(d, "pack.cmp")).items():
         if n.endswith(".ga"):
             out[n] = b
     for n in sorted(os.listdir(d)):
@@ -2144,7 +2247,7 @@ def build_mapping(files):
         if not os.path.exists(os.path.join(ymu, d, "pack.cmp")):
             continue
         tpls = {f[:-4] for f in os.listdir(os.path.join(ymu, d)) if f.endswith(".tpl")}
-        for n, _ in pack.open_file(os.path.join(ymu, d, "pack.cmp")).items():
+        for n, _ in open_pack(os.path.join(ymu, d, "pack.cmp")).items():
             if n.endswith(".tpl"):
                 tpls.add(n[:-4])
         cands = []
@@ -2360,7 +2463,8 @@ def sheet(path, items):
     img.write_png(img.Img(W, H, bytes(px)), path)
 
 
-def main():
+def main(argv=None, todo=None):
+    """todo: what build_mapping gives, for a caller that has it (build_battle_models.py)"""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out")
     ap.add_argument("--files", default=os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -2372,7 +2476,7 @@ def main():
                     help="skip models with fewer mapped joints (beasts, dragons, mounts)")
     ap.add_argument("--sheet", help="PNG with stick figures (map motion vs retargeted) for a check")
     ap.add_argument("--sheet-motion", default="wait_1.ga")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     figs = []
     if a.units:
         todo = {}
@@ -2380,7 +2484,7 @@ def main():
             mid, bid = item.split("=")
             todo[mid] = {"zu": bid.partition(":")[0], "tex": {}, "pak": bid.partition(":")[2]}
     else:
-        todo = build_mapping(a.files)
+        todo = todo or build_mapping(a.files)
         if a.only:
             todo = {k: v for k, v in todo.items() if k.split("~")[0] in a.only.split(",")}
     os.makedirs(a.out, exist_ok=True)
@@ -2390,8 +2494,8 @@ def main():
         rvk = mid if mid in REVIEW else m.get("src", mid)   # event folders: the person's rules
         mdir = m.get("dir", mid)   # "<dir>~": named unit of a shared folder (virtual folder in the port)
         try:
-            ms = gmodel.GScene(pack.open_file(os.path.join(a.files, "ymu", mdir, "pack.cmp")).get("skeleton.g"))
-            bs = gmodel.GScene(pack.open_file(os.path.join(a.files, "zu", bid, "pack.cmp")).get("skeleton.g"))
+            ms = gmodel.GScene(open_pack(os.path.join(a.files, "ymu", mdir, "pack.cmp")).get("skeleton.g"))
+            bs = gmodel.GScene(open_pack(os.path.join(a.files, "zu", bid, "pack.cmp")).get("skeleton.g"))
         except Exception as e:  # noqa: BLE001
             print("%s <- %s: skipped (%s)" % (mid, bid, e))
             continue
@@ -2437,8 +2541,8 @@ def main():
                 wp = None
                 trails = None
                 try:
-                    mp = pack.open_file(os.path.join(a.files, "ymu", mdir, "pack.cmp"))
-                    bp = pack.open_file(os.path.join(a.files, "zu", bid, "pack.cmp"))
+                    mp = open_pack(os.path.join(a.files, "ymu", mdir, "pack.cmp"))
+                    bp = open_pack(os.path.join(a.files, "zu", bid, "pack.cmp"))
                     mmodel = gmodel.GModel(mp.get("body.gs"))
                     sh = (map_shield(ms, mmodel, ms.world_matrices()),
                           battle_shield(bs, gmodel.GModel(bp.get("body.gs")), base))
@@ -2532,7 +2636,7 @@ def main():
                     src_mid, src_zu = rv["battle_arm_l_from"]
                     sp = os.path.join(a.out, src_mid, name)
                     if os.path.exists(sp):
-                        sbs = gmodel.GScene(pack.open_file(os.path.join(a.files, "zu", src_zu, "pack.cmp")).get("skeleton.g"))
+                        sbs = gmodel.GScene(open_pack(os.path.join(a.files, "zu", src_zu, "pack.cmp")).get("skeleton.g"))
                         snm = {n_.name: k_ for k_, n_ in enumerate(sbs.nodes)}
                         idx = {i: snm[n_.name] for i, n_ in enumerate(rt.b.nodes)
                                if n_.name in snm and n_.name.startswith(("LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand"))

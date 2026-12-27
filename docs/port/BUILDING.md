@@ -173,11 +173,11 @@ pages):
 | `sharp-font` | the game's fonts redrawn at 4x from a vector font (Linux: `--scale 8` for 4K screens) | ~4 min |
 | `button-icons` | Xbox / PlayStation / Switch button glyphs instead of the Wii Remote's | ~10 s |
 | `refined-props` | round barrels, wheels and columns on the maps | ~10 min |
-| `battle-models` | map animations for "Battle models on map" | ~1 h |
+| `battle-models` | map animations for "Battle models on map" | ~1 min |
 
 The battle models can also be made from inside the game: mod menu → **Mods** → **Generate Battle
 Models** (or **Regenerate**) runs `tools/mods/build_battle_models.py` from this checkout with
-Python 3 in the background (all CPU cores, 1–10 minutes; the game keeps running, restart it
+Python 3 in the background (all CPU cores, 1–5 minutes; the game keeps running, restart it
 afterwards). If the game was moved away from its source folder, set `[mods] source_dir = <checkout>`
 in `settings.ini`.
 

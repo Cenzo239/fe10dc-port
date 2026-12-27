@@ -77,18 +77,17 @@ namespace {
 struct Step {
     const char* id;
     const char* title;
-    float weight;       /* about how many seconds of the HD pack, on one core */
     bool want = true;
     int done = 0, total = 0;
     int state = 0;      /* 0 waiting, 1 running, 2 ok, 3 failed, 4 skipped */
     std::string msg;
 };
 Step gSteps[] = {
-    {"font", "Sharp fonts", 30},
-    {"icons", "Controller button icons", 10},
-    {"props", "Other improved 3D models", 190},
-    {"models", "Battle models on the map", 860},
-    {"movies", "HD movies", 0, false},
+    {"font", "Sharp fonts"},
+    {"icons", "Controller button icons"},
+    {"props", "Other improved 3D models"},
+    {"models", "Battle models on the map"},
+    {"movies", "HD movies", false},
 };
 
 constexpr int kPack = 4;             /* gSteps before the movies: the HD pack */
@@ -722,24 +721,6 @@ Found found() {
     return gFound.dir == modFolder() ? gFound : Found();
 }
 
-/* how much of the HD pack is done, and the step at work */
-float packShare(const Step** now) {
-    float all = 0, done = 0;
-    const unsigned cores = std::max(2u, std::thread::hardware_concurrency());
-    *now = nullptr;
-    for (int i = 0; i < kPack; i++) {
-        const Step& s = gSteps[i];
-        if (s.state == 4) continue;
-        /* props: up to 8 processes, models: every core but one */
-        const unsigned n = !strcmp(s.id, "props") ? std::min(8u, cores - 1) : !strcmp(s.id, "models") ? cores - 1 : 1;
-        const float w = s.weight / (float)n;
-        all += w;
-        done += s.state >= 2 ? w : s.total ? w * (float)s.done / (float)s.total : 0.f;
-        if (s.state == 1) *now = &s;
-    }
-    return all > 0 ? done / all : 0.f;
-}
-
 /* the window in the game. true = close it */
 bool drawWindow() {
     const int st = fe10_modbuild_state();
@@ -804,7 +785,7 @@ void fe10_modbuild_options(void) {
             fe10ui::gap(4);
         }
         fe10ui::text("They are made from your own game again. What you have now keeps working until then.");
-        fe10ui::hint(rebuilds("models") ? "Takes 1 to 10 minutes, depending on your machine." : "Takes a few minutes at most.");
+        fe10ui::hint(rebuilds("models") ? "Takes 1 to 5 minutes, depending on your machine." : "Takes a few minutes at most.");
         fe10ui::hint("You can also do it later: mod menu, page Mods.");
         return;
     }
@@ -818,7 +799,7 @@ void fe10_modbuild_options(void) {
         if (gWin == FE10_WIN_PACK) {
             fe10ui::text("Battle models on the map: see every unit in full battle detail!");
             fe10ui::hint("Plus sharp fonts, button icons and other improved 3D models.");
-            fe10ui::hint("Takes 3 to 15 minutes once, depending on your machine, and 300 to 500 MB of disk space.");
+            fe10ui::hint("Takes 1 to 5 minutes once, depending on your machine, and 300 to 500 MB of disk space.");
             fe10ui::hint("Want to play the original? You can turn it off in the mod menu at any time.");
             return;
         }

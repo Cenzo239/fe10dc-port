@@ -79,8 +79,8 @@ on Mac, Windows and Linux. Everything is chosen there, **Start** does the rest:
   something for the game is in the folder.
 
 The HD pack is always built then, without a question: the sharp font with the runes, controller button icons, rounder
-map props and battle models on the map (single mods are switched in the mod menu). About 20 CPU minutes: 2 to 3 minutes
-on 16 cores. The page shows a progress bar for each of these parts and for the HD movies
+map props and battle models on the map (single mods are switched in the mod menu). About 10 CPU minutes: 80 seconds
+on a laptop with 8 threads. The page shows a progress bar for each of these parts and for the HD movies
 (`port/rvl-extra/modbuild.cpp` runs the bundled `tools/mods/build_all.py`, output in
 `<user folder>/mods`), and the game starts; it plays from the disc image where it is
 ([DISC_IMAGE.md](DISC_IMAGE.md)). While only movies are left,
@@ -106,7 +106,9 @@ folder) or a checkout's `tools/mods/build_all.py` (developer builds; `FE10_MODBU
 Pillow and numpy in site-packages), `tools/mods`, `tools/mods/button_icons`, `tools/formats`,
 `glyphs/` (Kenney input prompts, CC0, pre-rendered to PNG by
 `tools/mods/button_icons/prerender.py`: no SVG renderer is needed on the player's machine),
-the prebuilt XXH64 helper next to `texkeys.py` (`libxxh64.dylib` / `.so` / `xxh64.dll`). The
+the prebuilt XXH64 helper next to `texkeys.py` (`libxxh64.dylib` / `.so` / `xxh64.dll`) and the C functions of
+`lz10.py` and `mathfast.py` in `tools/formats` (`libfast.dylib` / `.so` / `fast.dll`; without them the scripts
+make the same files, only much slower). The
 scripts run with `-B -E -s -X utf8` (no `-I`: build_all.py imports its sibling scripts).
 
 `ffmpeg/` in it holds a small ffmpeg (about 9 MB) for the Blu-ray movies, built by `tools/ffmpeg/build.sh` from

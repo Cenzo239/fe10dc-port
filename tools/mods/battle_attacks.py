@@ -196,12 +196,8 @@ class Clip:
         s, e = self.an.start_frame, self.an.end_frame
         self.own = [(f - s, ev) for f, ev in self.own if s <= f <= e]
         self.hit = own_hit(self.own, 0, e - s)
-        self.fl, self.ch, self.n = {}, {}, e - s + 1
-        for t in range(s, e + 1):
-            for i, d in self.an.sample(t).items():
-                self.fl[i] = d["flags"]
-                for k, x in d["values"].items():
-                    self.ch.setdefault(i, {}).setdefault(k, []).append(x)
+        self.n = e - s + 1
+        self.fl, self.ch = self.an.channels(s, e)
         for c in self.ch.values():
             for k in (3, 4, 5):
                 if k in c:
@@ -209,8 +205,7 @@ class Clip:
         self.worlds()
 
     def worlds(self):
-        self.world = [self.bs.world_matrices({i: {"flags": self.fl[i], "values": {k: x[t] for k, x in c.items()}} for i, c in self.ch.items()})
-                      for t in range(self.n)]
+        self.world = self.bs.clip_worlds(self.fl, self.ch, self.n)
 
     def at(self, x, t):
         t = min(self.n - 1.0, max(0.0, t))
@@ -446,7 +441,7 @@ def build(files, motions, out, key, zu, scale):
     folder = key.split("~")[0]
     names = os.listdir(os.path.join(files, "ymu", folder))
     try:
-        names += st.pack.open_file(os.path.join(files, "ymu", folder, "pack.cmp")).names()
+        names += br.open_pack(os.path.join(files, "ymu", folder, "pack.cmp")).names()
     except (OSError, KeyError):
         pass
     bs = st.scene(files, "zu/" + zu)
@@ -501,13 +496,13 @@ def plans(motions):
     return out
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("motions")
     ap.add_argument("out", nargs="?")
     ap.add_argument("--files", required=True)
     ap.add_argument("--only", help="comma list of folder keys")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     plan = plans(a.motions)
     for key in a.only.split(",") if a.only else sorted(ATTACKS):
         if key in plan:

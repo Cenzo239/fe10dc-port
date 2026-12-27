@@ -16,6 +16,7 @@ to the step length of the map (rate) and get the map motion's sounds and dust at
 Pure Python, no packages. Game data: never commit the output.
 """
 import argparse
+import functools
 import math
 import os
 import re
@@ -218,17 +219,24 @@ FIRST = ("sw", "sp", "ax", "bw", "kn", "mg", "rd", "cr", "br", "no")   # "any": 
 MOVE = ("sw", "sp", "ax", "kn", "rd", "no")
 
 
+@functools.lru_cache(8)
 def scene(files, sub):
-    return gmodel.GScene(pack.open_file(os.path.join(files, *sub.split("/"), "pack.cmp")).get("skeleton.g"))
+    """a skeleton, kept for the next motion of the same model: do not change it"""
+    return gmodel.GScene(br.open_pack(os.path.join(files, *sub.split("/"), "pack.cmp")).get("skeleton.g"))
+
+
+@functools.lru_cache(3)
+def pak(path):
+    with open(path, "rb") as f:
+        return pack.Pack(f.read())
 
 
 def clip(files, zu, w, name):
     try:
-        with open(os.path.join(files, "zu", zu, w + ".pak"), "rb") as f:
-            raw = pack.Pack(f.read()).get("%s_%s.ga" % (name, w))
-            if raw and name == "pois":
-                raw = calm(zu, raw) if zu in CALM else calm_cloth(zu, raw) if zu in CALM_CLOTH else raw
-            return raw
+        raw = pak(os.path.join(files, "zu", zu, w + ".pak")).get("%s_%s.ga" % (name, w))
+        if raw and name == "pois":
+            raw = calm(zu, raw) if zu in CALM else calm_cloth(zu, raw) if zu in CALM_CLOTH else raw
+        return raw
     except (OSError, KeyError):
         return None
 
@@ -269,7 +277,7 @@ def calm_cloth(zu, raw):
 
 def map_clip(files, folder, name):
     try:
-        return pack.open_file(os.path.join(files, "ymu", folder, "pack.cmp")).get(name)
+        return br.open_pack(os.path.join(files, "ymu", folder, "pack.cmp")).get(name)
     except KeyError:
         with open(os.path.join(files, "ymu", folder, name), "rb") as f:
             return f.read()
@@ -671,6 +679,9 @@ def crosses(p, q, sheet):
     return out
 
 
+crosses = gmodel._FAST.get("crosses", crosses)   # (C: a list)
+
+
 def cloth_in(key, bs, raw, motion):
     """every piece of the cloak goes part of the way from its battle direction to how it hangs at rest, less
     where an arm would come through it"""
@@ -752,7 +763,7 @@ def cloth_in(key, bs, raw, motion):
             sheet = [[place[i] for i in c] for c in cols]
             hit = set()
             for r in rays:
-                hit |= crosses(r[0], r[1], sheet)
+                hit.update(crosses(r[0], r[1], sheet))
             # (a cloak with its own width: only down to the limb, below it the cloth hangs down over it)
             hit = {(c, d) for c, k in hit for d in range(len(cols[c]) if len(CLOTH_IN[key]) < 5 else k + 1) if part[c][d] > 0}
             if not hit:
@@ -834,12 +845,12 @@ def build(files, motions, key, zu):
     return got
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("motions")
     ap.add_argument("--files", required=True)
     ap.add_argument("--only", help="comma list of folder keys")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     plan = {}
     with open(os.path.join(a.motions, "units.txt"), encoding="utf-8") as f:
         for ln in f:
