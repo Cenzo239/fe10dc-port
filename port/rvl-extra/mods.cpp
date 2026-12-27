@@ -78,6 +78,7 @@ int fe10_pick_folder_poll(char* buf, size_t n);
 int fe10_pick_folder_busy(void);
 int fe10_bmgen_available(char* why, size_t n);
 int fe10_bmgen_start(void);
+int fe10_bmgen_running(void);
 int fe10_bmgen_poll(char* text, size_t n);
 }
 std::string fe10_input_bind_text(int action, int col);   /* input.cpp */
@@ -766,6 +767,7 @@ void menu() {
             {
                 char why[1024] = "";
                 bool can = fe10_bmgen_available(why, sizeof why) != 0 && gGenState != 1;
+                if (can && fe10_modbuild_models()) can = false, snprintf(why, sizeof why, "The battle models are already being built.");
                 ImGui::BeginDisabled(!can);
                 if (ImGui::Button(findMod(kBattleModels) ? "Regenerate Battle Models" : "Generate Battle Models")) {
                     if (fe10_bmgen_start()) gGenState = 1, gGenStatus = "Generating battle models: starting ...";
@@ -1045,6 +1047,7 @@ void fe10_rows_graphics(GRows& r) {
 static void fe10_rows_bmgen(GRows& r, bool have) {
     char why[1024] = "";
     bool can = fe10_bmgen_available(why, sizeof why) != 0;
+    if (can && fe10_modbuild_models()) can = false, snprintf(why, sizeof why, "The battle models are already being built.");
     GRow g = grow_action(have ? "Regenerate Battle Models" : "Generate Battle Models", [] {
         if (gGenState == 1) return;
         if (fe10_bmgen_start()) gGenState = 1, gGenStatus = "Generating battle models: starting ...";

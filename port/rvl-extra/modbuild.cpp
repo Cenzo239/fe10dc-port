@@ -63,6 +63,7 @@ extern char** environ;
 namespace fs = std::filesystem;
 
 extern "C" {
+int fe10_bmgen_running(void);                                  /* modtools.cpp */
 const char* fe10_dvd_root(void);                               /* dvd_rvl.cpp, once the game runs */
 void fe10_pick_folder_async(const char* prompt);              /* modtools.cpp */
 int fe10_pick_folder_poll(char* buf, size_t n);
@@ -725,6 +726,12 @@ Found found() {
     return gFound.dir == modFolder() ? gFound : Found();
 }
 
+/* what Start would build includes the battle models, which "Generate Battle Models" is making right now */
+bool modelsBusy() {
+    const bool pack = gPackWant && (gWin == FE10_WIN_ALL || gWin == FE10_WIN_PACK || (gWin == FE10_WIN_REBUILD && rebuilds("models")));
+    return pack && fe10_bmgen_running();
+}
+
 /* the window in the game. true = close it */
 bool drawWindow() {
     const int st = fe10_modbuild_state();
@@ -733,9 +740,11 @@ bool drawWindow() {
         fe10ui::beginPanel(gWin == FE10_WIN_MOVIES ? "Import HD Movies from Blu-ray" : gWin == FE10_WIN_PACK ? "Generate HD Pack"
                           : gWin == FE10_WIN_REBUILD ? "Rebuild Your Mods?" : "Set Mod Folder", false);
         fe10_modbuild_options();
+        const bool busy = modelsBusy();
+        if (busy) fe10ui::hint("The battle models are being generated. Wait until that is done.");
         fe10ui::beginFooter();
-        ImGui::BeginDisabled(!fe10_modbuild_wanted() || gChoosing.load());
-        if (fe10ui::footerButton("Start", fe10ui::Primary) || fe10ui::autoPress("start"))
+        ImGui::BeginDisabled(!fe10_modbuild_wanted() || gChoosing.load() || busy);
+        if (fe10ui::footerButton("Start", fe10ui::Primary) || (!busy && fe10ui::autoPress("start")))
             leave = !fe10_modbuild_start();   /* nothing to convert: the folder is set */
         ImGui::EndDisabled();
         if (fe10ui::footerButton("Close", fe10ui::Secondary)) leave = true;
@@ -850,6 +859,7 @@ bool fe10_modbuild_wanted(void) {
     return (gPackWant && gWin != FE10_WIN_FOLDER) || (!modFolder().empty() && gWin != FE10_WIN_PACK);
 }
 bool fe10_modbuild_start(void) {
+    if (modelsBusy()) return false;
     const std::string dir = modFolder();
     bool movies = false;
     if (!dir.empty() && gWin != FE10_WIN_PACK && gWin != FE10_WIN_REBUILD) {
@@ -885,6 +895,13 @@ int fe10_modbuild_state(void) {
     }
     if (phase == 2) return ok ? FE10_BUILD_OK : FE10_BUILD_FAILED;
     return pack && gSteps[kPack].want ? FE10_BUILD_MOVIES : FE10_BUILD_RUNNING;
+}
+int fe10_modbuild_models(void) {
+    if (gPhase.load() != 1) return 0;
+    std::lock_guard<std::mutex> g(gLock);
+    for (const Step& s : gSteps)
+        if (!strcmp(s.id, "models")) return s.want && s.state < 2;
+    return 0;
 }
 void fe10_modbuild_rows(void) {
     const bool movies = !found().videos.empty();

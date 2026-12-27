@@ -378,6 +378,10 @@ int fe10_bmgen_available(char* why, size_t n) {
 int fe10_bmgen_start(void) {
     std::lock_guard lk{gGenMu};
     if (gGenRunning) return 1;
+    if (fe10_modbuild_models()) {
+        gGenMsg = "The battle models are already being built.";
+        return 0;
+    }
     std::string src = sourceDir();
     std::vector<std::string> py = python(src);
     if (src.empty() || py.empty()) {

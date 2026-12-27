@@ -39,6 +39,8 @@ bool fe10_modbuild_start(void);           /* starts it; false: nothing to do */
 void fe10_modbuild_rows(void);            /* draws the progress */
 enum { FE10_BUILD_IDLE, FE10_BUILD_RUNNING, FE10_BUILD_MOVIES, FE10_BUILD_OK, FE10_BUILD_FAILED };
 int fe10_modbuild_state(void);            /* MOVIES: only the movies are left, the game can start */
+extern "C" int fe10_modbuild_models(void);   /* a running build has the battle models still to make: "Generate Battle Models"
+                                             (modtools.cpp) must not run then, both write mods/.battle-models.building */
 void fe10_modbuild_cancel(void);
 void fe10_modbuild_done(void);            /* the result was seen: idle again */
 void fe10_modbuild_background(void);      /* the game starts while the movies are converted */
