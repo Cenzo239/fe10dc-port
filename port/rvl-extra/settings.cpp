@@ -255,6 +255,8 @@ int fe10_mod_enabled(const char* modsDir, const char* id) {
 const char* fe10_mod_variants(const char* modsDir, const char* id) {
     thread_local std::string v;
     v = modIni(modsDir, id, "variants");
+    /* the bold variant of the sharp font is gone (2026-12-27): one built before still has it */
+    if (!strcmp(id, "sharp-font")) v = v.substr(0, v.find(','));
     return v.c_str();
 }
 const char* fe10_mod_variant(const char* modsDir, const char* id) {

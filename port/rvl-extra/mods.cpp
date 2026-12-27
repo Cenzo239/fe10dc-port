@@ -1100,7 +1100,7 @@ void fe10_rows_textures(GRows& r) {
     /* fonts, button icons and the Original/HD compare first (2026-12-20 request) */
     if (const Mod* sf = findMod(kSharpFont))
         r.push_back(modChoice(*sf, "Sharp fonts",
-                              "The game's fonts redrawn at 4x from a vector font. Switching takes effect after a restart."));
+                              "The game's fonts redrawn at 8x from a vector font. Switching takes effect after a restart."));
     else
         r.push_back(grow_info("Sharp fonts: Off (mod \"sharp-font\" not installed)."));
     if (const Mod* bi = findMod(kButtonIcons)) {

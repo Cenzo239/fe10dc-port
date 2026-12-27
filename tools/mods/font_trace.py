@@ -32,6 +32,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "formats"))
 sys.path.insert(0, HERE)
 from font import Font  # noqa: E402
+from font_build import save_sheet  # noqa: E402
 from lz10 import fast_lib, load  # noqa: E402
 from texkeys import xxh64  # noqa: E402
 
@@ -210,7 +211,7 @@ def main():
         for out in a.outdir:
             d = os.path.join(out, "textures", "fonts")
             os.makedirs(d, exist_ok=True)
-            Image.merge("RGBA", (im,) * 4).save(os.path.join(d, key))
+            save_sheet(im, os.path.join(d, key))
     print("Ancient Language script: %d glyphs traced at %dx, largest rms error %.3f (%r)" % (
         len(codes), a.scale, worst[0], chr(worst[1])))
 

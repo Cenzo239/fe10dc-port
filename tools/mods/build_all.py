@@ -5,14 +5,14 @@ it bundles (port/rvl-extra/modbuild.cpp); also usable by hand. tools/macos/make_
 same from a checkout.
 
     build_all.py --files FILES --mods MODSDIR [--only font,icons,props,models,movies]
-                 [--latin FONT[,BOLD]] [--jp FONT] [--glyphs DIR] [--hd DIR] [--work DIR]
+                 [--latin FONT] [--jp FONT] [--glyphs DIR] [--hd DIR] [--work DIR]
                  [--movies FOLDER] [--ffmpeg PROGRAM]
 
 FILES    the files/ folder of the extracted disc the game uses
 MODSDIR  the mods folder; each mod is written to a folder next to its final one and moved in
          place when it is complete, so a cancelled build leaves the old mod as it was. Its mod.ini
          gets the version from mod_versions.tsv
-font     sharp-font: the game fonts redrawn at 4x with --latin / --jp (macOS default: Palatino
+font     sharp-font: the game fonts redrawn at 8x with --latin / --jp (macOS default: Palatino
          and Hiragino Sans; elsewhere fonts the package ships, modbuilder/fonts); the Ancient
          Language script is traced from the game's own glyphs at 8x (font_trace.py)
 icons    button-icons: Xbox / PlayStation / Switch glyphs (Kenney Input Prompts, CC0; --glyphs
@@ -67,7 +67,7 @@ STEPS = {
     'movies': ('hd-movies', 'HD movies'),
 }
 FONT_DEFAULTS = {
-    'darwin': ('/System/Library/Fonts/Palatino.ttc', '/System/Library/Fonts/Palatino.ttc#2',
+    'darwin': ('/System/Library/Fonts/Palatino.ttc',
                '/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc'),
 }
 FONT_FILES = ('alpha', 'alpha_w', 'bigkana', 'bigkana_w', 'ruby', 'system', 'system_w', 'talk', 'talk_w')
@@ -187,19 +187,18 @@ def stopped(*_):
 
 
 def build_font(files, out, a):
-    d = FONT_DEFAULTS.get(sys.platform, (None, None, None))
-    reg, bold = (a.latin.split(',', 1) + [None])[:2] if a.latin else (d[0], d[1])
-    bold = bold or reg
-    jp = a.jp or d[2]
-    for f in (reg, bold, jp):
+    d = FONT_DEFAULTS.get(sys.platform, (None, None))
+    reg = a.latin or d[0]
+    jp = a.jp or d[1]
+    for f in (reg, jp):
         if not f or not os.path.exists(f.split('#')[0]):
             raise RuntimeError('no vector fonts for the sharp font (--latin / --jp)')
     fb = os.path.join(HERE, 'font_build.py')
     # the slowest first: the traced script, then the fonts with the most letters
     size = lambda f: os.path.getsize(os.path.join(files, 'Fonts', f + '.cms'))  # noqa: E731
-    scripts = [[os.path.join(HERE, 'font_trace.py'), os.path.join(files, 'Fonts'), os.path.join(out, 'Regular'), os.path.join(out, 'Bold')]]
-    scripts += [[fb, os.path.join(files, 'Fonts', f + '.cms'), os.path.join(out, var), jp, '--latin', font]
-                for f in sorted(FONT_FILES, key=lambda f: -size(f)) for var, font in (('Regular', reg), ('Bold', bold))]
+    scripts = [[os.path.join(HERE, 'font_trace.py'), os.path.join(files, 'Fonts'), os.path.join(out, 'Regular')]]
+    scripts += [[fb, os.path.join(files, 'Fonts', f + '.cms'), os.path.join(out, 'Regular'), jp, '--latin', reg]
+                for f in sorted(FONT_FILES, key=lambda f: -size(f))]
     side_by_side(scripts, lambda k: say('PROGRESS font %d %d' % (k, len(scripts))))
     name = os.path.splitext(os.path.basename(reg.split('#')[0]))[0]
     for suffix in ('-regular', '_regular', ' regular', '-Regular', '_Regular', ' Regular'):
@@ -208,8 +207,8 @@ def build_font(files, out, a):
     if name.lower() in ('texgyrepagella', 'latin'):
         name = 'TeX Gyre Pagella'
     with open(os.path.join(out, 'mod.ini'), 'w', encoding='utf-8') as f:
-        f.write('[mod]\nname = Sharp Font\ndescription = Game fonts redrawn at 4x (%s)\ndefault = on\n'
-                'variants = Regular, Bold\nlabels = %s, %s Bold\n' % (name, name, name))
+        f.write('[mod]\nname = Sharp Font\ndescription = Game fonts redrawn at 8x (%s)\ndefault = on\n'
+                'variants = Regular\nlabels = %s\n' % (name, name))
 
 
 def build_icons(files, out, a, work):

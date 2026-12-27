@@ -407,6 +407,21 @@ It writes one 8x sheet per font as a texture replacement; the font files, and wi
 metrics, stay the original ones. Every sharp-font builder runs it for both variants (about 15 s).
 Quick look in game: save `prologue_pp1`, Micaiah attacks the bandit ("O light, gather").
 
+### 8x sheets, one weight, same spacing everywhere (2026-12-27)
+
+- The sheets are drawn at **8x** (2048x2048): at 3840x2160 the game enlarges the font 4.7 times, so 4x
+  sheets were soft there. Sizes, widths and spacing are still measured at 4x (`M` in `font_build.py`), so
+  the text sits exactly where it did.
+- Next to each sheet are its 4x and 2x versions (`_mip1`, `_mip2`). Without them the 8x sheet is jagged at
+  1440p and below. The game's fonts have no mipmaps, so Aurora picks the nearest level; patch
+  `0012-short-mip-chains.patch` moves the switch to "reduced to half or less", else 4K would get
+  the 4x level. The patch only acts on replacements whose levels stop before 1x1.
+- The **bold variant is gone** on all systems. `sharp-font` always uses the first entry of `variants`, so
+  settings with another variant (`Bold`, `Palatino fett`) and mods built before load the regular font.
+- Pillow lays text out with its **basic** engine everywhere (`Layout.BASIC`). It took Raqm by itself where
+  FriBiDi is installed (Linux), which measured other widths.
+- Latin letters come first on the sheets: English text needs one sheet instead of five.
+
 ## Versions of the built mods (2026-12-23)
 
 Each mod that `build_all.py` or `build_battle_models.py` makes from the player's disc has a number of its
