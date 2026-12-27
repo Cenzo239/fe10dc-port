@@ -9,7 +9,8 @@
  * Part 1 saves four times the way the game does (safe open, write, safe close), reads each one back,
  * deletes and creates. Part 2 imports a made-up Path of Radiance save twice, removes it, imports again.
  * An empty save file counts as missing; one that cannot be read (macOS, Linux: no permission) is busy (-3),
- * never missing, and is not deleted; no backup folder without the save file is left behind.
+ * never missing, and is not deleted; a read-only one is not written, and saving works again afterwards;
+ * no backup folder without the save file is left behind.
  * On Windows another "program" keeps taking the files for 0.5 s at a time meanwhile. */
 #include <atomic>
 #include <chrono>
@@ -132,6 +133,42 @@ int main(int argc, char** argv) {
 
     CHECK(NANDCreate(name, 0, 0) == 0);
     CHECK(NANDSafeOpen(name, info, 1, nullptr, 0) == -12);   /* empty */
+    {   /* a read-only save file is not written, and saving works again once it is writable */
+        const std::string file = nand + name;
+        const std::string tmp = file + ".safe.fe10tmp";
+        auto save = [&](int mark) {
+            memset(d.data(), mark, d.size());
+            int32_t res = NANDSafeOpen(name, info, 2, nullptr, 0);
+            if (res) return res;
+            NANDWrite(info, d.data(), (uint32_t)d.size());
+            return NANDSafeClose(info);
+        };
+        auto first = [&] {
+            FILE* f = fopen(file.c_str(), "rb");
+            int c = f ? fgetc(f) : -1;
+            if (f) fclose(f);
+            return c;
+        };
+        const fs::perms w = fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
+        CHECK(save(5) == 0);
+#ifndef _WIN32
+        if (geteuid() != 0)   /* root may write everything */
+#endif
+        {
+            fs::permissions(file, w, fs::perm_options::remove, ec);
+            CHECK(save(6) != 0);
+            CHECK(!fs::exists(tmp, ec));
+            CHECK(first() == 5);
+            fs::permissions(file, fs::perms::owner_write, fs::perm_options::add, ec);
+        }
+        CHECK(save(7) == 0);
+        CHECK(first() == 7);
+        fs::copy_file(file, tmp, ec);   /* as an earlier version left it */
+        fs::permissions(tmp, w, fs::perm_options::remove, ec);
+        CHECK(save(8) == 0);
+        CHECK(first() == 8);
+        CHECK(!fs::exists(tmp, ec));
+    }
 #ifndef _WIN32
     if (geteuid() != 0) {   /* root may read everything */
         const std::string file = nand + name;

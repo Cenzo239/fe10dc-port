@@ -161,6 +161,7 @@ std::string backupSaves(const std::string& nandRoot, const char* why, bool force
         std::error_code ce = fe10::fileStep([&](std::error_code& e) {
             fs::copy_file(f, dst / f.filename(), fs::copy_options::skip_existing, e);
         });
+        fe10::makeWritable(dst / f.filename());   /* or an old backup could not be removed */
         if (ce || !sameFile(f, dst / f.filename())) {
             whole = false;
             fprintf(stderr, "fe10: save backup of %s FAILED (%s)\n", f.string().c_str(), ce.message().c_str());
@@ -316,6 +317,15 @@ int32_t busy(std::string path, const std::string& why) {
     fe10::fileWait();
     return NAND_BUSY;
 }
+bool readOnly(const std::string& file) {
+#ifdef _WIN32
+    std::error_code ec;
+    const fs::perms p = fs::status(file, ec).permissions();
+    return !ec && (p & fs::perms::owner_write) == fs::perms::none;
+#else
+    return access(file.c_str(), W_OK) != 0;
+#endif
+}
 int32_t openFile(const char* p, void* info, uint8_t mode, bool safe);
 FILE* fileOf(const void* info) {
     int32_t fd = *(const int32_t*)info;
@@ -334,11 +344,16 @@ int32_t openFile(const char* p, void* info, uint8_t mode, bool safe) {
     if (safe) {
         std::error_code ec;
         if (!fs::exists(h, ec)) safe = false;   /* the open below reports it */
-        else {
+        else if (readOnly(h)) {   /* set by the player: the replacing step of the safe close would ignore it, except on Windows */
+            fprintf(stderr, "fe10: cannot write %s (read-only)\n", h.c_str());
+            return NAND_FATAL;
+        } else {
             c.tmp = h + ".safe.fe10tmp";
+            fe10::makeWritable(c.tmp);   /* one left by an earlier version from a read-only file */
             ec = fe10::fileStep([&](std::error_code& e) {
                 fs::copy_file(h, c.tmp, fs::copy_options::overwrite_existing, e);
             });
+            fe10::makeWritable(c.tmp);
             if (ec) {
                 fprintf(stderr, "fe10: cannot copy %s before writing it (%s)\n", h.c_str(), ec.message().c_str());
                 fe10::removeFile(c.tmp);

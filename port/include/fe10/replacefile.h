@@ -47,4 +47,10 @@ inline std::error_code replaceFile(const std::filesystem::path& from, const std:
 inline std::error_code removeFile(const std::filesystem::path& p) {
     return fileStep([&](std::error_code& ec) { std::filesystem::remove(p, ec); });
 }
+/* std::filesystem::copy_file copies "read-only" too, and Windows neither writes, replaces nor deletes such a
+   file: for copies that are ours */
+inline void makeWritable(const std::filesystem::path& p) {
+    std::error_code ec;
+    std::filesystem::permissions(p, std::filesystem::perms::owner_write, std::filesystem::perm_options::add, ec);
+}
 }  // namespace fe10
