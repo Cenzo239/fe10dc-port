@@ -165,6 +165,7 @@ struct Snap {
     std::string what;    /* "Edward attacked Bandit": the step that led to this state */
     std::string label;   /* "Turn 2 · Edward attacked Bandit" */
     std::vector<UInfo> units;
+    std::vector<uint64_t> objs;   /* captureObjects(), for the step's name */
     std::string bgm[4];   /* labels of the pool A players that were playing ("" = none) */
     float duck = 1.0f;    /* channel fader B 6 target (lowered while a death theme plays) */
 };
@@ -477,7 +478,43 @@ bool itemsDiffer(const UInfo& a, const UInfo& b) {
         if (a.item[k] != b.item[k] || a.use[k] != b.use[k]) return true;
     return false;
 }
-std::string describe(const std::vector<UInfo>& pv, const std::vector<UInfo>& nv) {
+/* the map object list, one entry (8 bytes, little-endian: x, y, type, +3..+7 data) per number */
+std::vector<uint64_t> captureObjects() {
+    std::vector<uint64_t> v;
+    const uint32_t list = *(const uint32_t*)lbl_803CB770;
+    const int n = *(const int32_t*)(lbl_803CB770 + 4);
+    if (!list || n <= 0 || n > 0x80) return v;
+    v.resize((size_t)n);
+    memcpy(v.data(), (const uint8_t*)(fe10_win + list), v.size() * 8);
+    return v;
+}
+/* what a unit did to a map object; "" = nothing known */
+std::string objectAction(const std::vector<uint64_t>& before, const std::vector<uint64_t>& after) {
+    auto find = [](const std::vector<uint64_t>& v, uint64_t e) -> const uint64_t* {   /* same tile and type */
+        for (const uint64_t& o : v)
+            if ((o & 0xFFFFFF) == (e & 0xFFFFFF)) return &o;
+        return nullptr;
+    };
+    auto type = [](uint64_t e) { return (int)(e >> 16 & 0xFF); };
+    auto hp = [](uint64_t e) { return (int)(e >> 32 & 0xFF); };
+    for (uint64_t e : before) {
+        const uint64_t* now = find(after, e);
+        /* 4 = the hp of a breakable tile: gone when a blow destroys it (rT fn_8002BCC4), 0 when it is opened */
+        if (type(e) == 4 && !now) return " broke a door or wall";
+        if (type(e) == 4 && hp(*now) && hp(*now) < hp(e)) return " attacked a door or wall";
+        if (type(e) == 7 && now && (*now >> 40 & 0xFF) < (e >> 40 & 0xFF)) return " attacked";   /* ballista: +5 = shots left */
+        if (type(e) == 6 && !now) return " put out a fire";
+    }
+    for (uint64_t e : after)
+        if (!find(before, e)) switch (type(e)) {
+            case 6: return " set a fire";
+            case 0x21: return " opened a door";
+            case 0x23: return " opened a chest";
+            case 0x26: case 0x27: return " used a map object";
+            }
+    return "";
+}
+std::string describe(const std::vector<UInfo>& pv, const std::vector<UInfo>& nv, const std::vector<uint64_t>& po, const std::vector<uint64_t>& no) {
     int actor = -1;
     auto live = [&](int i) { return pv[i].person && nv[i].person; };
     for (int i = 0; i < 0xFE && actor < 0; i++)
@@ -507,6 +544,7 @@ std::string describe(const std::vector<UInfo>& pv, const std::vector<UInfo>& nv)
         if (hits == 1) return who + (killed ? " defeated " : " attacked ") + unitName(pv[hit]);
         return who + " attacked";
     }
+    if (std::string o = objectAction(po, no); !o.empty()) return who + o;
     if (n.hp < p.hp) return who + " attacked";   /* the target dodged and hit back */
     if (healed >= 0 && itemsChanged) return who + " healed " + unitName(nv[healed]);
     if (tradeWith >= 0 && itemsChanged) return who + " traded with " + unitName(nv[tradeWith]);
@@ -521,6 +559,7 @@ std::string describe(const std::vector<UInfo>& pv, const std::vector<UInfo>& nv)
 
 /* ---- the newest action (checkpoints.cpp names its files after it), kept with rewind off too ---- */
 std::vector<UInfo> gActUnits;
+std::vector<uint64_t> gActObjs;
 uint64_t gActCore;
 int gActTurn;
 std::string gAct;   /* "Edward attacked Bandit"; "start" = nothing done in this turn yet; "" = not known */
@@ -529,14 +568,16 @@ void noteAction() {
     if (!gActUnits.empty() && core == gActCore) return;
     std::vector<UInfo> now;
     captureUnits(now);
+    std::vector<uint64_t> objs = captureObjects();
     if (gActUnits.empty()) {   /* the map has just begun, or a battle save of any moment was resumed: "" */
         gAct = "start";
         for (const UInfo& u : now)
             if (u.person && u.side == 0 && u.acted) gAct.clear();
     } else {
-        gAct = gActTurn != turnNow() ? "start" : describe(gActUnits, now);
+        gAct = gActTurn != turnNow() ? "start" : describe(gActUnits, now, gActObjs, objs);
     }
     gActUnits.swap(now);
+    gActObjs.swap(objs);
     gActCore = core;
     gActTurn = turnNow();
 }
@@ -567,6 +608,7 @@ void takeSnapshot(uint64_t sig, uint64_t core) {
     s.core = core;
     s.turn = turnNow();
     captureUnits(s.units);
+    s.objs = captureObjects();
     captureMusic(s);
     if (!gRing.empty() && gRing.back().core == core && gRing.back().turn == s.turn) {
         /* same step, only flag bits moved on: keep the label, take the newer state */
@@ -577,6 +619,7 @@ void takeSnapshot(uint64_t sig, uint64_t core) {
         memcpy(top.flagNames, s.flagNames, kFlagNamesSize);
         top.sig = sig;
         top.units = std::move(s.units);
+        top.objs = std::move(s.objs);
         for (int k = 0; k < 4; k++) top.bgm[k] = s.bgm[k];
         top.duck = s.duck;
         if (getenv("FE10_TRACE_REWIND")) fprintf(stderr, "fe10-rewind: refreshed %zu \"%s\"\n", gRing.size() - 1, top.label.c_str());
@@ -588,7 +631,7 @@ void takeSnapshot(uint64_t sig, uint64_t core) {
         s.what = gAct.empty() ? kResumed : gAct;
     } else if (gRing.empty()) s.what = s.turn <= 1 ? "Chapter start" : "Start of the turn";
     else if (gRing.back().turn != s.turn) s.what = "Turn ended, enemy phase";
-    else s.what = describe(gRing.back().units, s.units);
+    else s.what = describe(gRing.back().units, s.units, gRing.back().objs, s.objs);
     char b[160];
     snprintf(b, sizeof b, "Turn %d · %s", s.turn, s.what.c_str());
     s.label = b;
@@ -728,6 +771,7 @@ const char* fe10_last_action(void) {
 /* the units have just been replaced: what happened before them is WHAT */
 void fe10_last_action_set(const char* what) {
     captureUnits(gActUnits);
+    gActObjs = captureObjects();
     gActCore = signature(true);
     gActTurn = turnNow();
     gAct = what;
