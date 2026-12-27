@@ -89,7 +89,9 @@ uint64_t playthrough() {
     return v;
 }
 int chapter() { return lbl_803CAB38[0x10]; }
-bool trial() { return (lbl_80429400[0x40] & 3) == 1; }   /* trial maps have no save */
+/* kind of game in the options word (+0x44, fn_80060728): 0 = story, 1 = trial map (fn_800CD5F4), 2 = versus;
+   only the story has saves. Not +0x40: that is the Path of Radiance transfer word. */
+bool trial() { return (lbl_80429400[0x44] & 3) != 0; }
 bool current() { return gRec.playthrough == playthrough() && gRec.chapter == chapter(); }
 
 uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }

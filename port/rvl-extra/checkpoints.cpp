@@ -51,7 +51,7 @@ static int* const kSortState[6] = {&lbl_804CA7B4, &lbl_804CA7B8, &lbl_804CA6FC, 
 extern "C" {
 extern uintptr_t fe10_win;
 extern uint8_t lbl_803CAB38[];   /* GameData: +0x10 chapter, +0x12 turn */
-extern uint8_t lbl_80429400[];   /* save header in memory, +0x40 options */
+extern uint8_t lbl_80429400[];   /* save header in memory, +0x44 options (bits 0-1: 0 = story) */
 extern uint16_t lbl_804CB5D0[3]; /* game RNG state */
 extern char lbl_8037930C[];      /* flag "hide Battle Save" (tutorial maps) */
 int fn_8004A70C(const char* name);   /* a named flag exists */
@@ -372,7 +372,7 @@ std::string fe10_checkpoint_import(const std::string& path, bool* known) {
 extern "C" {
 int fe10_checkpoints_enabled(void) { return fe10_setting_bool("checkpoints.enabled", 0); }
 int fe10_checkpoint_ready(void) {
-    return gState == IDLE && fe10_restart_ready() && (lbl_80429400[0x40] & 3) != 1 && !fn_8004A70C(lbl_8037930C);
+    return gState == IDLE && fe10_restart_ready() && (lbl_80429400[0x44] & 3) == 0 && !fn_8004A70C(lbl_8037930C);
 }
 int fe10_checkpoint_can_load(void) { return gState == IDLE && (fe10_restart_ready() || fe10_leave_possible()); }
 int fe10_checkpoint_loading(void) { return gState != IDLE; }
