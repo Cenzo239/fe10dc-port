@@ -205,6 +205,10 @@ loaded the demo state into the chapter. Now no snapshot is taken and no rewind i
   gf_gameover`, `act 5`: "Game Over caught", enemy + allied phase, "Game Over averted: rewound to
   Turn 1 - Edward defeated Bandit", uses 1/3. The flag alone is not polled every frame (the check
   runs after actions/phases), so a test needs an action after `setflag`.
+  2026-12-27: if the lord falls in the last action of the player phase, the phase does not end by
+  itself any more (`fn_800534D8` asks `fe10_rewind_pending()`); before, the whole enemy phase came
+  first and a win by turns could end the chapter without the lord. Until the rewind the free cursor
+  takes no presses, and a win flag set meanwhile is dropped. Bot command `pokegd 0x12 N` sets the turn.
 - Not testable offscreen: the window itself (FE10_SHOT reads the EFB before ImGui). Logic, input
   (`FE10_INPUT_SIM="F:Space:4"`) and rewind result were run offscreen.
 

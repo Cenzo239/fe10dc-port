@@ -107,7 +107,7 @@ extern uint8_t lbl_803CB770[];   /* map object list ("traps"): +0 entries (32-bi
 namespace {
 void (*gNotify)(const char*, int warn);   /* rewind_ui.cpp: shows a message window */
 bool gGameOver;     /* a Game Over was caught: rewind to the newest snapshot at the next free cursor */
-int gGameOverWait;
+int gGameOverWait;   /* frames on the free cursor since then */
 void notify(const char* t, int warn = 0) {
     fprintf(stderr, "fe10-rewind: %s\n", t);
     if (gNotify) gNotify(t, warn);
@@ -698,6 +698,7 @@ void fe10_rewind_frame(void) {
     bool map = procFind(kBMapMain) != nullptr;
     if (!map) {
         if (gMap) gRing.clear();
+        if (gGameOver) fprintf(stderr, "fe10-rewind: the map ended before the rewind of a Game Over\n");
         gGameOver = false;
         gMap = false;
         gReady = false;
@@ -710,7 +711,7 @@ void fe10_rewind_frame(void) {
     gMap = true;
     gReady = freeCursor();
     if (gGameOver) {   /* the lord fell: wait until the free cursor is back, then go to the newest step */
-        gGameOverWait++;
+        if (gReady) gGameOverWait++;
         if (!gReady || gRing.empty()) {
             gStable = 0;
             return;
@@ -857,6 +858,8 @@ int fe10_rewind_gameover(void) {
     }
     return 1;
 }
+int fe10_rewind_pending(void) { return gGameOver; }
+int fe10_rewind_holds_cursor(void) { return gGameOver && gGameOverWait < 600; }   /* the limit: never lock the player out */
 void fe10_rewind_trace_call(int flagSet, int idx) {   /* FE10_TRACE_REWIND: is the Game Over check reached? */
     static const bool tr = getenv("FE10_TRACE_REWIND") != nullptr;
     static int calls;

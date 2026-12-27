@@ -1257,6 +1257,9 @@ void step() {
         for (long i = 0; i < c.b; i++) fprintf(stderr, "%s%02x", i % 16 ? "" : " ", lbl_803CAB38[c.a + i]);
         fprintf(stderr, "\n");
         next();
+    } else if (c.op == "pokegd") {   /* pokegd OFF VAL: one byte of lbl_803CAB38 (+0x12 = turn, low byte: wins by turns) */
+        lbl_803CAB38[c.a] = (uint8_t)c.b;
+        next();
     } else if (c.op == "grid") {   /* grid OFF SIZE X0 Y0: 14x10 tiles of a Map layer (lbl_803EC898+OFF, SIZE 1 or 2 bytes) */
         for (long y = c.d; y < c.d + 10; y++) {
             fprintf(stderr, "fe10-bot: grid %#llx y=%2ld:", c.a, y);
