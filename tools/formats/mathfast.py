@@ -31,7 +31,7 @@ def _load():
     m = ctypes.CDLL("libm.so.6") if sys.platform.startswith("linux") else crt
     adr = [ctypes.cast(getattr(ctypes.pythonapi, n), ctypes.c_void_p).value for n in API]
     adr += [ctypes.cast(getattr(m, n), ctypes.c_void_p).value for n in ("sin", "cos", "asin", "atan2")]
-    make = ctypes.PyDLL(None, handle=lib._handle).fe10_math
+    make = ctypes.PyDLL(lib._name, handle=lib._handle).fe10_math
     make.restype = ctypes.py_object
     make.argtypes = [ctypes.c_void_p * len(adr), ctypes.py_object * len(KONST)]
     return {k.decode(): f for k, f in make((ctypes.c_void_p * len(adr))(*adr), (ctypes.py_object * len(KONST))(*KONST)).items()}
