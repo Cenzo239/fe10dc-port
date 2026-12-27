@@ -488,6 +488,10 @@ void runBuilder(std::vector<std::string> args) {
    to <user dir>/modbuild-disc and removed after it (0.05 to 2 GB, a few seconds) */
 fs::path discDir() { return fs::path(fe10_user_dir()) / "modbuild-disc"; }
 void removeDiscDir() {
+    /* the build thread and fe10_modbuild_stop() come here at the same time when the window is closed;
+       remove_all ends early, without an error, when something it listed is gone already */
+    static std::mutex lock;
+    std::lock_guard<std::mutex> g(lock);
     std::error_code ec;
     for (int k = 0; k < 50; k++) {   /* Windows: a cancelled script may need a moment to let go */
         fs::remove_all(discDir(), ec);
@@ -883,12 +887,16 @@ int fe10_modbuild_state(void) {
     return pack && gSteps[kPack].want ? FE10_BUILD_MOVIES : FE10_BUILD_RUNNING;
 }
 void fe10_modbuild_rows(void) {
+    const bool movies = !found().videos.empty();
     std::lock_guard<std::mutex> g(gLock);
     /* a bar for each part, from its own progress: parts may be built at the same time */
+    const bool idle = gPhase.load() == 0;   /* Start was pressed, the disc is still checked: what will be built */
     static const char* const order[] = {"models", "font", "icons", "props", "movies"};
     for (const char* id : order)
         for (const Step& p : gSteps) {
-            if (strcmp(p.id, id) || p.state == 4) continue;
+            if (strcmp(p.id, id)) continue;
+            if (idle && (!strcmp(id, "movies") ? movies : gPackWant)) fe10ui::progress(p.title, 0.f, "Waiting", false), fe10ui::gap(4);
+            if (idle || p.state == 4) continue;
             const float f = p.state == 2 ? 1.f : p.total > 0 ? (float)p.done / (float)p.total : 0.f;
             char s[32];
             snprintf(s, sizeof s, "%d%%", (int)(f * 100));
