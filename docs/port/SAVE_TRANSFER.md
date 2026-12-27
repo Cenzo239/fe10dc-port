@@ -49,7 +49,7 @@ arguments) so the game reads the new saves from the start.
 ## Tests (offscreen, silent, scratch NAND copies; 2026-11-28)
 
 `FE10_SAVES_AT=F:cmd;...` runs `export_all:PATH`, `export:SLOT:PATH`, `import:PATH:FROM:TO`
-(FROM 0 = all) or the menu's path `ask_export_all`, `ask_export:SLOT`, `ask_import`,
+(FROM 0 = all), `slots` (prints the slot list) or the menu's path `ask_export_all`, `ask_export:SLOT`, `ask_import`,
 `ask_import_dolphin` with `FE10_SAVES_PICK` (file dialog answer) and `FE10_SAVES_ANSWER=from,to`
 (import choice) instead of dialogs. `FE10_SAVES_NO_RESTART=1` exits instead of restarting.
 `FE10_MENU=1 FE10_TRACE_MENU=1` lists the page's rows.

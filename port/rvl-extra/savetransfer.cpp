@@ -24,7 +24,8 @@
      FE10_SAVES_PICK=path         answer of the next file dialog
      FE10_SAVES_ANSWER=from,to    import choice: from = source slot 1..6 or 0 = all, to = slot 1..6
      FE10_SAVES_AT=F:cmd[;F:cmd]  at frame F run "export_all:PATH", "export:SLOT:PATH",
-                                  "import:PATH:FROM:TO" (FROM 0 = all) directly
+                                  "import:PATH:FROM:TO" (FROM 0 = all) directly, "slots" prints
+                                  the slot list as the menu shows it
      FE10_SAVES_NO_RESTART=1      after an import print "fe10-saves: restart" and exit(0)
                                   also "por_import:PATH", "ask_por_import", "por_remove": the Path of
                                   Radiance save (card_host.cpp, docs/port/POR_TRANSFER.md) */
@@ -43,6 +44,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
@@ -203,15 +205,18 @@ struct Source {
     bool has(int i) const { return slotOk(save(i)) || slotOk(susp(i)); }
 };
 
-bool readFile(const std::string& p, std::vector<uint8_t>& out, size_t max = 64u << 20) {
-    FILE* f = fe10::openFile(p, "rb");
+/* wait: on Windows, tries for up to a second while another program holds the file. false = errno */
+bool readFile(const std::string& p, std::vector<uint8_t>& out, size_t max = 64u << 20, bool wait = true) {
+    FILE* f = wait ? fe10::openFile(p, "rb") : fopen(p.c_str(), "rb");
     if (!f) return false;
     out.clear();
     uint8_t buf[1 << 16];
     size_t n;
     while ((n = fread(buf, 1, sizeof buf, f)) > 0 && out.size() <= max) out.insert(out.end(), buf, buf + n);
+    const bool failed = ferror(f) != 0;   /* opened, but the contents are locked */
     fclose(f);
-    return out.size() <= max;
+    if (failed) errno = EIO;
+    return !failed && out.size() <= max;
 }
 /* write through name.fe10tmp + rename (a crash never leaves half a save) */
 bool writeFile(const std::string& p, const uint8_t* d, size_t n) {
@@ -464,9 +469,32 @@ Source readSource(std::string path) {
 
 /* local saves */
 std::string localDir() { return fe10_nand_data_dir(); }
-bool readLocal(std::vector<uint8_t>& dat) { return readFile(localDir() + "/" + kDatName, dat) && checkDat(dat).empty(); }
+enum class Local { Ok, Missing, Unreadable, Damaged };
+Local readLocal(std::vector<uint8_t>& dat, bool wait = true) {
+    errno = 0;
+    if (!readFile(localDir() + "/" + kDatName, dat, 64u << 20, wait)) return errno == ENOENT || errno == ENOTDIR ? Local::Missing : Local::Unreadable;
+    if (dat.empty()) return Local::Missing;   /* left behind when creating it was interrupted (nand_host.cpp) */
+    return checkDat(dat).empty() ? Local::Ok : Local::Damaged;
+}
+/* why the saves here cannot be used; not for Ok and Missing */
+std::string localProblem(Local l) {
+    return l == Local::Damaged ? "Your save file here is damaged (FE10_US.dat)."
+                               : "Your save file here could not be read. It may be in use by another program, for example a virus scanner, "
+                                 "a backup or a sync program. Your saves have not been changed. Try again.";
+}
+std::vector<std::string> slotTexts(Local l, const std::vector<uint8_t>& d) {
+    std::vector<std::string> t;
+    for (int i = 0; i < 6; i++)
+        t.push_back(l == Local::Ok           ? slotText(d.data() + kSys + i * kSlot, d.data() + kSys + (6 + i) * kSlot)
+                    : l == Local::Missing    ? "empty"
+                    : l == Local::Unreadable ? "cannot be read"
+                                             : "damaged");
+    return t;
+}
+bool nothingIn(const std::string& slot) { return slot == "empty" || slot == "damaged" || slot == "cannot be read"; }
 
-/* the menu asks every frame: read the file again only when it changed */
+/* the menu asks every frame: read the file again only when it changed, or once a second as long as it
+   cannot be read. Never waits for the other program: this is the game's thread. */
 std::vector<std::string> localSlotTexts() {
     static std::mutex mu;
 #if defined(__APPLE__)
@@ -476,6 +504,8 @@ std::vector<std::string> localSlotTexts() {
 #endif
     static off_t lastSize = -1;
     static std::vector<std::string> cache;
+    static bool again = false;
+    static std::chrono::steady_clock::time_point tried;
     std::lock_guard lk{mu};
     struct stat st;
     bool have = stat((localDir() + "/" + kDatName).c_str(), &st) == 0;
@@ -487,12 +517,13 @@ std::vector<std::string> localSlotTexts() {
     if (!have) st.st_size = -2, st.st_mtime = 0;
     bool changed = cache.empty() || st.st_size != lastSize || st.st_mtime != lastM;
 #endif
-    if (changed) {
+    const auto now = std::chrono::steady_clock::now();
+    if (changed || (again && now - tried >= std::chrono::seconds(1))) {
         std::vector<uint8_t> d;
-        bool ok = have && readLocal(d);
-        cache.clear();
-        for (int i = 0; i < 6; i++)
-            cache.push_back(ok ? slotText(d.data() + kSys + i * kSlot, d.data() + kSys + (6 + i) * kSlot) : "empty");
+        const Local l = readLocal(d, false);
+        cache = slotTexts(l, d);
+        again = l == Local::Unreadable;
+        tried = now;
         lastSize = st.st_size;
 #if defined(__APPLE__)
         lastM = st.st_mtimespec;
@@ -507,7 +538,8 @@ std::vector<std::string> localSlotTexts() {
 
 std::string exportAll(std::string dst) {
     std::vector<uint8_t> d, b;
-    if (!readLocal(d)) return "!There are no saves to export yet.";
+    if (const Local l = readLocal(d); l != Local::Ok)
+        return "!" + (l == Local::Missing ? "There are no saves to export yet." : localProblem(l));
     readFile(localDir() + "/" + kBannerName, b);
     while (dst.size() > 1 && (dst.back() == '/' || dst.back() == '\\')) dst.pop_back();
     if (isFile(dst)) return "!" + dst + " is a file, not a folder.";
@@ -521,7 +553,8 @@ std::string exportAll(std::string dst) {
 
 std::string exportSlot(int i, std::string dst) {
     std::vector<uint8_t> d;
-    if (!readLocal(d)) return "!There are no saves to export yet.";
+    if (const Local l = readLocal(d); l != Local::Ok)
+        return "!" + (l == Local::Missing ? "There are no saves to export yet." : localProblem(l));
     const uint8_t* sv = d.data() + kSys + i * kSlot;
     const uint8_t* sp = d.data() + kSys + (6 + i) * kSlot;
     if (!slotOk(sv) && !slotOk(sp)) return "!Slot " + std::to_string(i + 1) + " is empty.";
@@ -552,7 +585,9 @@ std::string importSaves(const std::string& path, int from, int to) {
     if (fe10_nand_busy()) return "!The game is saving right now. Try again.";
     std::string dir = localDir();
     std::vector<uint8_t> local, localBanner;
-    bool haveLocal = readLocal(local);
+    const Local state = readLocal(local);
+    if (state == Local::Unreadable) return "!" + localProblem(state);
+    const bool haveLocal = state == Local::Ok;
     readFile(dir + "/" + kBannerName, localBanner);
     if (localBanner.size() != kBanner) localBanner.clear();
 
@@ -578,11 +613,12 @@ std::string importSaves(const std::string& path, int from, int to) {
         } else
             return "!The import has no banner.bin and there is none here yet: start a new game once, then import again.";
     } else {
+        if (state == Local::Damaged) return "!" + localProblem(state) + " One slot cannot be imported into it, only \"all saves\".";
         if (!haveLocal) {
             if (!s.full()) return "!There is no save file here yet: start a new game once (or import all saves), then import the slot.";
             return "!There is no save file here yet: choose \"all saves\" for the first import.";
         }
-        if (localBanner.empty()) return "!banner.bin is missing in the save folder.";
+        if (localBanner.empty()) return "!banner.bin is missing in the save folder or could not be read.";
         dat = local;
         uint8_t* sv = dat.data() + kSys + to * kSlot;
         uint8_t* sp = dat.data() + kSys + (6 + to) * kSlot;
@@ -1022,7 +1058,14 @@ void askImport(const std::string& given = {}) {
             post({Job::Import, -1, from, to, p});
             return;
         }
-        std::vector<std::string> mine = localSlotTexts();
+        std::vector<uint8_t> now;
+        const Local state = readLocal(now);   /* fresh, and it may wait: this is not the game's thread */
+        const std::vector<std::string> mine = slotTexts(state, now);
+        auto refuse = [](const std::string& why) {
+            setStatus("!" + why);
+            alert("Import saves", why, "OK", nullptr);
+        };
+        if (state == Local::Unreadable) return refuse(localProblem(state));
         const std::string safe = "\n\nYour current saves are copied to the save_backups folder first. The game restarts "
                                  "after the import (progress since your last save is lost).";
         if (s.full()) {
@@ -1050,6 +1093,8 @@ void askImport(const std::string& given = {}) {
             }
         }
         /* step 2: the target slot */
+        if (state == Local::Damaged)
+            return refuse(localProblem(state) + " One slot cannot be imported into it, only \"all saves\".");
         std::vector<std::string> items;
         int def = s.full() ? from : std::clamp(s.rdSlot, 0, 5);
         for (int i = 0; i < 6; i++) items.push_back(slotLine(i, mine[i]));
@@ -1114,6 +1159,10 @@ void testCommands(int frame) {
         else if (field(0) == "ask_export") askExportSlot(atoi(field(1).c_str()) - 1);
         else if (field(0) == "ask_import") askImport();
         else if (field(0) == "ask_import_dolphin") askImport(dolphinDat());
+        else if (field(0) == "slots") {   /* the list as the menu shows it */
+            for (const std::string& t : localSlotTexts()) fprintf(stderr, "fe10-saves: slot: %s\n", t.c_str());
+            continue;
+        }
         else if (field(0) == "por_import") { importPor(cmd.substr(11), "test"); continue; }
         else if (field(0) == "ask_por_import") askPorImport();
         else if (field(0) == "por_remove") { porRemove(); continue; }
@@ -1279,7 +1328,7 @@ void fe10_rows_saves(GRows& r) {
             line.resize(p + 9);
         }
         GRow s = grow_action(line, [i] { askExportSlot(i); }, help);
-        s.enabled = !gBusy && t[i] != "empty" && t[i] != "damaged";
+        s.enabled = !gBusy && !nothingIn(t[i]);
         r.push_back(s);
     }
     GRow im = grow_action("Import Saves", [] { askImport(); },
@@ -1347,7 +1396,7 @@ void fe10_saves_menu(void) {
     std::vector<std::string> t = localSlotTexts();
     for (int i = 0; i < 6; i++) {
         ImGui::PushID(i);
-        ImGui::BeginDisabled(t[i] == "empty" || t[i] == "damaged");
+        ImGui::BeginDisabled(nothingIn(t[i]));
         if (ImGui::SmallButton("Export")) askExportSlot(i);
         ImGui::EndDisabled();
         ImGui::SameLine();
