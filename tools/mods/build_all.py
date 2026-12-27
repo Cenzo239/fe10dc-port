@@ -318,6 +318,14 @@ def build_step(s, a, work):
         return False
 
 
+def fail_all(steps, why):
+    """nothing can be built: the reason at every step, where the app shows it"""
+    for s in steps:
+        say('FAIL %s %s' % (s, why.replace('\n', ' ')))
+    say('DONE 0 %d' % len(steps))
+    return 1
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--files', required=True)
@@ -334,13 +342,16 @@ def main():
     signal.signal(signal.SIGTERM, stopped)
     steps = [s for s in a.only.split(',') if s in STEPS]
     if not os.path.isdir(os.path.join(a.files, 'Fonts')) or not os.path.isdir(os.path.join(a.files, 'window')):
-        say('FAIL disc %s is not the files/ folder of Radiant Dawn' % a.files)
-        say('DONE 0 %d' % len(steps))
-        return 1
+        return fail_all(steps, '%s is not the files/ folder of Radiant Dawn' % a.files)
     say('OK disc')
-    os.makedirs(a.mods, exist_ok=True)
-    work = a.work or tempfile.mkdtemp(prefix='fe10-modbuild-')
-    os.makedirs(work, exist_ok=True)
+    where = a.mods
+    try:
+        os.makedirs(a.mods, exist_ok=True)
+        where = a.work or tempfile.gettempdir()
+        work = a.work or tempfile.mkdtemp(prefix='fe10-modbuild-')
+        os.makedirs(work, exist_ok=True)
+    except OSError as e:
+        return fail_all(steps, 'The folder %s cannot be used: %s' % (where, e.strerror or e))
     full_speed()
     global PYC
     PYC = os.path.join(work, 'pyc')
