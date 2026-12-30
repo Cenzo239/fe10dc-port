@@ -330,9 +330,12 @@ void fe10_forecast_draw(int over, int click) {
         line(base, y - 6, tip, y, 2.4f, col);
         line(tip, y, base, y + 6, 2.4f, col);
         const int control = i ? FE10_ACT_WII_A : FE10_ACT_WII_B;
-        const float w = key(control, 0, 0, 13, false), kx = i ? at + 14 : at - 14 - w;
-        if (gShown.alpha > 200) key(control, kx, y - 6.5f, 13, true);
-        fe10_hud_zone(900 + i, std::min(kx, at) - 2, y - 11, std::max(kx + w, at) + 2, y + 11);
+        const float w = key(control, 0, 0, 13, false);
+        /* a wide key name has no room between the window and the picture's edge: under the arrow then */
+        const bool under = !i && w > at - 11;
+        const float kx = i ? at + 14 : under ? 3 : std::max(2.f, at - 14 - w), ky = under ? y + 10 : y - 6.5f;
+        if (gShown.alpha > 200) key(control, kx, ky, 13, true);
+        fe10_hud_zone(900 + i, std::min(kx, at) - 2, y - 11, std::max(under ? 0.f : kx + w, at) + 2, under ? ky + 15 : y + 11);
         if (click == 900 + i) gTurn = i ? 1 : -1;
     }
 }
