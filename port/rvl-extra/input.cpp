@@ -1720,6 +1720,13 @@ std::vector<GKey> fe10_input_hint(int a, int b) {
     }
     return out;
 }
+std::string fe10_input_name(int a) {
+    std::string t;
+    for (const GKey& k : fe10_input_hint(a, -1))
+        t += (t.empty() ? "" : "+") + (k.shape == GKey::Cross ? "Cross" : k.shape == GKey::Circle ? "Circle" : k.shape == GKey::Square ? "Square"
+                                       : k.shape == GKey::Triangle ? "Triangle" : k.text);
+    return t.empty() ? kActs[a].label : t;
+}
 
 /* the first key of an action, "" without one */
 std::string fe10_input_key_name(int a) {

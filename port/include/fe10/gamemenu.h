@@ -59,6 +59,7 @@ struct GKey {
 /* what the player presses for action a (and b: a pair of directions), for the device used last:
    keyboard and mouse (also at the start) or the controller. Empty: the touch overlay */
 std::vector<GKey> fe10_input_hint(int a, int b = -1);
+std::string fe10_input_name(int a);   /* the same as a word: "Space", "Triangle" */
 
 struct GPopupItem {
     std::string label;   /* left, in the menu font */

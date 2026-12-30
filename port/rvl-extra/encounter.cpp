@@ -95,7 +95,7 @@ void fe10_encounter_wait(void) {
 
 void fe10_rows_encounter(GRows& r) {
     r.push_back(grow_choice("Hold Confirm in battle", "speed.hold", {"1", "2", "3", "4"}, {"Off", "2x", "3x", "4x"},
-                            "Speed of fights and staves while the Confirm button is held.", "3"));
-    r.push_back(grow_toggle("Pause in battle", "speed.pause", "The Wii A button stops a fight, pressed again it goes on.", 1));
+                            "Speed of fights and staves while " + fe10_input_name(FE10_ACT_CONFIRM) + " is held.", "3"));
+    r.push_back(grow_toggle("Pause in battle", "speed.pause", fe10_input_name(FE10_ACT_WII_A) + " stops a fight, pressed again it goes on.", 1));
     r.push_back(grow_toggle("Battle speed display", "speed.display", "The speed and its buttons, bottom right in battle.", 1));
 }
