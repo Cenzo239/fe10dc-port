@@ -12,8 +12,7 @@ Mods (all switchable in the game's mod menu, Select+Start or F1):
                  <mods>\fonts\, Palatino Linotype (C:\Windows\Fonts\pala.ttf), else
                  TeX Gyre Pagella (free Palatino-like font, GUST Font License) downloaded from CTAN
                  (~0.4 MB). Japanese glyphs: Yu Gothic, else Meiryo, else MS Gothic (Windows fonts).
-  button-icons   Xbox / PlayStation / Switch glyphs (Kenney "Input Prompts", CC0, in tools/mods/button_icons/kenney).
-                 SVGs are rendered with cairosvg when cairo is installed, else with resvg_py (pip).
+  button-icons   Xbox / PlayStation / Switch buttons and the keys, drawn by the scripts in tools/mods/button_icons.
   refined-props  round barrels, wheels and columns on the maps (pure Python, ~10 minutes)
   battle-models  map animations for "Battle models on the map" (pure Python, about an hour;
                  $env:FE10_MODELS_ONLY = "a,b" limits it to a few models for tests)
@@ -57,7 +56,6 @@ if (-not $Out) { $Out = Join-Path $UserDir "mods" }
 
 # --- Python environment -------------------------------------------------------------------------
 $Need = "import PIL, numpy, xxhash"
-$HaveCairo = $false
 if (-not $Python) {
     $Python = Join-Path $Root "build\venv\Scripts\python.exe"
     if (-not (Test-Path $Python)) {
@@ -79,13 +77,9 @@ if (-not $Python) {
 $PY = $Python
 & $PY -c $Need *> $null
 $ok = ($LASTEXITCODE -eq 0)
-if ($ok) {
-    & $PY -c "import cairosvg" *> $null
-    if ($LASTEXITCODE -ne 0) { & $PY -c "import resvg_py" *> $null; $ok = ($LASTEXITCODE -eq 0) }
-}
 if (-not $ok) {
-    Write-Host "== Python packages (pillow numpy xxhash resvg_py)"
-    & $PY -m pip install -q --disable-pip-version-check pillow numpy xxhash resvg_py | Out-Null
+    Write-Host "== Python packages (pillow numpy xxhash)"
+    & $PY -m pip install -q --disable-pip-version-check pillow numpy xxhash | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail "pip install failed" }
 }
 if ($VenvOnly) { Write-Host "venv ready: $PY"; exit 0 }
@@ -195,7 +189,7 @@ if (Want "icons") {
     Run-Py (Join-Path $Root "tools\mods\extract_textures.py") --files $Files (Join-Path $Work "src") "window/icon" "window/ctrlinfo"
     $T = Join-Path $Work "button-icons"
     if (Test-Path $T) { Remove-Item -Recurse -Force $T }
-    Run-Py -Show (Join-Path $Root "tools\mods\button_icons\build_button_icons.py") --kenney (Join-Path $Root "tools\mods\button_icons\kenney") `
+    Run-Py -Show (Join-Path $Root "tools\mods\button_icons\build_button_icons.py") `
         --keys (Join-Path $Work "texkeys_window.tsv") --src (Join-Path $Work "src") --out $T
     Run-Py (Join-Path $Root "tools\mods\mod_versions.py") stamp $T
     Publish $T "button-icons"

@@ -141,9 +141,9 @@ Controller, row 3 = Wii Remote + Nunchuk; the rest of the sheet is weapon/item i
 `window/ctrlinfo.tpl` images 2-6 are the GameCube control overlay. No font holds button glyphs.
 Since the port always presents a sideways Wii Remote, row 3 is what players see.
 
-`tools/mods/button_icons/build.sh KENNEY_DIR` draws the cells from Kenney's "Input Prompts"
-vectors (CC0; https://kenney.nl/assets/input-prompts, 5 MB; three PlayStation glyphs drawn
-in `glyphs/`) with a dark backing and ring, pastes them into the 4x HD sheet (other icons stay
+`tools/mods/button_icons/build_button_icons.py` draws the cells (`draw_glyphs.py`, taken over from the
+Path of Radiance port; `build.sh KENNEY_DIR` takes Kenney's "Input Prompts" vectors instead, CC0,
+https://kenney.nl/assets/input-prompts, with three PlayStation glyphs of our own in `glyphs/`) with a dark backing and ring, pastes them into the 4x HD sheet (other icons stay
 HD) and writes one mod with three variants `Xbox/`, `PlayStation/`, `Switch/` (whole sheets,
 because Aurora replaces whole textures). `mapping.tsv`: Wii button -> SDL position, from the
 default pad bindings of input.cpp (Wii 2 = south, 1 = east, A = west, B = north, + = start,

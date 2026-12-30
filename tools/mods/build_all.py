@@ -15,8 +15,8 @@ MODSDIR  the mods folder; each mod is written to a folder next to its final one 
 font     sharp-font: the game fonts redrawn at 8x with --latin / --jp (macOS default: Palatino
          and Hiragino Sans; elsewhere fonts the package ships, modbuilder/fonts); the Ancient
          Language script is traced from the game's own glyphs at 8x (font_trace.py)
-icons    button-icons: the keys (drawn here) and Xbox / PlayStation / Switch glyphs (Kenney Input Prompts, CC0; --glyphs
-         is the Kenney folder, with .svg or the pre-rendered .png next to each .svg)
+icons    button-icons: the keys (drawn here) and Xbox / PlayStation / Switch buttons (drawn here too, or with --glyphs
+         from the Kenney Input Prompts folder, CC0, .svg or a pre-rendered .png next to each .svg)
 props    refined-props: round barrels, wheels and columns on the maps (up to 8 cores)
 models   battle-models: the map animations for "Battle models on the map" (uses every core)
 movies   hd-movies: the long movies from the Blu-ray files in --movies (hd_movies.py); not a build
@@ -174,7 +174,7 @@ for m in sys.argv[1].split(','):
 """
 MODULES = {
     'font': 'numpy,PIL.Image,PIL.ImageDraw,PIL.ImageFont,PIL.PngImagePlugin,font_trace,font_build',
-    'icons': 'numpy,PIL.Image,PIL.PngImagePlugin,texkeys,extract_textures,build_button_icons,draw_keys',
+    'icons': 'numpy,PIL.Image,PIL.PngImagePlugin,texkeys,extract_textures,build_button_icons,draw_keys,draw_glyphs',
     'props': 'refined_props,mapdata,multiprocessing.spawn,concurrent.futures.process',
     'models': 'build_battle_models,battle_retarget,battle_retarget_bk,battle_retarget_r1',
 }
@@ -233,8 +233,8 @@ def build_font(files, out, a):
 
 
 def build_icons(files, out, a, work):
-    if not a.glyphs or not os.path.isdir(a.glyphs):
-        raise RuntimeError('no button glyphs (--glyphs)')
+    if a.glyphs and not os.path.isdir(a.glyphs):
+        raise RuntimeError('no button glyphs in %s (--glyphs)' % a.glyphs)
     keys = os.path.join(work, 'texkeys_window.tsv')
     src = os.path.join(work, 'src')
     # the names and pictures of the sheets the builder reads, then the keys and the three styles
@@ -243,8 +243,9 @@ def build_icons(files, out, a, work):
     side_by_side([[os.path.join(HERE, 'texkeys.py'), '--files', files, keys] + sheets,
                   [os.path.join(HERE, 'extract_textures.py'), '--files', files, src] + sheets])
     say('PROGRESS icons 1 5')
-    side_by_side([[os.path.join(HERE, 'button_icons', 'build_button_icons.py'), '--kenney', a.glyphs,
-                   '--keys', keys, '--src', src, '--out', out, '--style', s] +
+    side_by_side([[os.path.join(HERE, 'button_icons', 'build_button_icons.py'), '--keys', keys,
+                   '--src', src, '--out', out, '--style', s] +
+                  (['--kenney', a.glyphs] if a.glyphs else []) +
                   (['--hd', a.hd] if a.hd and os.path.isdir(a.hd) else []) for s in ('Keyboard', 'Xbox', 'PlayStation', 'Switch')],
                  lambda k: say('PROGRESS icons %d 5' % (1 + k)))
 
