@@ -1,0 +1,413 @@
+diff --git a/cmake/aurora_gx.cmake b/cmake/aurora_gx.cmake
+index a4adc13..f79ef71 100644
+--- a/cmake/aurora_gx.cmake
++++ b/cmake/aurora_gx.cmake
+@@ -1,5 +1,6 @@
+ add_library(aurora_gx STATIC
+         lib/gfx/clear.cpp
++        lib/gfx/crt.cpp
+         lib/gfx/efb.cpp
+         lib/gfx/encoding.cpp
+         lib/gfx/frame.cpp
+diff --git a/include/aurora/aurora.h b/include/aurora/aurora.h
+index 6928cd8..427351f 100644
+--- a/include/aurora/aurora.h
++++ b/include/aurora/aurora.h
+@@ -199,6 +199,10 @@ bool aurora_begin_frame();
+ void aurora_end_frame();
+ /* true: the next frames begin with the last picture instead of the clear color, for a paused game */
+ void aurora_keep_picture(bool keep);
++/* the presented picture as on a CRT: 0 off, 1 flat monitor, 2 curved TV. Overlays stay as they are */
++void aurora_set_crt(int look);
++/* from a point of the picture in the window to the point of the game's picture it shows (0..1) */
++void aurora_crt_point(float* u, float* v);
+ 
+ void aurora_set_log_level(AuroraLogLevel level);
+ void aurora_set_pause_on_focus_lost(bool value);
+diff --git a/lib/aurora.cpp b/lib/aurora.cpp
+index 9197afe..72de3f3 100644
+--- a/lib/aurora.cpp
++++ b/lib/aurora.cpp
+@@ -5,6 +5,7 @@
+ #include "gfx/resources.hpp"
+ #include "gfx/frame.hpp"
+ #include "gfx/efb.hpp"
++#include "gfx/crt.hpp"
+ #include "gfx/present_target.hpp"
+ #include "gfx/recording.hpp"
+ #include "gfx/render_worker.hpp"
+@@ -362,6 +363,8 @@ const AuroraEvent* aurora_update() { return aurora::update(); }
+ bool aurora_begin_frame() { return aurora::begin_frame(); }
+ void aurora_end_frame() { aurora::end_frame(); }
+ void aurora_keep_picture(bool keep) { aurora::gfx::detail::g_keepPicture = keep; }
++void aurora_set_crt(int look) { aurora::gfx::crt::set_look(look); }
++void aurora_crt_point(float* u, float* v) { aurora::gfx::crt::map_point(*u, *v); }
+ SDL_Window* aurora_get_window() { return aurora::window::get_sdl_window(); }
+ AuroraWindowSize aurora_get_window_size() { return aurora::window::get_window_size(); }
+ 
+diff --git a/lib/gfx/crt.cpp b/lib/gfx/crt.cpp
+new file mode 100644
+index 0000000..0947783
+--- /dev/null
++++ b/lib/gfx/crt.cpp
+@@ -0,0 +1,283 @@
++#include "crt.hpp"
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <cmath>
++
++namespace aurora::gfx::crt {
++namespace {
++
++using webgpu::g_device;
++
++struct Look {
++  float curveX, curveY; // how far the corners bend in
++  float corner;         // radius of the tube's corners, 1 = picture height
++  float vignette;       // darkening towards the corners
++  float softX, softY;   // the beam's blur (sigma), in 1/480 of the picture height
++  float scan;           // depth of the scanlines
++  float mask;           // depth of the red, green and blue stripes
++  float slot;           // depth of the bars across them (a TV's slot mask; 0 = aperture grille)
++  float glow;           // share of the light that spreads in the glass
++};
++constexpr std::array<Look, 2> Looks{{
++    {0.f, 0.f, 0.f, 0.f, 0.55f, 0.35f, 0.5f, 0.3f, 0.f, 0.06f},           // flat monitor
++    {0.03f, 0.042f, 0.035f, 0.14f, 0.8f, 0.45f, 0.52f, 0.26f, 0.1f, 0.13f}, // curved TV
++}};
++std::atomic_int g_look = 0;
++
++struct Uniforms {
++  float origin[2], size[2];
++  float lines, triad, gain, pad;
++  Look look;
++  float pad2[2];
++};
++static_assert(sizeof(Uniforms) % 16 == 0);
++
++constexpr auto GlowFormat = wgpu::TextureFormat::RGBA16Float;
++constexpr uint32_t GlowHeight = 180;
++
++constexpr std::string_view Source = R"(
++struct Uniforms {
++    origin: vec2f, size: vec2f,
++    lines: f32, triad: f32, gain: f32, pad: f32,
++    curve: vec2f, corner: f32, vignette: f32,
++    soft: vec2f, scan: f32, mask: f32,
++    slot_depth: f32, glow: f32, pad2: vec2f,
++};
++@group(0) @binding(0) var linear_sampler: sampler;
++@group(0) @binding(1) var picture: texture_2d<f32>;
++@group(0) @binding(2) var glow_picture: texture_2d<f32>;
++@group(0) @binding(3) var<uniform> u: Uniforms;
++
++const TAU = 6.2831853;
++
++struct Varying { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
++
++@vertex
++fn vs_main(@builtin(vertex_index) i: u32) -> Varying {
++    let uv = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
++    return Varying(vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0), uv);
++}
++
++// All sums are of light, not of pixel values: patterns keep the picture's brightness and do not beat.
++fn light(uv: vec2f) -> vec3f {
++    let c = textureSampleLevel(picture, linear_sampler, uv, 0.0).rgb * u.gain;
++    return pow(clamp(c, vec3f(0.0), vec3f(1.0)), vec3f(2.2));
++}
++
++// The glow: a small blurred copy, first along x while shrinking, then along y.
++@fragment
++fn fs_glow_x(in: Varying) -> @location(0) vec4f {
++    let step = 1.0 / vec2f(textureDimensions(picture)) * max(vec2f(textureDimensions(picture)) / vec2f(180.0 * u.size.x / u.size.y, 180.0), vec2f(1.0));
++    var sum = vec3f(0.0);
++    var total = 0.0;
++    for (var i = -12; i <= 12; i++) {
++        let x = f32(i) * 0.5;
++        let w = exp(-x * x / (2.0 * 2.3 * 2.3));
++        for (var j = 0; j < 4; j++) {
++            sum += w * light(in.uv + step * vec2f(x, (f32(j) - 1.5) * 0.25));
++        }
++        total += 4.0 * w;
++    }
++    return vec4f(sum / total, 1.0);
++}
++
++@fragment
++fn fs_glow_y(in: Varying) -> @location(0) vec4f {
++    let step = 1.0 / f32(textureDimensions(picture).y);
++    var sum = vec3f(0.0);
++    var total = 0.0;
++    for (var i = -6; i <= 6; i++) {
++        let y = f32(i);
++        let w = exp(-y * y / (2.0 * 2.3 * 2.3));
++        sum += w * textureSampleLevel(picture, linear_sampler, in.uv + vec2f(0.0, y * step), 0.0).rgb;
++        total += w;
++    }
++    return vec4f(sum / total, 1.0);
++}
++
++@fragment
++fn fs_crt(in: Varying) -> @location(0) vec4f {
++    let px = in.pos.xy - u.origin;
++    let c = px / u.size * 2.0 - 1.0;
++    let uv = (c + c * c.yx * c.yx * u.curve) * 0.5 + 0.5;
++
++    // the glass ends in round corners
++    let r = u.corner * u.size.y;
++    let e = abs(uv - 0.5) * u.size - u.size * 0.5 + r;
++    let inside = clamp(0.5 - (length(max(e, vec2f(0.0))) + min(max(e.x, e.y), 0.0) - r), 0.0, 1.0);
++    if (inside <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
++
++    // the beam, a little wider than the picture's pixels
++    let sigma = u.soft * u.size.y / 480.0;
++    let reach = max(sigma, vec2f(0.4));
++    var beam = vec3f(0.0);
++    var total = 0.0;
++    for (var j = -2; j <= 2; j++) {
++        for (var i = -3; i <= 3; i++) {
++            let d = vec2f(f32(i) * 0.8, f32(j));
++            let w = exp(-0.5 * dot(d, d));
++            beam += w * light(uv + d * reach / u.size);
++            total += w;
++        }
++    }
++    var col = mix(beam / total, textureSampleLevel(glow_picture, linear_sampler, uv, 0.0).rgb, u.glow);
++    let q = 16.0 * uv.x * (1.0 - uv.x) * uv.y * (1.0 - uv.y);
++    col *= mix(1.0, pow(clamp(q, 0.0, 1.0), 0.35), u.vignette) * 0.86;
++
++    // Scanlines follow the glass, the mask is made of whole pixels. Each is a wave around 1, averaged
++    // over the pixel; bright light fills the gaps, as far as the screen's own maximum allows.
++    let f = u.lines / u.size.y;
++    let scan = -u.scan * cos(TAU * uv.y * u.lines) * sin(3.14159265 * f) / (3.14159265 * f);
++    let t = floor(px.x) + 0.5;
++    var wave = vec3f(scan) + u.mask * cos(TAU * (vec3f(t / u.triad) - vec3f(1.0, 3.0, 5.0) / 6.0));
++    let row = (floor(px.y) + 0.5) / (u.triad * 2.0) + 0.5 * floor(fract(t / u.triad * 0.5) * 2.0);
++    wave += u.slot_depth * cos(TAU * row);
++    let room = (1.0 / max(col, vec3f(0.001)) - 1.0) / (u.scan + u.mask + u.slot_depth);
++    col *= 1.0 + wave * min(room, vec3f(1.0));
++    return vec4f(pow(clamp(col, vec3f(0.0), vec3f(1.0)), vec3f(1.0 / 2.2)) * inside, 1.0);
++}
++)";
++
++wgpu::ShaderModule g_module;
++wgpu::Sampler g_sampler;
++wgpu::Buffer g_uniforms;
++wgpu::RenderPipeline g_glowX, g_glowY, g_crt;
++wgpu::TextureFormat g_crtFormat = wgpu::TextureFormat::Undefined;
++std::array<wgpu::TextureView, 2> g_glow;
++uint32_t g_glowWidth = 0;
++wgpu::BindGroup g_bindGroup;
++
++wgpu::RenderPipeline pipeline(const char* entry, wgpu::TextureFormat format) {
++  const wgpu::ColorTargetState target{.format = format, .writeMask = wgpu::ColorWriteMask::All};
++  const wgpu::FragmentState fragment{.module = g_module, .entryPoint = entry, .targetCount = 1, .targets = &target};
++  const wgpu::RenderPipelineDescriptor desc{
++      .label = "CRT Pipeline", // its layout comes from the shader
++      .vertex = wgpu::VertexState{.module = g_module, .entryPoint = "vs_main"},
++      .primitive = wgpu::PrimitiveState{.topology = wgpu::PrimitiveTopology::TriangleList},
++      .multisample = wgpu::MultisampleState{.count = 1, .mask = UINT32_MAX},
++      .fragment = &fragment,
++  };
++  return g_device.CreateRenderPipeline(&desc);
++}
++
++wgpu::BindGroup bind(const wgpu::RenderPipeline& pipeline, const wgpu::TextureView& picture, bool uniforms,
++                     const wgpu::TextureView& glow = {}) {
++  std::array<wgpu::BindGroupEntry, 4> entries{
++      wgpu::BindGroupEntry{.binding = 0, .sampler = g_sampler},
++      wgpu::BindGroupEntry{.binding = 1, .textureView = picture},
++  };
++  size_t n = 2;
++  if (glow) {
++    entries[n++] = wgpu::BindGroupEntry{.binding = 2, .textureView = glow};
++  }
++  if (uniforms) {
++    entries[n++] = wgpu::BindGroupEntry{.binding = 3, .buffer = g_uniforms, .size = sizeof(Uniforms)};
++  }
++  const wgpu::BindGroupDescriptor desc{
++      .layout = pipeline.GetBindGroupLayout(0), .entryCount = n, .entries = entries.data()};
++  return g_device.CreateBindGroup(&desc);
++}
++
++void create(wgpu::TextureFormat target, uint32_t glowWidth) {
++  if (!g_module) {
++    wgpu::ShaderSourceWGSL source{};
++    source.code = Source;
++    const wgpu::ShaderModuleDescriptor moduleDesc{.nextInChain = &source, .label = "CRT Module"};
++    g_module = g_device.CreateShaderModule(&moduleDesc);
++    const wgpu::SamplerDescriptor samplerDesc{.label = "CRT Sampler",
++                                              .addressModeU = wgpu::AddressMode::ClampToEdge,
++                                              .addressModeV = wgpu::AddressMode::ClampToEdge,
++                                              .magFilter = wgpu::FilterMode::Linear,
++                                              .minFilter = wgpu::FilterMode::Linear};
++    g_sampler = g_device.CreateSampler(&samplerDesc);
++    const wgpu::BufferDescriptor bufferDesc{.label = "CRT Uniforms",
++                                            .usage = wgpu::BufferUsage::Uniform | wgpu::BufferUsage::CopyDst,
++                                            .size = sizeof(Uniforms)};
++    g_uniforms = g_device.CreateBuffer(&bufferDesc);
++    g_glowX = pipeline("fs_glow_x", GlowFormat);
++    g_glowY = pipeline("fs_glow_y", GlowFormat);
++  }
++  if (g_crtFormat != target) {
++    g_crtFormat = target;
++    g_crt = pipeline("fs_crt", target);
++  }
++  if (g_glowWidth != glowWidth) {
++    g_glowWidth = glowWidth;
++    for (auto& view : g_glow) {
++      const wgpu::TextureDescriptor desc{
++          .label = "CRT Glow",
++          .usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
++          .size = {.width = glowWidth, .height = GlowHeight},
++          .format = GlowFormat,
++      };
++      view = g_device.CreateTexture(&desc).CreateView();
++    }
++  }
++}
++
++void glow_pass(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& to, const wgpu::RenderPipeline& pipeline,
++               const wgpu::BindGroup& bindGroup) {
++  const wgpu::RenderPassColorAttachment attachment{
++      .view = to, .loadOp = wgpu::LoadOp::Clear, .storeOp = wgpu::StoreOp::Store};
++  const wgpu::RenderPassDescriptor desc{
++      .label = "CRT glow pass", .colorAttachmentCount = 1, .colorAttachments = &attachment};
++  const auto pass = encoder.BeginRenderPass(&desc);
++  pass.SetPipeline(pipeline);
++  pass.SetBindGroup(0, bindGroup);
++  pass.Draw(3);
++  pass.End();
++}
++
++} // namespace
++
++void set_look(int look) noexcept { g_look.store(std::clamp(look, 0, static_cast<int>(Looks.size()))); }
++bool enabled() noexcept { return g_look.load() != 0; }
++
++void map_point(float& u, float& v) noexcept {
++  if (const int look = g_look.load()) {
++    const float x = u * 2.f - 1.f, y = v * 2.f - 1.f;
++    u = (x + x * y * y * Looks[look - 1].curveX) * 0.5f + 0.5f;
++    v = (y + y * x * x * Looks[look - 1].curveY) * 0.5f + 0.5f;
++  }
++}
++
++void prepare(const wgpu::CommandEncoder& encoder, const webgpu::TextureWithSampler& source,
++             const webgpu::Viewport& viewport, wgpu::TextureFormat target, float gain) {
++  const float w = std::max(viewport.width, 1.f), h = std::max(viewport.height, 1.f);
++  create(target, std::clamp(static_cast<uint32_t>(std::lround(GlowHeight * w / h)), 1u, 4096u));
++  // About 448 lines as on the console, but none thinner than three pixels: thinner ones flicker.
++  const float line = std::max(3.f, std::round(h / 448.f));
++  const Uniforms uniforms{
++      .origin = {viewport.left, viewport.top},
++      .size = {w, h},
++      .lines = h / line,
++      .triad = std::max(3.f, std::round(h / 420.f)),
++      .gain = gain,
++      .look = Looks[std::max(g_look.load(), 1) - 1],
++  };
++  webgpu::g_queue.WriteBuffer(g_uniforms, 0, &uniforms, sizeof(uniforms));
++  glow_pass(encoder, g_glow[0], g_glowX, bind(g_glowX, source.view, true));
++  glow_pass(encoder, g_glow[1], g_glowY, bind(g_glowY, g_glow[0], false));
++  g_bindGroup = bind(g_crt, source.view, true, g_glow[1]);
++}
++
++void draw(const wgpu::RenderPassEncoder& pass) {
++  pass.SetPipeline(g_crt);
++  pass.SetBindGroup(0, g_bindGroup);
++  pass.Draw(3);
++}
++
++void shutdown() noexcept {
++  g_bindGroup = {};
++  g_glow = {};
++  g_glowWidth = 0;
++  g_crt = g_glowX = g_glowY = {};
++  g_crtFormat = wgpu::TextureFormat::Undefined;
++  g_uniforms = {};
++  g_sampler = {};
++  g_module = {};
++}
++
++} // namespace aurora::gfx::crt
+diff --git a/lib/gfx/crt.hpp b/lib/gfx/crt.hpp
+new file mode 100644
+index 0000000..5e68760
+--- /dev/null
++++ b/lib/gfx/crt.hpp
+@@ -0,0 +1,20 @@
++#pragma once
++
++#include "../webgpu/gpu.hpp"
++
++// The CRT looks of the presented picture (aurora_set_crt). Overlays are drawn after it and stay as they are.
++namespace aurora::gfx::crt {
++
++void set_look(int look) noexcept;
++bool enabled() noexcept;
++// From a point of the shown picture to the point of the game's picture it shows (0..1).
++void map_point(float& u, float& v) noexcept;
++
++// Before the present pass: uploads the frame's settings and draws the glow texture.
++void prepare(const wgpu::CommandEncoder& encoder, const webgpu::TextureWithSampler& source,
++             const webgpu::Viewport& viewport, wgpu::TextureFormat target, float gain);
++// In the present pass, whose viewport is set.
++void draw(const wgpu::RenderPassEncoder& pass);
++void shutdown() noexcept;
++
++} // namespace aurora::gfx::crt
+diff --git a/lib/gfx/present_target.cpp b/lib/gfx/present_target.cpp
+index 672fb8f..cdd06ca 100644
+--- a/lib/gfx/present_target.cpp
++++ b/lib/gfx/present_target.cpp
+@@ -1,5 +1,6 @@
+ #include "present_target.hpp"
+ 
++#include "crt.hpp"
+ #include "efb.hpp"
+ #include "frame.hpp"
+ #include "render_worker.hpp"
+@@ -401,18 +402,26 @@ void submit(const Request& request) {
+       .colorAttachments = &attachment,
+       .timestampWrites = webgpu::gpu_prof::pass_writes("Present blit"),
+   };
+-  auto pass = encoder.BeginRenderPass(&passDesc);
+   const auto& viewport = request.viewport;
++  const bool crt = request.primary && crt::enabled() && !(request.rmlBindGroup && !request.rmlOverlay);
++  if (crt) {
++    crt::prepare(encoder, request.source, viewport, snapshot.format, 1.f);
++  }
++  auto pass = encoder.BeginRenderPass(&passDesc);
+   pass.SetViewport(viewport.left, viewport.top, viewport.width, viewport.height, 0.f, 1.f);
+   const auto x = scissor_coord(std::floor(viewport.left), width);
+   const auto y = scissor_coord(std::floor(viewport.top), height);
+   pass.SetScissorRect(x, y, scissor_coord(std::ceil(viewport.left + viewport.width), width) - x,
+                       scissor_coord(std::ceil(viewport.top + viewport.height), height) - y);
+ 
+-  pass.SetPipeline(webgpu::copy_pipeline(snapshot.format));
+-  pass.SetBindGroup(0, request.rmlBindGroup && !request.rmlOverlay ? request.rmlBindGroup
+-                                                                   : webgpu::create_copy_bind_group(request.source));
+-  pass.Draw(3);
++  if (crt) {
++    crt::draw(pass);
++  } else {
++    pass.SetPipeline(webgpu::copy_pipeline(snapshot.format));
++    pass.SetBindGroup(0, request.rmlBindGroup && !request.rmlOverlay ? request.rmlBindGroup
++                                                                     : webgpu::create_copy_bind_group(request.source));
++    pass.Draw(3);
++  }
+   if (request.rmlBindGroup && request.rmlOverlay) {
+     pass.SetPipeline(webgpu::copy_pipeline(snapshot.format, true));
+     pass.SetBindGroup(0, request.rmlBindGroup);
+@@ -468,6 +477,7 @@ void submit(const Request& request) {
+ }
+ 
+ void shutdown() {
++  crt::shutdown();
+   while (true) {
+     PresentTargetId id;
+     {

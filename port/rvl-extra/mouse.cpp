@@ -30,6 +30,7 @@
 
 #include <aurora/math.hpp>
 #include <dolphin/gx.h>
+#include <aurora/aurora.h>
 #include <dolphin/gx/GXAurora.h>
 
 #include <algorithm>
@@ -70,6 +71,7 @@ const bool gTrace = getenv("FE10_TRACE_MOUSE") != nullptr;
 
 /* main thread: last position, normalised to the content frame (0..1; outside = off the picture) */
 float gU = -1, gV = -1;
+float gFlatU = -1, gFlatV = -1;   /* the same on the flat screen: the buttons over the game are not bent by the CRT filter */
 unsigned gMoveSerial, gUsedSerial;   /* one serial for map and menus: a move is used once */
 
 /* buttons drawn over the game: the pointer on one points at nothing below it */
@@ -191,6 +193,8 @@ void toContent(float x, float y, float winW, float winH, float& u, float& v) {
     else fy = wa / ca;
     u = (x / winW - (1 - fx) * 0.5f) / fx;
     v = (y / winH - (1 - fy) * 0.5f) / fy;
+    gFlatU = u, gFlatV = v;
+    aurora_crt_point(&u, &v);
 }
 
 /* world -> logical frame buffer pixels; false behind the camera */
@@ -312,7 +316,7 @@ void parseSim(int frame) {
             float u = 0, v = 0;
             char cl = 0;
             sscanf(c + 1, "%f,%f:%c", &u, &v, &cl);
-            gU = u, gV = v;
+            gU = gFlatU = u, gV = gFlatV = v;
             gMoveSerial++;
             midMoved();
             gEdgeX = u <= 0.f ? -1.f : u >= 1.f ? 1.f : 0.f, gEdgeY = v <= 0.f ? 1.f : v >= 1.f ? -1.f : 0.f;
@@ -380,7 +384,7 @@ int fe10_mouse_left(int down, float x, float y, float winW, float winH) {
     if (down && winW > 0 && winH > 0) {
         float u, v;
         toContent(x, y, winW, winH, u, v);
-        if (const int z = zoneAt(u, v)) {   /* a button over the game: not the game's click */
+        if (const int z = zoneAt(gFlatU, gFlatV)) {   /* a button over the game: not the game's click */
             gU = u, gV = v;
             gZoneClick = gZoneDown = z;
             return 1;
@@ -403,7 +407,7 @@ void fe10_mouse_zones(const float* r, const int* ids, int n) {
     gZones = std::min(n, 64);
     for (int i = 0; i < gZones; i++) gZone[i] = {r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3], ids[i]};
 }
-int fe10_mouse_zone_at(void) { std::lock_guard lk{gM}; return gEnabled ? zoneAt(gU, gV) : 0; }
+int fe10_mouse_zone_at(void) { std::lock_guard lk{gM}; return gEnabled ? zoneAt(gFlatU, gFlatV) : 0; }
 int fe10_mouse_zone_held(void) { std::lock_guard lk{gM}; return gZoneDown; }
 int fe10_mouse_zone_click(void) {
     std::lock_guard lk{gM};
@@ -1050,7 +1054,7 @@ int fe10_mouse_cursor(float cx, float cy, float* x, float* y) {
         }
     } else if (gHover && gMoveSerial != gUsedSerial) {
         gUsedSerial = gMoveSerial;
-        if (zoneAt(gU, gV) || !pick(gU, gV, tx, ty)) return 0;
+        if (zoneAt(gFlatU, gFlatV) || !pick(gU, gV, tx, ty)) return 0;
     } else {
         return 0;
     }
@@ -1196,7 +1200,7 @@ int fe10_mouse_menu_local(int x, int y, float* lx, float* ly) {
     gMenuFrame = gFrame;
     if (!gEnabled || demo()) return 0;
     bool click = gClick == kPending;
-    if (!click && (!(gHover && gMoveSerial != gUsedSerial) || zoneAt(gU, gV))) return 0;
+    if (!click && (!(gHover && gMoveSerial != gUsedSerial) || zoneAt(gFlatU, gFlatV))) return 0;
     gUsedSerial = gMoveSerial;
     float u = click ? gClickU : gU, v = click ? gClickV : gV;
     if (click) gClick = kReady;

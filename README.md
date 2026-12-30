@@ -90,7 +90,7 @@ Create/Options), or from **Mod Settings** in the map menu.
 - **Mouse control** on the map and in menus: zoom, commands beside the unit, attack by clicking an enemy, buttons on the map; **keyboard controls** with your own keys
 - **Danger zone** for enemy ranges, next unit, hidden items
 - **Camera** on the right stick (turn and tilt), unit status on one button
-- **Graphics:** widescreen, higher resolution, MSAA, texture filtering, black instead of ornamental side borders (for OLED screens)
+- **Graphics:** widescreen, higher resolution, MSAA, texture filtering, CRT filter, black instead of ornamental side borders (for OLED screens)
 - **HD textures** (any Dolphin-format pack), **sharper font**, **button icons** for
   Xbox / PlayStation / Switch, **rounder map props**
 - **HD movies** from your own Blu-ray or your own WebM files, with English subtitles
@@ -147,7 +147,7 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
   [xbret/xenoblade](https://github.com/xbret/xenoblade),
   [Nikman800/wiiplay-pc](https://github.com/Nikman800/wiiplay-pc) and
   [TeamOrre/xd-decomp](https://github.com/TeamOrre/xd-decomp).
-- [KronoFox](https://github.com/KronoFox): the mouse and keyboard controls (zoom, scrolling at the edges, dragging the map, unit commands beside the unit, attack by click, buttons on the map), the button icons, faster battles and the pause, the help with the unit's own numbers, the separate danger zone layer and "Unlock extras", first made for
+- [KronoFox](https://github.com/KronoFox): the mouse and keyboard controls (zoom, scrolling at the edges, dragging the map, unit commands beside the unit, attack by click, buttons on the map), the button icons, faster battles and the pause, the help with the unit's own numbers, the separate danger zone layer, the CRT filter and "Unlock extras", first made for
   the [Path of Radiance port](https://github.com/Cenzo239/fe9-port).
 - ATMachine/Forerunner, [Four Riders](https://github.com/ATMachine1/Four-Riders): "Direct movement" and "Weapon in the forecast" follow that mod, with permission.
 - EagleEye: the quality-of-life patches behind "Biorhythm bonus".
