@@ -23,10 +23,13 @@
 #include <vector>
 
 extern "C" void* fn_800677E4(void);   /* the unit under the map cursor */
+extern "C" int fe10_proc_running(uint32_t script);   /* leave.cpp */
 
 namespace {
 using namespace fe10ui;
 constexpr float kPlate = 19, kGap = 3, kEdge = 9, kText = 0.62f, kCap = 12.5f, kPad = 7;
+constexpr float kHelp = 41;   /* the game's help bar on the map: rF fn_801BDF20, its text from y 412 */
+constexpr uint32_t kPreparations = 0x8037E248;   /* the process of the battle preparations (restart.cpp) */
 
 enum Id { kNext = 1, kStatus, kConditions, kMap, kEnd, kBack, kDanger, kRewind, kSave, kLoad, kTurbo, kMods, kTurnL, kTurnR, kZoomOut, kZoomIn, kSpeed, kPause, kSkip };
 struct Button {
@@ -103,14 +106,19 @@ void map() {
     static int64_t sure;
     const bool free = fe10_mouse_map_free(), moving = fe10_unitmenu_moving(), shown = fe10_mouse_map_shown();
     if (!free || moving) sure = 0;
-    const float x1 = width() - kEdge, y = kH - kEdge - kPlate;
+    const float x1 = width() - kEdge, y = kH - kHelp - kPlate;
     if (!shown) {   /* the unit's menu over the map */
         if (fe10_unitmenu_window() && fe10_mouse_map_seen() && row({{kBack, "Back", FE10_ACT_CANCEL}}, x1, y)) fe10_input_tap(FE10_ACT_CANCEL);
         return;
     }
     const bool danger = fe10_setting_bool("map.danger_zone", 0) != 0;
     std::vector<Button> v, w;
-    if (free && !moving) {
+    const bool prep = fe10_proc_running(kPreparations);   /* its map view: nobody has a turn yet */
+    if (free && !moving && prep) {
+        v.push_back({kStatus, "Status", FE10_ACT_STATUS, false, fn_800677E4() != nullptr});
+        v.push_back({kDanger, "Danger Zone", FE10_ACT_WII_B, danger});
+        v.push_back({kBack, "Back", FE10_ACT_CANCEL});
+    } else if (free && !moving) {
         v.push_back({kNext, "Next Unit", FE10_ACT_NEXT_UNIT});
         v.push_back({kStatus, "Status", FE10_ACT_STATUS, false, fn_800677E4() != nullptr});
         v.push_back({kDanger, "Danger Zone", FE10_ACT_WII_B, danger});
@@ -124,7 +132,7 @@ void map() {
     int hit = row(v, x1, y);
     if (free) {
         const float y2 = y - kPlate - kGap;
-        if (!moving) {
+        if (!moving && !prep) {
             w.push_back({kConditions, "Conditions", FE10_ACT_PLUS});
             if (fe10_checkpoints_enabled()) {
                 w.push_back({kSave, "Save", FE10_ACT_CHECKPOINT_SAVE, false, fe10_checkpoint_ready() != 0});

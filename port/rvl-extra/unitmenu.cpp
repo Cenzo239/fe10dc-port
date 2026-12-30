@@ -42,6 +42,7 @@ extern uint8_t lbl_803CAA20[], lbl_803CAA2C[];   /* the unit menu, that of a uni
 extern uint8_t lbl_803790D0[];    /* vtable of the map menu's End */
 extern uint32_t lbl_804CB160[2];  /* the map menu's definition */
 extern uint32_t lbl_804CB700;     /* 0x80 input locked, 0x820 a tutorial demonstration plays the pad */
+extern uint8_t* lbl_804CB810;     /* units, 0x3F0 bytes each, from id 1 */
 extern void* lbl_804CB5B8;        /* pad object: vtable +0x48 the new presses */
 int fn_80050248(void);            /* the state function of Attack */
 void* fn_80085EF8(uint8_t id);    /* menu item process */
@@ -62,9 +63,15 @@ float fn_801146A8(void* map, int x, int y, int corner);
 namespace {
 constexpr float kSc = 0.75f;
 constexpr float kW = 118, kRow = 19, kTop = 17;   /* our window: width, rows, the first one's place */
+constexpr float kBottom = 362;                    /* below it stand hud.cpp's buttons and the game's help bar */
 constexpr int kMove = 99;                         /* Entry::index of Move: not one of the definition's */
 constexpr int kMap = 0x26240, kList = 0x1208, kCtx = 0x130, kX = 0x102, kY = 0x103;   /* sizes; the unit's square */
 const bool gTrace = getenv("FE10_TRACE_MOUSE") != nullptr;
+
+/* Where the window stands beside the unit: the side, how far from it (in widths of the unit) and whether
+   level with it, below or above. Kept from one frame to the next, so it stays with the unit. */
+struct Spot { bool left = false; int away = 0, level = 0; };
+Spot gSpot;   /* the game's menu's */
 
 struct Entry { int index; bool on; std::string name; };
 std::vector<Entry> gList;
@@ -79,7 +86,7 @@ uint8_t* gMenu;                /* the game's menu standing beside the unit or ch
 uint32_t gMenuDef;             /* its definition: the next menu can get the same memory */
 bool gBeside, gPlaced;
 int gAct;                      /* fe10_menu_auto: 1 choose, 2 back, 3 done */
-bool gLeft;                    /* its side */
+
 void* gSwitch;
 int gSwitchAt;
 int gTargetX = -1, gTargetY = -1, gTargetAt;   /* the enemy clicked */
@@ -164,28 +171,69 @@ bool unitBox(const uint8_t* unit, float W, Box& b) {
     }
     return true;
 }
-/* beside the unit, on the side that hides fewer reachable squares, else where there is room */
-bool place(const uint8_t* unit, float W, float w, float h, bool choose, bool& left, float& X, float& Y) {
+bool spotAt(const Box& b, float W, float w, float h, const Spot& s, float& X, float& Y) {
+    const float gap = 8, lo = 8, hi = W - 8 - w, end = std::max(8.f, kBottom - h);
+    const float step = std::max(12.f, (b.x1 - b.x0) * 0.8f) * (float)s.away;
+    X = s.left ? b.x0 - gap - w - step : b.x1 + gap + step;
+    Y = s.level == 0 ? (b.y0 + b.y1 - h) * 0.5f : s.level == 1 ? b.y1 + gap : b.y0 - gap - h;
+    const bool fits = X >= lo && X <= hi && (!s.level || (Y >= 8 && Y <= end));
+    X = std::clamp(X, lo, std::max(lo, hi)), Y = std::clamp(Y, 8.f, end);
+    return fits;
+}
+/* what it would hide: units that a click can mean count most, then reachable squares */
+struct Seen { float x, y; bool unit; };
+void around(const uint8_t* unit, float W, std::vector<Seen>& v) {
+    const int ux = at(unit, kX), uy = at(unit, kY);
+    int32_t mw, mh;
+    memcpy(&mw, lbl_803EC898, 4), memcpy(&mh, lbl_803EC898 + 4, 4);
+    for (int y = std::max(0, uy - 9); y <= std::min({63, mh - 1, uy + 9}); y++)
+        for (int x = std::max(0, ux - 9); x <= std::min({63, mw - 1, ux + 9}); x++) {
+            const uint8_t id = lbl_803EC898[0xD + x + 64 * y];
+            const bool other = id && lbl_804CB810 && !(x == ux && y == uy);
+            const int kind = other ? fn_80044FEC(lbl_804CB810 + (size_t)(id - 1) * 0x3F0) : 0;
+            const bool counts = kind == 2 || kind == 6;
+            if (!counts && !fn_80067D74((signed char)x, (signed char)y)) continue;
+            const float z = fn_801146A8(lbl_803EC898, x, y, 0);
+            float u, t;
+            if (fe10_mouse_project(x + 0.5f, y + 0.5f, z, &u, &t)) v.push_back({u * W, t * fe10ui::kH, counts});
+            if (counts && fe10_mouse_project(x + 0.5f, y + 0.5f, z + 1.f, &u, &t)) v.push_back({u * W, t * fe10ui::kH, true});
+        }
+}
+int hidden(const std::vector<Seen>& v, float X, float Y, float w, float h) {
+    int n = 0;
+    for (const Seen& s : v) {
+        const float m = s.unit ? 6.f : 0.f;   /* a unit is wider than its middle */
+        if (s.x >= X - m && s.x < X + w + m && s.y >= Y - m && s.y < Y + h + m) n += s.unit ? 1000 : 4;
+    }
+    return n;
+}
+/* beside the unit, where it hides no unit to click and few reachable squares. false: the unit is not on
+   the picture */
+bool place(const uint8_t* unit, float W, float w, float h, bool choose, Spot& spot, float& X, float& Y) {
     Box b;
     if (!unitBox(unit, W, b)) return false;
-    const float gap = 8, lo = 8, hi = W - 8 - w;
-    Y = std::clamp((b.y0 + b.y1 - h) * 0.5f, 8.f, std::max(8.f, fe10ui::kH - 54 - h));
-    const float side[2] = {b.x1 + gap, b.x0 - gap - w};
-    if (choose) {
-        int hidden[2] = {};
-        const int ux = at(unit, kX), uy = at(unit, kY);
-        for (int y = std::max(0, uy - 6); y <= std::min(63, uy + 6); y++)
-            for (int x = std::max(0, ux - 6); x <= std::min(63, ux + 6); x++) {
-                float u, v;
-                if (!fn_80067D74((signed char)x, (signed char)y) ||
-                    !fe10_mouse_project(x + 0.5f, y + 0.5f, fn_801146A8(lbl_803EC898, x, y, 0), &u, &v)) continue;
-                for (int s = 0; s < 2; s++) hidden[s] += u * W >= side[s] && u * W < side[s] + w && v * fe10ui::kH >= Y && v * fe10ui::kH < Y + h;
-            }
-        left = hidden[1] + 1 < hidden[0];
+    if (b.x1 < 0 || b.x0 > W || b.y1 < 0 || b.y0 > fe10ui::kH) return false;
+    std::vector<Seen> v;
+    around(unit, W, v);
+    int now = 1 << 30;
+    if (!choose) {
+        const bool fits = spotAt(b, W, w, h, spot, X, Y);
+        if (fits && hidden(v, X, Y, w, h) < 1000) return true;
+        now = hidden(v, X, Y, w, h) / 1000 + (fits ? 0 : 1);   /* the camera moved: only for something better */
     }
-    if (side[0] > hi) left = true;
-    if (side[1] < lo) left = false;
-    X = std::clamp(side[left], lo, std::max(lo, hi));
+    int best = 1 << 30;
+    Spot found = spot;
+    float bx = X, by = Y;
+    for (int level = 0; level < 3; level++)
+        for (int away = 0; away < 6; away++)
+            for (int left = 0; left < 2; left++) {
+                const Spot s{left != 0, away, level};
+                float x, y;
+                const bool fits = spotAt(b, W, w, h, s, x, y);
+                const int n = hidden(v, x, y, w, h) + (fits ? 0 : 1000) + away * 7 + (level ? 9 : 0) + left * 5;
+                if (n < best) best = n, found = s, bx = x, by = y;
+            }
+    if (choose || best / 1000 < now) spot = found, X = bx, Y = by;
     return true;
 }
 /* the game's menu there. The 2D of the game is 608 wide, whatever the picture is */
@@ -195,7 +243,7 @@ void placeMenu(bool choose) {
     int16_t r[4];
     memcpy(r, gMenu + 0x30, 8);
     float x, y;
-    if (!place(unit, 608, r[2], r[3], choose, gLeft, x, y)) return;
+    if (!place(unit, 608, r[2], r[3], choose, gSpot, x, y)) return;
     r[0] = (int16_t)std::lround(x), r[1] = (int16_t)std::lround(y);
     memcpy(gMenu + 0x30, r, 4);
     gPlaced = true;
@@ -262,12 +310,12 @@ void fe10_unitmenu_draw(int over, int click) {
     using namespace fe10ui;
     const float h = (float)gList.size() * kRow + 2 * kTop;
     float x, y;
-    static bool left;
+    static Spot spot;
     static const uint8_t* unit;
     static int since;
     const bool fresh = unit != gUnit || gNow - since > 2;
     unit = gUnit, since = gNow;
-    if (!place(gUnit, width(), kW, h, fresh, left, x, y)) return;
+    if (!place(gUnit, width(), kW, h, fresh, spot, x, y)) return;
     window(x, y, x + kW, y + h, 0.6f);
     fe10_hud_zone(1000, x, y, x + kW, y + h);   /* the window's edge: not the map below it */
     float ry = y + kTop;
