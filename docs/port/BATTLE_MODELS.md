@@ -534,5 +534,10 @@ After the Path of Radiance port; code and method: `port/rvl-extra/bmlight.cpp`.
   twice this way. Units without a battle model keep the spot. `FE10_BM_SHADOW="x,y,dark,blur,lift"`,
   `FE10_TRACE_BMSHADOW=1`.
 * `map.battle_models_light` (default on, "Unit lighting"): less base light, the scene's light more from
-  the side and a light from the camera (`fn_80013CF0`). `FE10_BM_LIGHT="base,key,camera,side"`; the
-  base value is PoR's 0.42 times 1.5, because RD does not brighten the base light for units.
+  the side and a light from the camera (`fn_80013CF0`). `FE10_BM_LIGHT="base,key,camera,side,even"`
+  = 0.6, 0.7, 0.55, 2.5, 1.25; the base value is PoR's 0.42 times 1.5, because RD does not brighten the
+  base light for units. Scenes whose light comes from the side (the tower, caves) made the figures up to
+  22 % brighter than the plain light did, so both lights are scaled by what a surface facing the camera
+  got before ("even", x0.8 to x1.1): on six maps the figures now have 89 to 109 % of their brightness
+  without this option (97 to 122 % before). Costs about 0.6 ms of a frame with 100 units and MSAA 4x
+  together with the shadows (6.9 -> 7.5 ms on an Apple Silicon Mac).

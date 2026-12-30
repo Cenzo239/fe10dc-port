@@ -15,10 +15,10 @@
    Light. The scene's light 1 comes nearly from above and lights everything evenly, made for the small map
    models. For battle models: less base light, that light more from the side (GX light 7) and one from the
    camera (light 6) that falls off towards the outlines. Called by rA fn_80013CF0. Only where a light set
-   leaves slots 6 and 7 free.
+   leaves slots 6 and 7 free. Both are scaled so that the figures stay as bright as the scene made them.
 
    The world's z axis points down. FE10_BM_SHADOW="x,y,dark,blur,lift" (x,y: way of the shadow for one
-   unit of height, 0,0 = the scene's light) and FE10_BM_LIGHT="base,key,camera,side" are for tuning,
+   unit of height, 0,0 = the scene's light) and FE10_BM_LIGHT="base,key,camera,side,even" are for tuning,
    FE10_TRACE_BMSHADOW=1 prints the units. */
 #include <dolphin/gx.h>
 
@@ -92,7 +92,7 @@ const float* shadowTune() {
     return tune("FE10_BM_SHADOW", v, read);
 }
 const float* lightTune() {
-    static std::array<float, 4> v{.6f, .7f, .55f, 2.5f};
+    static std::array<float, 5> v{.6f, .7f, .55f, 2.5f, 1.25f};
     static bool read;
     return tune("FE10_BM_LIGHT", v, read);
 }
@@ -387,10 +387,22 @@ void fe10_bm_light(const void* actor, const void* set, uint8_t* amb, uint8_t* ma
     for (int r = 0; r < 3; r++) pos[r] = (c->view[r][0] * d[0] + c->view[r][1] * d[1] + c->view[r][2] * d[2]) * n;
     u8 key[3], eye[3];
     const float strength = l->x2 ? l->x2 / 100.f : 1.f;
+    /* as bright as before: a surface that faces the camera gets about what the scene's own light gave it */
+    const float len = std::sqrt(l->pos[0] * l->pos[0] + l->pos[1] * l->pos[1] + l->pos[2] * l->pos[2]);
+    const float sunZ = len > .01f ? -(c->view[2][0] * l->pos[0] + c->view[2][1] * l->pos[1] + c->view[2][2] * l->pos[2]) / len : 0.f;
+    float was = 0, is = 0;
+    for (int i = 0; i < 3; i++) {
+        const float full = std::min(255.f, amb[i] + l->rgba[i] * strength);
+        was += std::min(255.f, amb[i] + l->rgba[i] * strength * std::max(sunZ, 0.f)) - amb[i] * k[0];
+        is += full * (k[1] * std::max(pos[2] / 1.0e6f, 0.f) + k[2]);
+    }
+    const float even = is > 1.f ? std::clamp(k[4] * was / is, .8f, 1.1f) : 1.f;
+    static int told;
+    if (trace() && told++ < 3) fprintf(stderr, "fe10: bm light base %d %d %d sun %d %d %d x %.2f, faces the camera %.2f, even %.2f\n", amb[0], amb[1], amb[2], l->rgba[0], l->rgba[1], l->rgba[2], strength, sunZ, even);
     for (int i = 0; i < 3; i++) {
         const float full = std::min(255.f, amb[i] + l->rgba[i] * strength);   /* what the game gives a lit face */
-        key[i] = (u8)std::min(255.f, full * k[1]);
-        eye[i] = (u8)std::min(255.f, full * k[2]);
+        key[i] = (u8)std::min(255.f, full * k[1] * even);
+        eye[i] = (u8)std::min(255.f, full * k[2] * even);
         amb[i] = (u8)std::min(255.f, amb[i] * k[0]);
     }
     auto put = [](GXLightID id, float x, float y, float z, const u8* rgb) {
