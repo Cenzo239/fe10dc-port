@@ -15,8 +15,8 @@ MODSDIR  the mods folder; each mod is written to a folder next to its final one 
 font     sharp-font: the game fonts redrawn at 8x with --latin / --jp (macOS default: Palatino
          and Hiragino Sans; elsewhere fonts the package ships, modbuilder/fonts); the Ancient
          Language script is traced from the game's own glyphs at 8x (font_trace.py)
-icons    button-icons: the keys (drawn here) and Xbox / PlayStation / Switch buttons (drawn here too, or with --glyphs
-         from the Kenney Input Prompts folder, CC0, .svg or a pre-rendered .png next to each .svg)
+icons    button-icons: the keys (drawn here) and Xbox / PlayStation buttons (drawn here too) and Switch buttons (Kenney; with
+         --glyphs all three from the Kenney Input Prompts folder, CC0, .svg or a pre-rendered .png next to each .svg)
 props    refined-props: round barrels, wheels and columns on the maps (up to 8 cores)
 models   battle-models: the map animations for "Battle models on the map" (uses every core)
 movies   hd-movies: the long movies from the Blu-ray files in --movies (hd_movies.py); not a build
@@ -174,7 +174,7 @@ for m in sys.argv[1].split(','):
 """
 MODULES = {
     'font': 'numpy,PIL.Image,PIL.ImageDraw,PIL.ImageFont,PIL.PngImagePlugin,font_trace,font_build',
-    'icons': 'numpy,PIL.Image,PIL.PngImagePlugin,texkeys,extract_textures,build_button_icons,draw_keys,draw_glyphs',
+    'icons': 'numpy,PIL.Image,PIL.PngImagePlugin,texkeys,extract_textures,build_button_icons,draw_keys,draw_glyphs,draw_svg',
     'props': 'refined_props,mapdata,multiprocessing.spawn,concurrent.futures.process',
     'models': 'build_battle_models,battle_retarget,battle_retarget_bk,battle_retarget_r1',
 }

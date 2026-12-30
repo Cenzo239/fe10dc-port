@@ -112,7 +112,9 @@ if (( RELEASE )); then
   # scripts: everything build_all.py runs (tools/mods, its button_icons and the format readers)
   # and the updater (app_update.py)
   cp "$ROOT"/tools/mods/*.py "$ROOT"/tools/mods/*.json "$ROOT/tools/mods/mod_versions.tsv" "$MB/tools/mods/"
-  cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,draw_glyphs.py,draw_keys.py,draw_shapes.py,mapping.tsv,styles.tsv,LICENSE.txt,README.md} "$MB/tools/mods/button_icons/"
+  cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,draw_glyphs.py,draw_keys.py,draw_shapes.py,draw_svg.py,mapping.tsv,styles.tsv,LICENSE.txt,README.md} "$MB/tools/mods/button_icons/"
+  ditto "$ROOT/tools/mods/button_icons/kenney/Nintendo Switch" "$MB/tools/mods/button_icons/kenney/Nintendo Switch"   # CC0
+  cp "$ROOT/tools/mods/button_icons/kenney/License.txt" "$MB/tools/mods/button_icons/kenney/"
   cp "$ROOT"/tools/formats/*.py "$MB/tools/formats/"
   # texkeys.py's XXH64 helper, prebuilt (no compiler on the player's Mac); no folder of this
   # machine in it (-S, @loader_path install name)
