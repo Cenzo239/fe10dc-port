@@ -53,21 +53,24 @@ Neither is needed to play, and both can be changed later in the mod menu.
   *Fire Emblem HD Movie Collection* Blu-ray ([formats](docs/port/HD_MOVIES.md#from-the-blu-ray),
   without copy protection). The movies need about 900 MB of extra disk space.
 
-### Keyboard
+### Keyboard and mouse
 
-| Keys | |
+| Input | |
 |---|---|
-| W A S D | cursor |
-| X, Space or Return | confirm |
-| Z, Backspace or Escape | back |
-| Arrow keys | move the map camera (directions in menus) |
-| C / E / M | next unit / unit status and help / map menu |
-| V / R / Tab | danger zone / rewind / turbo |
+| W A S D, or the mouse at the edge of the window | move the map camera (WASD: directions in menus) |
+| Arrow keys, or the mouse | cursor |
+| Mouse wheel | zoom; scrolls in lists |
+| Middle mouse button | hold and move: drag the map; click: unit status |
+| Left click, Space or Return | confirm |
+| Right click, Escape or Backspace | back |
+| Q / E, Page Up / Page Down | turn / tilt the camera |
+| Tab / C / M | next unit / unit status and help / map menu |
+| V / R / F | danger zone / rewind / turbo |
 | F5 / F9 | save a checkpoint / load the newest (when checkpoints are on) |
-| P / Q | conditions, skip / camera mode |
-| J L I K | turn and tilt the camera |
+| P / Z | conditions, skip / camera distance |
 | F11 | window / fullscreen |
 
+If you prefer the arrow keys for the camera and WASD for the cursor, switch **Controls > Camera keys (map)**.
 Every key and controller button can be changed in the mod menu under **Controls > Button Bindings**.
 
 ## What's new compared to the original
@@ -144,7 +147,7 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
   [xbret/xenoblade](https://github.com/xbret/xenoblade),
   [Nikman800/wiiplay-pc](https://github.com/Nikman800/wiiplay-pc) and
   [TeamOrre/xd-decomp](https://github.com/TeamOrre/xd-decomp).
-- [KronoFox](https://github.com/KronoFox): the separate danger zone layer and "Unlock extras", first made for
+- [KronoFox](https://github.com/KronoFox): the mouse and keyboard controls (zoom, scrolling at the edges, dragging the map), the separate danger zone layer and "Unlock extras", first made for
   the [Path of Radiance port](https://github.com/Cenzo239/fe9-port).
 - [Aurora](https://github.com/encounter/aurora) by encounter, with Dawn, SDL3 and Dear ImGui,
   and FFmpeg, libvpx and Opus for the HD movies (licenses in [tools/macos/THIRD_PARTY.txt](tools/macos/THIRD_PARTY.txt),

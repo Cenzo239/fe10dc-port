@@ -20,10 +20,10 @@
                                           dpdown dpleft dpright misc1 ...), axes leftx+ leftx-
                                           lefty+ lefty- rightx+ ... lefttrigger righttrigger;
                                           "a+b" = both held (chord)
-     arrows = camera | cursor             what the pan_* actions (arrow keys) do on the map; in
+     arrows = camera | cursor             what the pan_* actions (WASD) do on the map; in
                                           menus and everywhere else they are the directions
-     layout = 2                           the key lines are from the WASD layout (2026-12-22) on;
-                                          without it migrateKeys() looks at them once
+     layout = 3                           the key lines are from the strategy layout (2026-12-30) on;
+                                          with an older one migrateKeys() looks at them once
      dpad = sideways | upright            how screen directions map onto the remote d-pad
      [speed]
      turbo_factor = 3                     2..4 (also 1.5), max = fast forward (muted)
@@ -73,9 +73,10 @@ namespace {
 struct ActionInfo {
     const char* id;
     const char* label;
-    const char* defKeys;   /* WASD for the left hand, Return / Escape as in PC menus */
+    const char* defKeys;   /* a strategy game's: WASD the camera, Q and E beside it, the mouse the cursor, arrow keys without it */
     const char* defPad;
-    const char* oldKeys;   /* the default keys before 2026-12-22 (settings.ini without layout = 2) */
+    const char* oldKeys;   /* the default keys before 2026-12-22 (settings.ini without a layout) */
+    const char* keys2;     /* ... of layout 2 (2026-12-22): WASD the cursor, arrow keys the camera */
     const char* help;
 };
 const char* const kDirHelp = "Moves the cursor on the map and in menus.";
@@ -83,45 +84,47 @@ const char* const kPanHelp = "Moves the camera on the map; in menus it moves the
 const char* const kTurnHelp = "Turns and tilts the camera on the map.";
 /* order = FE10_ACT_* in input.h */
 const ActionInfo kActs[FE10_ACT_COUNT] = {
-    {"up", "Cursor up", "W", "dpup, lefty-", "Up, W", kDirHelp},
-    {"down", "Cursor down", "S", "dpdown, lefty+", "Down, S", kDirHelp},
-    {"left", "Cursor left", "A", "dpleft, leftx-", "Left, A", kDirHelp},
-    {"right", "Cursor right", "D", "dpright, leftx+", "Right, D", kDirHelp},
-    {"confirm", "Confirm (Wii 2)", "X, Space, Return, Keypad Enter, Mouse Left", "south", "Space, Return, Mouse Left",
+    {"up", "Cursor up", "Up", "dpup, lefty-", "Up, W", "W", kDirHelp},
+    {"down", "Cursor down", "Down", "dpdown, lefty+", "Down, S", "S", kDirHelp},
+    {"left", "Cursor left", "Left", "dpleft, leftx-", "Left, A", "A", kDirHelp},
+    {"right", "Cursor right", "Right", "dpright, leftx+", "Right, D", "D", kDirHelp},
+    {"confirm", "Confirm (Wii 2)", "Mouse Left, Space, Return, Keypad Enter", "south", "Space, Return, Mouse Left", "X, Space, Return, Keypad Enter, Mouse Left",
      "Selects units and menu entries, goes on in talks."},
-    {"cancel", "Back (Wii 1)", "Z, Backspace, Escape, Mouse Right", "east", "Escape, Backspace, Mouse Right",
+    {"cancel", "Back (Wii 1)", "Mouse Right, Escape, Backspace", "east", "Escape, Backspace, Mouse Right", "Z, Backspace, Escape, Mouse Right",
      "Closes menus and goes back. Held on the map: the cursor moves faster."},
-    {"wii_a", "Map menu (Wii A)", "M", "west", "Q", "Opens the map menu."},
-    {"wii_b", "Danger zone", "V", "north", "E",
+    {"wii_a", "Map menu (Wii A)", "M, Mouse X2", "west", "Q", "M", "Opens the map menu."},
+    {"wii_b", "Danger zone", "V", "north", "E", "V",
      "Tapped on the map: shows where enemies can attack. Held: the game's Wii B."},
-    {"plus", "Start / skip (Wii +)", "P", "start", "P", "Skips scenes and movies; on the map it shows the conditions."},
-    {"minus", "Wii -", "3", "back", "M", "The Wii Remote's - button. In the file menu it opens this menu."},
-    {"turbo", "Turbo", "Tab", "rightshoulder", "Tab", "Speeds the game up (page Speed)."},
-    {"menu", "Mod menu", "F1", "guide, back+start", "F1", "Opens and closes this menu."},
-    {"texflip", "HD textures on/off", "F2", "", "F2", "Switches between the original and the HD textures."},
-    {"fullscreen", "Fullscreen", "F11", "", "F11", "Switches between fullscreen and window."},
-    {"rewind", "Rewind", "R", "leftshoulder", "R", "Undoes your last actions on the map (page Rewind and Checkpoints)."},
-    {"next_unit", "Next unit", "C", "righttrigger", "N", "Jumps to the next unit that can still act."},
-    {"cam_left", "Turn camera left", "J", "rightx-", "J", kTurnHelp},
-    {"cam_right", "Turn camera right", "L", "rightx+", "L", kTurnHelp},
-    {"cam_up", "Tilt camera up", "I", "righty-", "I", kTurnHelp},
-    {"cam_down", "Tilt camera down", "K", "righty+", "K", kTurnHelp},
-    {"cam_mode", "Camera mode", "Q", "rightstick", "U", "Changes the camera's distance and angle on the map."},
-    {"status", "Status / help", "E", "lefttrigger", "T",
+    {"plus", "Start / skip (Wii +)", "P", "start", "P", "P", "Skips scenes and movies; on the map it shows the conditions."},
+    {"minus", "Wii -", "3", "back", "M", "3", "The Wii Remote's - button. In the file menu it opens this menu."},
+    {"turbo", "Turbo", "F", "rightshoulder", "Tab", "Tab", "Speeds the game up (page Speed)."},
+    {"menu", "Mod menu", "F1", "guide, back+start", "F1", "F1", "Opens and closes this menu."},
+    {"texflip", "HD textures on/off", "F2", "", "F2", "F2", "Switches between the original and the HD textures."},
+    {"fullscreen", "Fullscreen", "F11", "", "F11", "F11", "Switches between fullscreen and window."},
+    {"rewind", "Rewind", "R", "leftshoulder", "R", "R", "Undoes your last actions on the map (page Rewind and Checkpoints)."},
+    {"next_unit", "Next unit", "Tab, Mouse X1", "righttrigger", "N", "C", "Jumps to the next unit that can still act."},
+    {"cam_left", "Turn camera left", "Q", "rightx-", "J", "J", kTurnHelp},
+    {"cam_right", "Turn camera right", "E", "rightx+", "L", "L", kTurnHelp},
+    {"cam_up", "Tilt camera up", "PageUp", "righty-", "I", "I", kTurnHelp},
+    {"cam_down", "Tilt camera down", "PageDown", "righty+", "K", "K", kTurnHelp},
+    {"cam_mode", "Camera distance", "Z", "rightstick", "U", "Q", "The game's own camera distances on the map, one after the other."},
+    {"status", "Status / help", "C, Mouse Middle", "lefttrigger", "T", "E",
      "Status screen of the unit under the cursor; help texts in menus."},
-    {"pan_up", "Camera up", "Up", "", "", kPanHelp},
-    {"pan_down", "Camera down", "Down", "", "", kPanHelp},
-    {"pan_left", "Camera left", "Left", "", "", kPanHelp},
-    {"pan_right", "Camera right", "Right", "", "", kPanHelp},
-    {"checkpoint_save", "Save checkpoint", "F5", "", "F5", "Saves a checkpoint (page Rewind and Checkpoints)."},
-    {"checkpoint_load", "Load checkpoint", "F9", "", "F9", "Loads the newest checkpoint at once, without asking."},
+    {"pan_up", "Camera up", "W", "", "", "Up", kPanHelp},
+    {"pan_down", "Camera down", "S", "", "", "Down", kPanHelp},
+    {"pan_left", "Camera left", "A", "", "", "Left", kPanHelp},
+    {"pan_right", "Camera right", "D", "", "", "Right", kPanHelp},
+    {"checkpoint_save", "Save checkpoint", "F5", "", "F5", "F5", "Saves a checkpoint (page Rewind and Checkpoints)."},
+    {"checkpoint_load", "Load checkpoint", "F9", "", "F9", "F9", "Loads the newest checkpoint at once, without asking."},
+    {"zoom_in", "Zoom in", "Wheel Up, =", "", "", "", "Brings the map closer."},
+    {"zoom_out", "Zoom out", "Wheel Down, -", "", "", "", "Shows more of the map."},
 };
 /* the order of the menu's list: what is used most comes first */
 const int kOrder[] = {
     FE10_ACT_CONFIRM, FE10_ACT_CANCEL, FE10_ACT_NEXT_UNIT, FE10_ACT_STATUS, FE10_ACT_WII_A, FE10_ACT_WII_B,
     FE10_ACT_PLUS, FE10_ACT_CAM_MODE, FE10_ACT_UP, FE10_ACT_DOWN, FE10_ACT_LEFT, FE10_ACT_RIGHT,
     FE10_ACT_PAN_UP, FE10_ACT_PAN_DOWN, FE10_ACT_PAN_LEFT, FE10_ACT_PAN_RIGHT,
-    FE10_ACT_CAM_LEFT, FE10_ACT_CAM_RIGHT, FE10_ACT_CAM_UP, FE10_ACT_CAM_DOWN,
+    FE10_ACT_ZOOM_IN, FE10_ACT_ZOOM_OUT, FE10_ACT_CAM_LEFT, FE10_ACT_CAM_RIGHT, FE10_ACT_CAM_UP, FE10_ACT_CAM_DOWN,
     FE10_ACT_TURBO, FE10_ACT_REWIND, FE10_ACT_CHECKPOINT_SAVE, FE10_ACT_CHECKPOINT_LOAD, FE10_ACT_MENU, FE10_ACT_FULLSCREEN, FE10_ACT_TEXFLIP, FE10_ACT_MINUS};
 static_assert(sizeof kOrder / sizeof kOrder[0] == FE10_ACT_COUNT, "every action has a row");
 bool isPan(int a) { return a >= FE10_ACT_PAN_UP && a <= FE10_ACT_PAN_RIGHT; }
@@ -179,6 +182,11 @@ int gCapDoneFrame;
 std::string gCapNote;                         /* what the last change did: help of "Add a key or button" */
 std::string gKeyName[SDL_SCANCODE_COUNT];     /* what is printed on the key (keyboard layout) */
 std::atomic<bool> gWantFullscreen{false};
+std::atomic<int> gZoomNotch{0};               /* wheel notches bound to Zoom in (-) / Zoom out (+) */
+float gWheelRest;                             /* a touchpad's small steps add up to whole notches */
+/* the pointer in the window (main thread, gMtx), for scrolling at its edges */
+struct { float x = 0, y = 0, w = 0, h = 0, travel = 0; uint64_t since = 0; bool in = false, focus = true, full = false; } gPointer;
+bool gMouseLeads;                             /* the mouse did it last, not a key for the cursor or a controller */
 
 /* mod menu by holding a chord (pad.menu "back+start" = Select+Start, default): a multi-input
    binding of the Menu action toggles the menu only after it was held for input.menu_hold ms
@@ -395,24 +403,25 @@ int userOf(const Chord& c) {
 bool saveBindings() {
     for (int a = 0; a < FE10_ACT_COUNT; a++)
         for (int col = 0; col < 2; col++) fe10_setting_set(settingKey(a, col).c_str(), listName(gBind[a][col]).c_str());
-    fe10_setting_set("input.layout", "2");
+    fe10_setting_set("input.layout", "3");
     return fe10_settings_save() != 0;
 }
 
-/* a settings.ini from before the WASD layout that names keys. All still the old defaults: they
-   become the new ones, mouse and controller parts stay. Any key the player changed: every key
-   stays as it was, only Escape goes to Back when it is free. The old file is kept as
-   settings.ini.old. seen[a] = the file has a key line for the action. */
-void migrateKeys(const bool* seen) {
+/* a settings.ini of an older layout (1: no layout line) that names keys. All still its own defaults:
+   they become the new ones, mouse and controller parts stay. Any key the player changed: every key
+   stays as it was, the new controls get what is free, and Escape goes to Back when it is free. The
+   old file is kept as settings.ini.old. seen[a] = the file has a key line for the action. */
+void migrateKeys(const bool* seen, int layout) {
+    auto before = [layout](int a) { return layout < 2 ? kActs[a].oldKeys : kActs[a].keys2; };
     bool named = false, own = false;
     for (int a = 0; a < FE10_ACT_COUNT; a++) {
         if (!seen[a]) continue;
         named = true;
-        own |= onlyKeys(gBind[a][0], true) != onlyKeys(parseList(kActs[a].oldKeys), true);
+        own |= onlyKeys(gBind[a][0], true) != onlyKeys(parseList(before(a)), true);
     }
     if (!named) {   /* nothing but defaults: the new ones are loaded already. Marked (written with the
                        next save), so that lines added by hand later count as new ones */
-        fe10_setting_set("input.layout", "2");
+        fe10_setting_set("input.layout", "3");
         return;
     }
     std::vector<Chord> used;
@@ -420,18 +429,22 @@ void migrateKeys(const bool* seen) {
         if (seen[a]) used.insert(used.end(), gBind[a][0].begin(), gBind[a][0].end());
     for (int a = 0; a < FE10_ACT_COUNT; a++) {
         if (!own) {
-            std::vector<Chord> v = onlyKeys(parseList(kActs[a].defKeys), true);
-            for (const Chord& c : onlyKeys(gBind[a][0], false)) v.push_back(c);
+            std::vector<Chord> v;
+            for (const Chord& c : parseList(kActs[a].defKeys))
+                if (isKey(c) || !has(used, c) || has(gBind[a][0], c)) v.push_back(c);   /* a mouse button only if no other line has it */
+            for (const Chord& c : onlyKeys(gBind[a][0], false))
+                if (seen[a] && !has(v, c)) v.push_back(c);
             gBind[a][0] = v;
         } else if (!seen[a]) {   /* played with the old default until now */
+            const char* d = a == FE10_ACT_ZOOM_IN || a == FE10_ACT_ZOOM_OUT ? kActs[a].defKeys : isPan(a) ? kActs[a].keys2 : before(a);
             gBind[a][0].clear();
-            for (const Chord& c : parseList(isPan(a) ? kActs[a].defKeys : kActs[a].oldKeys))
+            for (const Chord& c : parseList(d))
                 if (!has(used, c)) gBind[a][0].push_back(c), used.push_back(c);
         }
     }
     const Chord esc{In{In::Key, SDL_SCANCODE_ESCAPE}};
     if (own && userOf(esc) < 0) gBind[FE10_ACT_CANCEL][0].push_back(esc);
-    fprintf(stderr, "fe10: input: %s\n", own ? "own keys kept (settings from before the WASD layout)" : "old default keys -> WASD layout");
+    fprintf(stderr, "fe10: input: %s layout %d%s\n", own ? "own keys kept, settings of" : "default keys of", layout, own ? "" : " -> strategy layout");
     if (fe10_settings_backup(".old")) saveBindings();
 }
 
@@ -451,10 +464,10 @@ void loadBindings() {
             if (!seen[a][col])
                 for (const Chord& c : parseList(defList(a, col)))
                     if (!has(used, c)) gBind[a][col].push_back(c);
-    if (fe10_setting_int("input.layout", 1) < 2) {
+    if (const int layout = fe10_setting_int("input.layout", 1); layout < 3) {
         bool keys[FE10_ACT_COUNT];
         for (int a = 0; a < FE10_ACT_COUNT; a++) keys[a] = seen[a][0];
-        migrateKeys(keys);
+        migrateKeys(keys, layout);
     }
     gArrowsCamera = strcmp(fe10_setting("input.arrows", "camera"), "cursor") != 0;
     gUpright = strcmp(fe10_setting("input.dpad", "sideways"), "upright") == 0;
@@ -559,9 +572,21 @@ void updatePause() {
     }
 }
 
+/* one notch of the wheel, up (d > 0) or down (gMtx held): zoom counts the notches, any other control
+   gets a short press for each; in lists and menus mouse.cpp makes it a d-pad step */
+void wheelNotch(int d) {
+    const int a = userOf(Chord{In{In::Wheel, d}});
+    if (a == FE10_ACT_ZOOM_IN || a == FE10_ACT_ZOOM_OUT) gZoomNotch += a == FE10_ACT_ZOOM_OUT ? 1 : -1;
+    else gWheelUntil[d > 0 ? 0 : 1] = nowMs() + 90;
+    if (!fe10_mods_menu_open()) fe10_mouse_wheel(d);
+}
+
 /* after every event (main thread, gMtx held): edges of the port actions */
 void evaluate() {
     bool menu = fe10_mods_menu_open();
+    if (gLastDev == DEV_PAD) gMouseLeads = false;
+    for (int a = 0; a <= FE10_ACT_CANCEL && gMouseLeads; a++)   /* a key that moves the cursor, confirms or goes back */
+        for (const Chord& c : gBind[a][0]) gMouseLeads &= !(isKey(c) && inHeld(c[0]));
     for (int a = 0; a < FE10_ACT_COUNT; a++) {
         bool h = !gCapBusy && actHeld(a);
         bool rise = h && !gHeld[a];
@@ -737,9 +762,14 @@ int faceButton(const PadState& p, int b) {
 }
 
 /* ---- changing bindings (gMtx held) ---- */
-/* without a key on these the menus could not be used by keyboard any more */
-bool needsKey(int a) { return a <= FE10_ACT_CANCEL || a == FE10_ACT_MENU; }
-bool lastKey(int a, const Chord& c) { return isKey(c) && needsKey(a) && onlyKeys(gBind[a][0], true).size() == 1; }
+/* without a key on these the menus could not be used by keyboard any more: confirm, back, this menu
+   and every direction, which two controls can give (cursor and camera) */
+size_t menuKeys(int a) {   /* how many keys do the menu job of action a; 99: it has none */
+    const int d = a <= FE10_ACT_RIGHT ? a - FE10_ACT_UP : isPan(a) ? a - FE10_ACT_PAN_UP : -1;
+    if (d >= 0) return onlyKeys(gBind[FE10_ACT_UP + d][0], true).size() + onlyKeys(gBind[FE10_ACT_PAN_UP + d][0], true).size();
+    return a == FE10_ACT_CONFIRM || a == FE10_ACT_CANCEL || a == FE10_ACT_MENU ? onlyKeys(gBind[a][0], true).size() : 99;
+}
+bool lastKey(int a, const Chord& c) { return isKey(c) && menuKeys(a) == 1; }
 bool fixedInput(const Chord& c) {
     return c.size() == 1 && c[0].kind == In::MouseBtn && (c[0].code == SDL_BUTTON_LEFT || c[0].code == SDL_BUTTON_RIGHT);
 }
@@ -832,11 +862,13 @@ void defaultFor(int a) {
             if (u >= 0 && u != a) kept += (kept.empty() ? "" : ", ") + chordName(c, true);
             else v[col].push_back(c);
         }
-    if (needsKey(a) && onlyKeys(v[0], true).empty()) {
+    std::swap(gBind[a][0], v[0]);
+    if (menuKeys(a) == 0) {
+        std::swap(gBind[a][0], v[0]);
         gCapNote = "Its default keys are in use elsewhere: " + kept + ".";
         return;
     }
-    for (int col = 0; col < 2; col++) gBind[a][col] = v[col];
+    gBind[a][1] = v[1];
     gCapNote = kept.empty() ? "Default set." : "Default set, without " + kept + " (in use elsewhere).";
     saveNote();
 }
@@ -938,9 +970,17 @@ void fe10_input_event(const void* ev) {
                 return;
             }
         }
+        if (down) gMouseLeads = true;
+        if (b == SDL_BUTTON_MIDDLE && !menu) {   /* on the map: a drag, or the binding's when it is let go */
+            int ww = 0, wh = 0;
+            if (SDL_Window* w = SDL_GetWindowFromID(e->button.windowID)) SDL_GetWindowSize(w, &ww, &wh);
+            if (fe10_mouse_middle(down, e->button.x, e->button.y, (float)ww, (float)wh)) return;
+        }
         if (b > 0 && b < 8) gMouse[b] = down;
         break;
     }
+    case SDL_EVENT_WINDOW_MOUSE_LEAVE: gPointer.in = false; return;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED: gPointer.focus = true; return;
     case SDL_EVENT_MOUSE_MOTION: {
         if (e->motion.which == SDL_TOUCH_MOUSEID) return;
         fe10_pointer_update(menu && fe10_gamemenu_classic());   /* pointer.cpp: gauntlet over the game and the game-style menu */
@@ -948,15 +988,30 @@ void fe10_input_event(const void* ev) {
         int ww = 0, wh = 0;
         if (SDL_Window* w = SDL_GetWindowFromID(e->motion.windowID)) SDL_GetWindowSize(w, &ww, &wh);
         fe10_mouse_motion(e->motion.x, e->motion.y, (float)ww, (float)wh);
+        if (gPointer.in) {   /* used, not just nudged */
+            const uint64_t now = nowMs();
+            if (now - gPointer.since > 400) gPointer.since = now, gPointer.travel = 0;
+            gPointer.travel += std::fabs(e->motion.x - gPointer.x) + std::fabs(e->motion.y - gPointer.y);
+            if (gPointer.travel > 24) gMouseLeads = true;
+        }
+        gPointer.x = e->motion.x, gPointer.y = e->motion.y, gPointer.w = (float)ww, gPointer.h = (float)wh, gPointer.in = true;
+        if (SDL_Window* w = SDL_GetWindowFromID(e->motion.windowID)) gPointer.full = (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) != 0;
         return;
     }
     case SDL_EVENT_MOUSE_WHEEL: {
-        if (e->wheel.which == SDL_TOUCH_MOUSEID || gCapBusy || imguiWantsMouse()) return;
-        float y = e->wheel.y * (e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.f : 1.f);
-        if (std::fabs(y) < 0.5f) return;
-        int d = y > 0 ? 1 : -1;
-        gWheelUntil[d > 0 ? 0 : 1] = nowMs() + 90;   /* one notch = a short press */
-        if (!menu) fe10_mouse_wheel(d);   /* mouse.cpp: a d-pad step in lists and menus */
+        if (e->wheel.which == SDL_TOUCH_MOUSEID || (imguiWantsMouse() && !gCapBusy)) return;
+        const float y = e->wheel.y * (e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.f : 1.f);
+        if (y * gWheelRest < 0) gWheelRest = 0;
+        gWheelRest += y;
+        if (std::fabs(gWheelRest) < 1.f) return;
+        const int d = gWheelRest > 0 ? 1 : -1;
+        if (gCapBusy) {   /* "Change Control" waits for an input */
+            gWheelRest = 0;
+            if (gCapAction >= 0 && gCapArmed) assign(gCapAction, In{In::Wheel, d}), captureDone();
+            return;
+        }
+        gMouseLeads = true;
+        for (; std::fabs(gWheelRest) >= 1.f; gWheelRest -= (float)d) wheelNotch(d);
         break;
     }
     case SDL_EVENT_GAMEPAD_ADDED: {
@@ -999,6 +1054,7 @@ void fe10_input_event(const void* ev) {
         gLastDev = DEV_TOUCH;
         return;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
+        gPointer.focus = false;
         memset(gKey, 0, sizeof gKey);
         memset(gMouse, 0, sizeof gMouse);
         break;
@@ -1057,6 +1113,7 @@ static void simulate(int frame) {
             if (on) gLastDev = pad ? DEV_PAD : DEV_KEYS, gLastPad = 0x7FFF;
             if (in.kind == In::Key) gKey[in.code] = on;
             else if (in.kind == In::MouseBtn) gMouse[in.code] = on;
+            else if (in.kind == In::Wheel) { if (on) wheelNotch(in.code); }
             else if (in.kind == In::PadBtn) gPads[0x7FFF].btn[in.code] = on;
             else if (in.kind == In::PadAxis) gPads[0x7FFF].axis[in.code] = on ? (in.dir < 0 ? -1.f : 1.f) : 0.f;
         };
@@ -1140,6 +1197,32 @@ static void SDLCALL toggleFullscreen(void*) {
     }
 }
 
+/* the pointer at the edge of the window moves the map (mouse.cpp fe10_mouse_edge). In fullscreen it is
+   kept on this screen while the map is played, or it would slip to the next one */
+static std::atomic<bool> gGrab{false};
+static void SDLCALL grabMouse(void*) {   /* main thread */
+    if (SDL_Window* w = aurora_get_window()) SDL_SetWindowMouseGrab(w, gGrab);
+}
+static void edgeScroll(void) {
+    const bool on = fe10_mouse_enabled() && fe10_mouse_edge_on() && !fe10_mods_menu_open();
+    const bool map = fe10_mouse_map_free() != 0;
+    float ex = 0, ey = 0;
+    bool hold;
+    {
+        std::lock_guard lk{gMtx};
+        const auto& p = gPointer;
+        const bool lead = on && gMouseLeads && p.focus;
+        if (lead && p.in && p.w > 0 && p.h > 0) {
+            const float z = p.full ? 3.f : std::max(8.f, p.h * 0.015f);
+            ex = p.x < z ? -1.f : p.x >= p.w - z ? 1.f : 0.f;
+            ey = p.y < z ? 1.f : p.y >= p.h - z ? -1.f : 0.f;
+        }
+        hold = lead && p.full && map;
+    }
+    fe10_mouse_edge(ex, ey);
+    if (gGrab.exchange(hold) != hold) SDL_RunOnMainThread(grabMouse, nullptr, false);
+}
+
 /* game thread, once per frame (fe10_mods_frame): fullscreen requests, test input */
 void fe10_input_frame(void) {
     static int sFrame;
@@ -1154,6 +1237,7 @@ void fe10_input_frame(void) {
     if (gBTapReq.exchange(0)) gBTapFrame = sFrame;
     gCurFrame = sFrame;
     fe10_mouse_frame();
+    edgeScroll();
     if (sFrame == 10 && getenv("FE10_POINTER_DUMP")) fe10_pointer_update(0);   /* test: build the pointer once */
     virtualPad(sFrame);
     /* The toggle must run on the main thread: the game thread holds gGfx here, and Win32
@@ -1270,6 +1354,8 @@ uint32_t fe10_input_port_buttons(void) {
             m |= fe10_mouse_pad();   /* gauntlet chase: d-pad presses */
             gMouse[SDL_BUTTON_LEFT] = fe10_mouse_left_held() != 0;
             gMousePressed = gMouse[SDL_BUTTON_LEFT];
+            static bool mid;
+            if (const bool m2 = fe10_mouse_middle_held() != 0; m2 != mid) gMouse[SDL_BUTTON_MIDDLE] = mid = m2, evaluate();
         } else {
             gMousePressed = false;
         }
@@ -1283,6 +1369,10 @@ uint32_t fe10_input_port_buttons(void) {
         updateCamera(act, blocked);
     }
     act = cameraKeys(act);
+    {   /* the wheel's notches, and a steady zoom while a key is held */
+        const float n = (float)gZoomNotch.exchange(0) + 0.18f * (float)((int)(act >> FE10_ACT_ZOOM_OUT & 1) - (int)(act >> FE10_ACT_ZOOM_IN & 1));
+        if (n != 0.f && fe10_mouse_map_shown()) fe10_mouse_zoom(n);
+    }
     if (fe10_filemenu_active()) act &= ~(1u << FE10_ACT_MINUS);   /* opens the mod menu there (gamemenu.cpp) */
     bool up, down, left, right;
     up = act & (1u << FE10_ACT_UP), down = act & (1u << FE10_ACT_DOWN);
@@ -1400,7 +1490,7 @@ void fe10_input_menu(void) {
     }
 
     bool cam = gArrowsCamera;
-    if (ImGui::Checkbox("Arrow keys move the camera on the map (off: the cursor)", &cam)) {
+    if (ImGui::Checkbox("Camera keys move the camera on the map (off: the cursor)", &cam)) {
         gArrowsCamera = cam;
         fe10_setting_set("input.arrows", cam ? "camera" : "cursor");
         fe10_settings_save();
@@ -1629,13 +1719,58 @@ void fe10_rows_turbo(GRows& r) {
                                       "toggle")));
 }
 
+/* the keys of four controls (up, down, left, right) in one word: "WASD", "Arrow keys" (gMtx held) */
+static std::string keySet(int a) {
+    static const int kArrows[4] = {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT};
+    std::string all, first;
+    bool arrows = true, letters = true;
+    for (int i : {0, 2, 1, 3}) {
+        const std::vector<Chord> k = onlyKeys(gBind[a + i][0], true);
+        const std::string n = k.empty() ? "" : chordName(k[0], true);
+        arrows &= !k.empty() && k[0][0].code == kArrows[i];
+        letters &= n.size() == 1;
+        if (first.empty()) first = n;
+        all += n;
+    }
+    return arrows ? "Arrow keys" : letters ? all : first.empty() ? "No keys" : first + " ...";
+}
+/* the camera's keys and the cursor's; choosing the other ones exchanges the two in settings.ini, and
+   everything that names a key follows. The controller stays as it is */
+static GRow cameraKeysRow(void) {
+    std::lock_guard lk{gMtx};
+    auto firstKey = [](int a) {
+        const std::vector<Chord> k = onlyKeys(gBind[a][0], true);
+        return k.empty() ? (int)SDL_SCANCODE_COUNT : k[0][0].code;
+    };
+    const bool swapped = firstKey(FE10_ACT_UP) < firstKey(FE10_ACT_PAN_UP);   /* the names keep their order */
+    GRow r;
+    r.kind = GRow::Choice;
+    r.label = "Camera keys (map)";
+    r.names = {keySet(swapped ? FE10_ACT_UP : FE10_ACT_PAN_UP), keySet(swapped ? FE10_ACT_PAN_UP : FE10_ACT_UP), "Off"};
+    r.cur = gArrowsCamera ? swapped : 2;
+    r.set = [swapped](int v) {
+        std::lock_guard lk{gMtx};
+        gArrowsCamera = v != 2;
+        fe10_setting_set("input.arrows", gArrowsCamera ? "camera" : "cursor");
+        if (v != 2 && v != (int)swapped)
+            for (int i = 0; i < 4; i++) {
+                auto &cam = gBind[FE10_ACT_PAN_UP + i][0], &cur = gBind[FE10_ACT_UP + i][0];
+                std::vector<Chord> a = onlyKeys(cur, true), b = onlyKeys(cam, true);
+                for (const Chord& c : onlyKeys(cam, false)) a.push_back(c);
+                for (const Chord& c : onlyKeys(cur, false)) b.push_back(c);
+                cam = a, cur = b;
+            }
+        saveBindings();
+    };
+    r.help = "They move the view and leave the cursor where it is; the other ones move the cursor. Off: both move the cursor. "
+             "In menus both always do.";
+    return r;
+}
+
 void fe10_rows_controls(GRows& r) {
-    r.push_back(reloading(grow_choice("Arrow keys (map)", "input.arrows", {"camera", "cursor"}, {"Camera", "Cursor"},
-                                      "Camera: the arrow keys move the view and leave the cursor where it is. Cursor: they "
-                                      "move the cursor. In menus they always move the cursor.", "camera")));
+    r.push_back(cameraKeysRow());
     r.push_back(grow_choice("Camera speed", "input.camera_speed", {"slow", "normal", "fast"}, {"Slow", "Normal", "Fast"},
-                            "How fast the camera keys move the view. Normal is the speed of the map cursor on a held "
-                            "stick.", "fast"));
+                            "How fast the camera keys and the edges of the window move the map.", "fast"));
     r.push_back(reloading(grow_toggle("Custom bindings", "input.layer",
                                       "On: the bindings of this menu. Off: Aurora's own default mapping.", 1)));
     {
@@ -1654,6 +1789,13 @@ void fe10_rows_controls(GRows& r) {
         h.set = [](int v) { fe10_mouse_set(fe10_mouse_enabled(), v); };
         h.help = "The map cursor and menu hand follow the mouse without clicking.";
         r.push_back(h);
+        GRow w = m;
+        w.label = "Scroll at the edges";
+        w.cur = fe10_mouse_edge_on() ? 1 : 0;
+        w.enabled = m.cur != 0;
+        w.set = [](int v) { fe10_mouse_edge_set(v); };
+        w.help = "The mouse at the edge of the window moves the map. In fullscreen it stays on this screen while you play a map.";
+        r.push_back(w);
         GRow g = m;
         g.label = "Gauntlet mouse pointer";
         g.cur = fe10_pointer_gauntlet() ? 1 : 0;

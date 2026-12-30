@@ -15,11 +15,17 @@
      click is a plain button press.
    - map menus (rK MenuProc: unit commands, map menu): fe10_mouse_menu moves the menu cursor to
      the entry under the mouse (hover) before the click confirms it.
+   - camera keys and the pointer at the edge of the window (fe10_mouse_edge, [input] mouse_edge =
+     on|off) move the camera target while the cursor stays; the middle button held and moved
+     drags the map (a short click of it is its binding's); the wheel zooms (fe10_mouse_zoom)
+     between the game's own camera distances and a little beyond, the ground under the pointer
+     stays there. The strategy-game controls follow KronoFox's for the Path of Radiance port.
    [input] mouse = on|off switches all of it; off = the old behaviour (click = button only).
 
    Threads: SDL events on the main thread (fe10_mouse_motion, fe10_mouse_left), everything else
    on the game thread. One mutex. */
 #include "fe10/input.h"
+#include "fe10/vcall.h"
 #include "fe10/mods.h"
 
 #include <aurora/math.hpp>
@@ -50,13 +56,16 @@ extern uint32_t lbl_804CB700;                             /* map state flags (0x
 extern uint8_t lbl_803E7320[];                            /* tile list of the current map selection (rK) */
 void fn_80062230(void* gameData, float x, float y);       /* sets the camera target (+0x93C/+0x940) and its height (+0x94C) */
 void* fn_8000F470(void);                                  /* map camera: +0x108 its yaw in degrees */
+void* fn_8012FCD0(void);                                  /* the map camera's control: see Cam */
+void fn_8012F58C(void* cam);                              /* its mode (0..2) from its distance */
+extern uint8_t lbl_804CB820;                              /* 0: the player's camera, else a scene's */
 void* fn_800CFCB4(void* list, signed char x, signed char y); /* its entry for a tile, or null */
 }
 
 namespace {
 
 std::mutex gM;
-bool gEnabled = true, gHover = true, gLoaded;
+bool gEnabled = true, gHover = true, gEdge = true, gLoaded;
 const bool gTrace = getenv("FE10_TRACE_MOUSE") != nullptr;
 
 /* main thread: last position, normalised to the content frame (0..1; outside = off the picture) */
@@ -80,6 +89,25 @@ bool gByMouse;              /* the mouse was the last to place the cursor: it fo
 float gPanX, gPanY;         /* -1..1, right / up on the picture */
 int gFreeFrame = -1000;     /* the player moves the map cursor (free or move target, not target choice) */
 int gFollowFrame = -1000;   /* the camera keys moved the view: the pointer is over another tile */
+
+float gEdgeX, gEdgeY;       /* the pointer at the edge of the window, -1..1, right / up */
+/* the middle button on the map: Armed until it moves (Drag), is held still (Held: its binding's)
+   or is let go (its binding's, for some frames) */
+enum { kMidOff, kMidArmed, kMidDrag, kMidHeld } gMid = kMidOff;
+float gMidU, gMidV;
+int gMidFrame, gMidClick = -1000;
+/* a point of the ground that stays under the pointer: while dragging, and for the length of a zoom */
+struct { bool on; float x, y, z, u, v; int until; } gAnchor;
+/* the game's map camera control (rH fn_8012F640 lets the values follow their targets) */
+struct Cam {
+    uint32_t view;
+    float toYaw, toTilt, toDist;   /* targets: second stick, camera mode button */
+    float yaw, tilt, dist;
+    int32_t mode;
+    uint8_t pad[0x38 - 0x20];
+    float at[3];                   /* the point it looks at, follows GameData +0x93C */
+    float step(int i) { return fe10_vcall<float>(this, 0x6C, 0x18, i); }   /* distances of the camera mode button, 0..3 */
+};
 
 /* click: Pending (waiting for the cursor hook) -> Ready (cursor placed) -> Press (button held) */
 enum { kIdle, kPending, kReady, kPress } gClick = kIdle;
@@ -128,6 +156,19 @@ void load() {
     gLoaded = true;
     gEnabled = fe10_setting_bool("input.mouse", 1) != 0;
     gHover = fe10_setting_bool("input.mouse_hover", 1) != 0;
+    gEdge = fe10_setting_bool("input.mouse_edge", 1) != 0;
+}
+float cursorX() { return *(float*)(lbl_803CAB38 + 0x934); }
+float cursorY() { return *(float*)(lbl_803CAB38 + 0x938); }
+/* the camera while the player has it; scenes move their own */
+Cam* mapCam() { return lbl_804CB820 ? nullptr : (Cam*)fn_8012FCD0(); }
+/* the nearest and furthest distance of the camera mode button */
+void camSteps(Cam* c, float& lo, float& hi) {
+    lo = 1e9f, hi = 0.f;
+    for (int i = 0; i < 4; i++) {
+        const float d = c->step(i);
+        lo = std::min(lo, d), hi = std::max(hi, d);
+    }
 }
 
 /* window position (points) -> content frame, like Aurora's aspect-fit presentation */
@@ -174,6 +215,22 @@ bool inTri(float px, float py, const float* a, const float* b, const float* c) {
     return !(neg && pos);
 }
 
+/* the point of the plane z under content position (u, v): project() backwards; false above the horizon */
+bool ground(float u, float v, float z, float& x, float& y) {
+    if (gProj[0] != 0.f || gVp[2] == 0.f || gVp[3] == 0.f) return false;
+    const float nx = (u * gFbW - gVp[0]) / gVp[2] * 2.f - 1.f, ny = 1.f - (v * gFbH - gVp[1]) / gVp[3] * 2.f;
+    float a[2], b[2], c[2];
+    for (int i = 0; i < 2; i++) {
+        const float p = gProj[1 + 2 * i], q = gProj[2 + 2 * i] + (i ? ny : nx);
+        const float *r = gView[i], *f = gView[2];
+        a[i] = p * r[0] + q * f[0], b[i] = p * r[1] + q * f[1], c[i] = -(p * (r[2] * z + r[3]) + q * (f[2] * z + f[3]));
+    }
+    const float det = a[0] * b[1] - a[1] * b[0];
+    if (std::fabs(det) < 1e-6f) return false;
+    x = (c[0] * b[1] - c[1] * b[0]) / det, y = (a[0] * c[1] - a[1] * c[0]) / det;
+    return gView[2][0] * x + gView[2][1] * y + gView[2][2] * z + gView[2][3] < -1e-3f;
+}
+
 /* tile under content position (u, v); false when none */
 bool pick(float u, float v, int& tx, int& ty) {
     if (u < 0 || u > 1 || v < 0 || v > 1) return false;
@@ -203,9 +260,36 @@ bool pick(float u, float v, int& tx, int& ty) {
     return hit;
 }
 
+/* keep the ground now at (u, v) under the pointer for `frames` */
+bool anchor(float u, float v, int frames) {
+    int tx, ty;
+    if (gFrame - gCamFrame > 3) return false;
+    if (!pick(u, v, tx, ty)) tx = std::clamp((int)cursorX(), 0, 63), ty = std::clamp((int)cursorY(), 0, 63);
+    const float z = fn_801146A8(lbl_803EC898, tx, ty, 0);
+    float x, y;
+    if (!ground(u, v, z, x, y)) return false;
+    gAnchor = {true, x, y, z, u, v, gFrame + frames};
+    return true;
+}
+void midButton(bool down, float u, float v) {
+    if (down) {
+        gMid = kMidArmed, gMidU = u, gMidV = v, gMidFrame = gFrame, gMidClick = -1000;
+    } else {
+        if (gMid == kMidArmed) gMidClick = gFrame;
+        gMid = kMidOff;
+    }
+}
+void midMoved() {
+    if (gMid != kMidArmed || std::fabs(gU - gMidU) * 4.f + std::fabs(gV - gMidV) * 3.f <= 0.04f) return;   /* 6 lines of 448 */
+    gMid = kMidDrag;
+    if (gTrace) fprintf(stderr, "fe10: mouse drags the map from %.3f,%.3f (frame %d)\n", gMidU, gMidV, gFrame);
+}
+
 void parseSim(int frame) {
     /* FE10_MOUSE_SIM="F:U,V[:c];..." from frame F the mouse is at content position U,V
-       (0..1 of the picture); ":c" also clicks (held 4 frames), ":u"/":d" turns the wheel one notch */
+       (0..1 of the picture); ":c" also clicks (held 4 frames), ":u"/":d" turns the wheel one notch in
+       menus (on the map: FE10_INPUT_SIM "F:Wheel Up"), ":m"/":r" presses / releases the middle button.
+       At 0 or 1 the mouse is at the edge of the window */
     static const char* spec = getenv("FE10_MOUSE_SIM");
     static int releaseAt = -1;
     if (!spec) return;
@@ -221,6 +305,10 @@ void parseSim(int frame) {
             sscanf(c + 1, "%f,%f:%c", &u, &v, &cl);
             gU = u, gV = v;
             gMoveSerial++;
+            midMoved();
+            gEdgeX = u <= 0.f ? -1.f : u >= 1.f ? 1.f : 0.f, gEdgeY = v <= 0.f ? 1.f : v >= 1.f ? -1.f : 0.f;
+            if (cl == 'm' && gFrame - gFreeFrame <= 2) midButton(true, u, v);
+            if (cl == 'r') midButton(false, u, v);
             fprintf(stderr, "fe10: mouse sim %.3f,%.3f%s (frame %d)\n", u, v, cl == 'c' ? " click" : "", frame);
             if ((cl == 'u' || cl == 'd') && gEnabled && gFrame - gHookFrame > 2) gWheelDir = cl == 'u' ? 0 : 1, gWheelFrame = gFrame;   /* wheel notch */
             if (cl == 'c' && gEnabled) {
@@ -246,6 +334,31 @@ void fe10_mouse_motion(float x, float y, float winW, float winH) {
     if (u == gU && v == gV) return;
     gU = u, gV = v;
     gMoveSerial++;
+    midMoved();
+}
+
+/* the pointer is at the edge of the window: right / up, -1..1 (game thread, every frame) */
+void fe10_mouse_edge(float x, float y) {
+    if (getenv("FE10_MOUSE_SIM")) return;
+    std::lock_guard lk{gM};
+    gEdgeX = x, gEdgeY = y;
+}
+
+/* middle button; 1 = handled here (a drag or a late click, fe10_mouse_middle_held) */
+int fe10_mouse_middle(int down, float x, float y, float winW, float winH) {
+    std::lock_guard lk{gM};
+    load();
+    if (!down) {
+        const bool own = gMid != kMidOff;
+        midButton(false, 0, 0);
+        return own;
+    }
+    if (!gEnabled || gFrame - gFreeFrame > 2 || winW <= 0 || winH <= 0) return 0;
+    float u, v;
+    toContent(x, y, winW, winH, u, v);
+    gU = u, gV = v;
+    midButton(true, u, v);
+    return 1;
 }
 
 /* left button; true = handled here (input.cpp then leaves its own button state alone) */
@@ -303,6 +416,13 @@ int fe10_mouse_left_held(void) {
         return 1;
     }
     return 0;
+}
+
+/* the middle button for the bindings (game thread): let go without a drag, or held still */
+int fe10_mouse_middle_held(void) {
+    std::lock_guard lk{gM};
+    if (gMid == kMidArmed && gFrame - gMidFrame > 30) gMid = kMidHeld;
+    return gMid == kMidHeld || gFrame - gMidClick < 4;
 }
 
 /* ---- the menu gauntlet (rO fn_800712E8 / fn_800715B0, used by most 2D menus: base, shops,
@@ -385,8 +505,6 @@ uint32_t cycBtn(int dir) {   /* 0 up 1 down 2 left 3 right (screen) -> sideways 
     static const uint32_t b[4] = {FE10_BTN_RIGHT, FE10_BTN_LEFT, FE10_BTN_UP, FE10_BTN_DOWN};
     return b[dir & 3];
 }
-float cursorX() { return *(float*)(lbl_803CAB38 + 0x934); }
-float cursorY() { return *(float*)(lbl_803CAB38 + 0x938); }
 extern "C" uint8_t lbl_80413510[];   /* map cursor work: +0x6D5 cursor model shown */
 uint32_t cycle() {
     int tx, ty;
@@ -824,6 +942,12 @@ int fe10_mouse_cursor(float cx, float cy, float* x, float* y) {
     const bool target = gSelect || ((lbl_804CB700 & 0x400) && lbl_803CA870[0xC]);
     const bool script = demo();
     if (!target && !script) gFreeFrame = gFrame;
+    static float camWas[3];
+    if (const Cam* c = mapCam();
+        c && std::fabs(c->toYaw - camWas[0]) + std::fabs(c->toTilt - camWas[1]) + std::fabs(c->toDist - camWas[2]) > 0.05f) {
+        camWas[0] = c->toYaw, camWas[1] = c->toTilt, camWas[2] = c->toDist;   /* turned, tilted, zoomed */
+        gFollowFrame = gFrame;
+    }
     if (gByMouse && gFrame - gFollowFrame <= 60) gMoveSerial++;   /* the map slides under the pointer (the camera eases out for about a second) */
     if (!gEnabled || gFrame - gCamFrame > 3 || script) return 0;
     int tx, ty;
@@ -880,7 +1004,16 @@ int fe10_mouse_cursor(float cx, float cy, float* x, float* y) {
    move it here. held = the game's pad bits held now */
 void fe10_mouse_cursor_after(int held) {
     std::lock_guard lk{gM};
-    const bool pan = gFreeFrame == gFrame && (gPanX != 0 || gPanY != 0);
+    const bool free = gFreeFrame == gFrame, drag = free && gMid == kMidDrag;
+    const float px = std::clamp(gPanX + (gEnabled && gEdge ? gEdgeX : 0.f), -1.f, 1.f);
+    const float py = std::clamp(gPanY + (gEnabled && gEdge ? gEdgeY : 0.f), -1.f, 1.f);
+    const bool keys = free && (px != 0 || py != 0);
+    Cam* cam = mapCam();
+    constexpr int kDrag = 2000000;   /* frames: until the button is let go */
+    if (drag && !(gAnchor.on && gAnchor.until > gFrame + kDrag / 2) && !anchor(gMidU, gMidV, kDrag)) gMid = kMidOff;
+    if (gAnchor.on && (keys || !free || (gMid == kMidDrag ? false : gFrame > gAnchor.until || gU != gAnchor.u || gV != gAnchor.v)))
+        gAnchor.on = false;
+    const bool pan = keys || gAnchor.on;
     if (!gOwn && !pan) return;
     float* tgt = (float*)(lbl_803CAB38 + 0x93C);
     float cx = *(float*)(lbl_803CAB38 + 0x944), cy = *(float*)(lbl_803CAB38 + 0x948);
@@ -893,18 +1026,28 @@ void fe10_mouse_cursor_after(int held) {
         if (!gPanned && gTrace) fprintf(stderr, "fe10: camera keys from %.1f,%.1f (frame %d)\n", gCam[0], gCam[1], gFrame);
         gPanned = true;
         gFollowFrame = gFrame;
-        /* as fast as the stick moves the cursor, turned with the camera as rH fn_80131DE4 does */
-        const float yaw = -*(const float*)((const uint8_t*)fn_8000F470() + 0x108) * 0.017453292f;
-        const char* sp = fe10_setting("input.camera_speed", "fast");   /* normal = the stick's cursor speed */
-        const float speed = !strcmp(sp, "slow") ? 0.6f : !strcmp(sp, "normal") ? 1.f : 1.6f;
-        const float k = speed * 0.22f / std::max(1.f, std::sqrt(gPanX * gPanX + gPanY * gPanY));
+        float gx, gy;
+        if (keys) {
+            /* as fast on the picture as the stick moves the cursor, turned with the camera as rH fn_80131DE4 does */
+            const float yaw = -*(const float*)((const uint8_t*)fn_8000F470() + 0x108) * 0.017453292f;
+            const char* sp = fe10_setting("input.camera_speed", "fast");
+            const float speed = !strcmp(sp, "slow") ? 0.6f : !strcmp(sp, "normal") ? 1.f : 1.6f;
+            float lo = 0.f, hi = 0.f;
+            if (cam) camSteps(cam, lo, hi);
+            const float far = lo > 0.f ? std::clamp(cam->dist / lo, 0.7f, 4.f) : 1.f;
+            const float k = speed * far * 0.22f / std::max(1.f, std::sqrt(px * px + py * py));
+            gCam[0] += k * (std::cos(yaw) * px - std::sin(yaw) * py);
+            gCam[1] -= k * (std::sin(yaw) * px + std::cos(yaw) * py);
+        } else if (cam && gFrame - gCamFrame <= 3 && ground(gU, gV, gAnchor.z, gx, gy)) {
+            gCam[0] = cam->at[0] + std::clamp(gAnchor.x - gx, -4.f, 4.f);
+            gCam[1] = cam->at[1] + std::clamp(gAnchor.y - gy, -4.f, 4.f);
+        }
         const signed char* b = (const signed char*)lbl_803EC898 + 8;   /* x0 y0 x1 y1 */
-        gCam[0] += k * (std::cos(yaw) * gPanX - std::sin(yaw) * gPanY);
-        gCam[1] -= k * (std::sin(yaw) * gPanX + std::cos(yaw) * gPanY);
         gCam[0] = std::clamp(gCam[0], (float)b[0], std::max((float)b[0], b[2] - 0.01f));
         gCam[1] = std::clamp(gCam[1], (float)b[1], std::max((float)b[1], b[3] - 0.01f));
         fn_80062230(lbl_803CAB38, gCam[0], gCam[1]);
         gCam[2] = tgt[4];
+        if (!keys && cam) cam->at[0] = gCam[0], cam->at[1] = gCam[1];   /* in the hand: no gliding */
     }
     float sx, sy, d;
     bool seen = false;   /* the cursor is on the picture */
@@ -913,7 +1056,7 @@ void fe10_mouse_cursor_after(int held) {
         project(cx, cy, fn_801146A8(lbl_803EC898, ix, iy, 0), sx, sy, d)) {
         float u = sx / gFbW, v = sy / gFbH;
         seen = u >= 0 && u <= 1 && v >= 0 && v <= 1;
-        const float k = gPanned ? 0.f : 0.12f;   /* tiles per frame */
+        const float k = gPanned || gEdge ? 0.f : 0.12f;   /* tiles per frame; with edge scrolling the pointer does it */
         float dx = cx - gCam[0], dy = cy - gCam[1];
         if ((u < 0.12f && dx < 0) || (u > 0.88f && dx > 0)) gCam[0] += dx < -k ? -k : dx > k ? k : dx;
         if ((v < 0.18f && dy < 0) || (v > 0.82f && dy > 0)) gCam[1] += dy < -k ? -k : dy > k ? k : dy;
@@ -930,6 +1073,27 @@ void fe10_mouse_cursor_after(int held) {
 
 /* input.cpp: the camera keys, every pad read */
 void fe10_mouse_pan(float x, float y) { std::lock_guard lk{gM}; gPanX = x, gPanY = y; }
+/* the map camera nearer (d < 0) or further away; 1 = one notch of the wheel. The game's own
+   distances (camera mode button) are eight notches apart */
+void fe10_mouse_zoom(float d) {
+    std::lock_guard lk{gM};
+    Cam* c = mapCam();
+    if (!c || d == 0 || gFrame - gHookFrame > 3) return;
+    float lo, hi;
+    camSteps(c, lo, hi);
+    if (!(lo > 0.f) || hi <= lo) return;
+    const float to = std::clamp(c->toDist + d * (hi - lo) / 8.f, lo * 0.7f, hi * 1.2f);
+    if (to == c->toDist) return;
+    if (gTrace) fprintf(stderr, "fe10: zoom %.2f -> %.2f (own steps %.2f..%.2f, frame %d)\n", c->toDist, to, lo, hi, gFrame);
+    c->toDist = to;
+    fn_8012F58C(c);   /* where the camera mode button goes on from */
+    if (gByMouse && gMid != kMidDrag) {
+        if (gAnchor.on) gAnchor.until = gFrame + 40;
+        else anchor(gU, gV, 40);
+    }
+}
+/* the map cursor is there, free or choosing a target: the camera can be zoomed */
+int fe10_mouse_map_shown(void) { std::lock_guard lk{gM}; return gFrame - gHookFrame <= 3 && !demo(); }
 /* the player is moving the map cursor: the camera keys are the camera's */
 int fe10_mouse_map_free(void) { std::lock_guard lk{gM}; return gFrame - gFreeFrame <= 3; }
 
@@ -977,6 +1141,14 @@ void fe10_mouse_menu_miss(void) {
 /* mod menu page "Controls" */
 int fe10_mouse_enabled(void) { std::lock_guard lk{gM}; load(); return gEnabled; }
 int fe10_mouse_hover(void) { std::lock_guard lk{gM}; load(); return gHover; }
+int fe10_mouse_edge_on(void) { std::lock_guard lk{gM}; load(); return gEdge; }
+void fe10_mouse_edge_set(int on) {
+    std::lock_guard lk{gM};
+    load();
+    gEdge = on != 0;
+    fe10_setting_set("input.mouse_edge", gEdge ? "on" : "off");
+    fe10_settings_save();
+}
 void fe10_mouse_set(int enabled, int hover) {
     std::lock_guard lk{gM};
     load();

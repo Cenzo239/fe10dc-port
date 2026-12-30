@@ -42,10 +42,11 @@ enum {
                            game's second stick (Wii B + d-pad on the remote), analogue on a stick */
     FE10_ACT_CAM_MODE,  /* map camera mode (Wii B + A on the remote) */
     FE10_ACT_STATUS,    /* unit status / help in one press: the game's Wii B + 1 */
-    FE10_ACT_PAN_UP, FE10_ACT_PAN_DOWN, FE10_ACT_PAN_LEFT, FE10_ACT_PAN_RIGHT,   /* arrow keys: move
+    FE10_ACT_PAN_UP, FE10_ACT_PAN_DOWN, FE10_ACT_PAN_LEFT, FE10_ACT_PAN_RIGHT,   /* WASD: move
                            the camera over the map; the screen directions everywhere else */
     FE10_ACT_CHECKPOINT_SAVE, FE10_ACT_CHECKPOINT_LOAD,   /* shortcuts of checkpointmenu.cpp */
-    FE10_ACT_COUNT
+    FE10_ACT_ZOOM_IN, FE10_ACT_ZOOM_OUT,   /* map camera distance */
+    FE10_ACT_COUNT   /* at most 32 (masks) */
 };
 
 /* ---- shared action set (any thread) ---- */
@@ -88,6 +89,13 @@ void fe10_input_reload(void);            /* re-read settings.ini [input] / turbo
 /* ---- mouse pointing (mouse.cpp): map tiles and map menus ---- */
 void fe10_mouse_motion(float x, float y, float winW, float winH);   /* main thread, window points */
 int fe10_mouse_left(int down, float x, float y, float winW, float winH); /* 1 = mouse.cpp owns the button */
+int fe10_mouse_middle(int down, float x, float y, float winW, float winH); /* 1 = mouse.cpp owns the button (drags the map) */
+int fe10_mouse_middle_held(void);       /* game thread: "Mouse Middle" as the bindings see it */
+void fe10_mouse_edge(float x, float y); /* game thread: the pointer at the edge of the window, right / up, -1..1 */
+int fe10_mouse_edge_on(void);           /* [input] mouse_edge */
+void fe10_mouse_edge_set(int on);
+void fe10_mouse_zoom(float notches);    /* game thread: map camera, < 0 nearer */
+int fe10_mouse_map_shown(void);         /* 1 while the map cursor is there, free or choosing a target */
 int fe10_mouse_left_held(void);         /* game thread: "Mouse Left" as the bindings see it */
 void fe10_mouse_frame(void);            /* game thread, once per frame */
 int fe10_mouse_enabled(void);           /* settings.ini [input] mouse */

@@ -720,7 +720,7 @@ void rowsMain(GRows& r) {
     if (!fe10_modbuild_rebuild(nullptr).empty()) r.back().names = {"Rebuild"};
     sec(4, "Turbo, the speed of battles, enemy phases and level-ups, instant text and auto-advance.");
     sec(5, "Undo your last actions on the map, or save any moment of your turn and load it again later.");
-    sec(7, "Change keys and buttons, arrow keys for the camera or the cursor, mouse.");
+    sec(7, "Change keys and buttons, camera keys, camera speed, mouse.");
     sec(6, "How level-ups decide stat gains.");
 #if !defined(FE10_IOS)
     const std::string update = fe10_update_value();

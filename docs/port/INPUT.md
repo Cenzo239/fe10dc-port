@@ -131,22 +131,35 @@ The same layout as the Path of Radiance port. `kActs` in input.cpp is the table.
 
 | Keys | Control | Wii Remote (sideways) |
 |---|---|---|
-| W A S D | cursor, menus | d-pad |
-| X, Space, Return, Keypad Enter, left click | confirm | 2 |
-| Z, Backspace, Escape, right click | back | 1 |
-| arrow keys | map camera; directions everywhere else | |
-| C | next unit | B + 2 |
-| E | unit status, help | B + 1 |
-| M | map menu | A |
+| W A S D | map camera; directions everywhere else | |
+| arrow keys | cursor, menus | d-pad |
+| Space, Return, Keypad Enter, left click | confirm | 2 |
+| Escape, Backspace, right click | back | 1 |
+| wheel, = and - | zoom on the map; the wheel is up/down in lists | |
+| Q E, Page Up / Page Down | turn / tilt the camera | B + d-pad |
+| Z | the game's own camera distances | B + A |
+| Tab, mouse button 4 | next unit | B + 2 |
+| C, middle click | unit status, help | B + 1 |
+| M, mouse button 5 | map menu | A |
 | V | danger zone (tapped alone) | B |
 | P | conditions on the map, skip | + |
 | 3 | mod menu in the file menu | - |
-| Q | camera mode | B + A |
-| J L I K | turn / tilt the camera | B + d-pad |
-| R / Tab / F1 / F2 / F11 | rewind / turbo / mod menu / HD textures on/off / fullscreen | |
+| R / F / F1 / F2 / F11 | rewind / turbo / mod menu / HD textures on/off / fullscreen | |
 | F5 / F9 | save a checkpoint / load the newest ([CHECKPOINTS.md](CHECKPOINTS.md)); no controller button by default | |
 
-The mouse wheel is up/down as before, the controller defaults did not change.
+The layout is the one KronoFox made for the Path of Radiance port (since 2026-12-30; before that WASD
+was the cursor and the arrow keys the camera). "Camera keys (map)" on the Controls page exchanges the
+two sets in settings.ini, or switches the camera keys off. The controller defaults did not change.
+
+**Mouse camera** (mouse.cpp; not run in the game yet, 2026-12-30):
+
+- **Zoom** (`fe10_mouse_zoom`): moves the target distance of the game's camera (`fn_8012FCD0()` +0x0C)
+  between 0.7 x its nearest and 1.2 x its furthest own distance, an eighth of the range per notch. The
+  ground under the pointer stays there. Small steps of a touchpad add up to notches.
+- **Edges** (`[input] mouse_edge = on|off`, "Scroll at the edges"): the pointer at the edge of the
+  window moves the map, only with the focus and while the mouse was used last. In fullscreen the
+  pointer is kept on the screen while a map is played.
+- **Middle button**: held and moved it drags the map; a click, or holding it still, is its binding's.
 
 The Wii Remote's Home button has no action (removed 2026-12-27): its menu belongs to the Wii and does
 nothing here. A `key.home` or `pad.home` line in an older settings.ini is ignored.
@@ -155,14 +168,14 @@ nothing here. A `key.home` or `pad.home` line in an older settings.ini is ignore
   Cmd+Return, on Windows and Linux also Alt+Return. Return pressed with Cmd or Alt never confirms in the
   game, also when Cmd or Alt is let go first (key repeats are ignored, only a new press counts).
 - **Camera keys** (`pan_up pan_down pan_left pan_right`): while the player moves the map cursor (free or
-  for a move target) they move the camera target (GameData +0x93C/+0x940) by 0.22 tiles per frame
+  for a move target) they move the camera target (GameData +0x93C/+0x940) by 0.22 tiles per frame, more when zoomed out
   (`input.camera_speed`: slow x0.6, normal x1, fast x1.6; fast unless chosen, menu "Camera speed"),
   turned by the camera's yaw and kept on the map (`fe10_mouse_pan`, mouse.cpp). In menus, target choice
   and everywhere else they are the directions; one held from the map into a menu does nothing there until
   it is pressed again. The cursor stays where it is. The game gets the camera back when the cursor moves
   to another tile or the game moves the camera itself; a game button pressed while the cursor is
   outside the picture brings the view back to it. If the mouse placed the cursor last, the cursor
-  follows the tile under the resting pointer. `[input] arrows = camera|cursor` ("Arrow keys (map)" on
+  follows the tile under the resting pointer. `[input] arrows = camera|cursor` ("Camera keys (map)" on
   the Controls page): with `cursor` they are always the directions.
 - **Changing controls**: Mod menu > Controls > Button Bindings lists every control with its inputs.
   Confirm opens "Change Control": Confirm on an input removes it, "Add a key or button" takes the next key,
@@ -174,13 +187,14 @@ nothing here. A `key.home` or `pad.home` line in an older settings.ini is ignore
   player's keyboard layout, settings.ini stores the position (SDL scancode names). If settings.ini
   cannot be written the page says that the change lasts until the game quits. The Advanced View has the
   same as a table.
-- **Settings from before** (no `[input] layout = 2`): if every key line is an old default, the keys become
-  the new ones and the old file is kept as `settings.ini.old`; if one is the player's own, all keys stay
-  as they were (missing lines get the old defaults) and Escape is added to Back if it is free.
-  With `layout = 2`, a missing line means the default without the inputs other lines use, and an empty
-  line means no input.
-- Tests: `FE10_INPUT_SIM="2900:Right:60;3050:D:4"` from prologue_pp1 with `FE10_TRACE_MOUSE=1` (camera target,
-  cursor, "camera keys from", "camera back to the cursor"). Capture works with `FE10_INPUT_SIM` too:
+- **Settings from before** (no `[input] layout = 3`): if every key line is a default of the file's own
+  layout (2, or 1 without the line), the keys become the new ones; if one is the player's own, all keys
+  stay as they were, zoom gets its inputs if they are free, and Escape is added to Back if it is free.
+  The old file is kept as `settings.ini.old`. With `layout = 3`, a missing line means the default without
+  the inputs other lines use, and an empty line means no input.
+- Tests: `FE10_INPUT_SIM="2900:D:60;3050:Right:4"` from prologue_pp1 with `FE10_TRACE_MOUSE=1` (camera target,
+  cursor, "camera keys from", "camera back to the cursor", "zoom"). Zoom: `"2900:Wheel Up:1"`; drag:
+  `FE10_MOUSE_SIM="2900:0.5,0.5:m;2910:0.6,0.5;2940:0.6,0.5:r"`. Capture works with `FE10_INPUT_SIM` too:
   `"2900:F1:4;2960:Return:4;3000:Return:4;3040:K:4"` with `FE10_MENU_PAGE="Button Bindings"` adds K to
   Confirm.
 
