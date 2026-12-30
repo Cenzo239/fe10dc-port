@@ -1,0 +1,18 @@
+diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
+index b96775b..9fc70bd 100644
+--- a/lib/webgpu/gpu.cpp
++++ b/lib/webgpu/gpu.cpp
+@@ -899,7 +899,12 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+       const auto feature = supportedFeatures.features[i];
+       if (feature == wgpu::FeatureName::CoreFeaturesAndLimits || feature == wgpu::FeatureName::TextureCompressionBC ||
+           feature == wgpu::FeatureName::TextureCompressionASTC ||
+-          feature == wgpu::FeatureName::TextureComponentSwizzle || feature == wgpu::FeatureName::DualSourceBlending) {
++          feature == wgpu::FeatureName::TextureComponentSwizzle || feature == wgpu::FeatureName::DualSourceBlending ||
++          // The game's thread, the render worker and the pipeline threads all call the device. On D3D12 Dawn's
++          // sampler cache is not protected against that, so Dawn locks the device there. On Vulkan and Metal
++          // creating and freeing bind groups is protected without it.
++          (feature == wgpu::FeatureName::ImplicitDeviceSynchronization &&
++           g_backendType == wgpu::BackendType::D3D12)) {
+         if (feature == wgpu::FeatureName::CoreFeaturesAndLimits) {
+           g_hasCoreFeatures = true;
+         } else if (feature == wgpu::FeatureName::TextureCompressionBC) {
