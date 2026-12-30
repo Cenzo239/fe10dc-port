@@ -26,6 +26,8 @@ FACES = {"sans": "LibertinusSans-Bold.otf", "serif": "texgyrepagella-bold.otf", 
          "banner": "texgyreschola-bolditalic.otf"}
 INSTEAD = {"rounded": "sans", "helvnm": "sans", "helvb": "sans", "avenird": "sans", "palab": "serif", "palabi": "serifi", "baskbi": "banner"}
 
+BANNER = 35.8, .92      # the middle of what the 33 letters give one by one
+
 
 def main():
     files, fonts = sys.argv[1:3]
@@ -69,7 +71,10 @@ def main():
         for (x, _, own), (a0, f0, bb) in zip(parts, targets):
             st = dict(text=x, outline=s.get("outline", 0), shadow=s.get("shadow"), font=INSTEAD[own or fk])
             # dark letters have a light edge one pixel wide (too faint for the fit to find its width)
-            q, e = t.fit_line(st, a0, f0, bb, dict(sx=1., sy=1.) if s.get("fill") == "dark" else None)
+            fix = dict(sx=1., sy=1.) if s.get("fill") == "dark" else None
+            if name.startswith("yme"):      # the letters of a banner: one size and width, or they differ in weight
+                fix = dict(size=BANNER[0] * t.S, xs=BANNER[1])
+            q, e = t.fit_line(st, a0, f0, bb, fix)
             fits.append((st, q))
         if s.get("uniform"):
             idx = [i for i, x in enumerate(parts) if len(x[0]) == 1]
