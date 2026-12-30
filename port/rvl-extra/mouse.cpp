@@ -793,6 +793,15 @@ int fe10_mouse_point(float* x, float* y, const float* m) {
     return click ? 2 : 1;
 }
 
+/* where the mouse is in that space, whether it moved or not; 0 = not used */
+int fe10_mouse_where(float* x, float* y) {
+    std::lock_guard lk{gM};
+    if (!gEnabled || demo() || gU < 0) return 0;
+    gUsedSerial = gMoveSerial;
+    *x = gU * 608.f, *y = gV * 448.f;
+    return 1;
+}
+
 /* main thread: a wheel notch (d > 0 up). Lists, menus, the next unit on the status screen:
    one d-pad step. Not on the map with cursor control (it would move the map cursor). */
 void fe10_mouse_wheel(int d) {

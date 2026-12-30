@@ -18,6 +18,7 @@
 #include "fe10/stathelp.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -31,7 +32,7 @@ extern uint8_t lbl_803C8E80[];   /* battle: the unit shown, a copy with what is 
 char* fn_800D0864(const char* id);
 int fn_800CA3DC(const char* s, int n, float scale);
 void fn_800CB3A8(float scale, float angle, int16_t x, int16_t y, uint8_t col, int d, int e, const char* fmt, ...);
-char* fn_8010F628(void* itemData);      /* its name */
+char* fn_80110F08(void* slot);      /* its name */
 int16_t fn_8012386C(void* u);   /* strength */
 int16_t fn_80123998(void* u);   /* magic */
 int16_t fn_80123AC4(void* u);   /* skill */
@@ -50,9 +51,25 @@ uint8_t fn_80110EB0(void* slot);
 int fn_80110758(uint32_t kind);    /* magic */
 float fn_80127868(void* u);        /* biorhythm */
 void fn_80107864(void* out, void* skills, float bio);
+int fn_8011B77C(void* skills, void* id);
+void* fn_801116B8(void* slot);         /* an item's flags */
+void fn_8002FC64(void* unit, void* bonus, int force);           /* support; +4 attack, defense, hit, avoid */
+void fn_80119424(void* bonus, uint32_t affinity, uint32_t map);   /* the unit's affinity in this chapter */
+int8_t fn_80112CD4(void* u, int k);   /* bond, beside the partner */
+int fn_80124BC0(void* u, void* o);    /* enemies with Daunt nearby */
+void* fn_80127B68(void* u);           /* the commander */
+int16_t fn_8010EF98(int);
+int fn_801C61F4(void* page, int i);   /* the page has this value */
+extern uint8_t lbl_8038A038[];        /* status screen: the hand's places, x, y (big-endian) */
+int fe10_mouse_point(float* x, float* y, const float* m);
+int fe10_mouse_where(float* x, float* y);
+int fe10_input_mouse_last(void);
+extern uint8_t lbl_803CAB38[];        /* chapter; +0x92 its affinity */
+extern void *lbl_804CA584, *lbl_804CA5D8, *lbl_804CA5D4, *lbl_804CA5D0, *lbl_804CA5CC, *lbl_804CA5C8, *lbl_804CA638, *lbl_804CA634;
 }
 
 namespace {
+constexpr float kHandRow = 12;   /* the hand's place -> the middle of its row */
 uint8_t* gUnit;       /* the status screen's */
 std::string gText;
 
@@ -89,7 +106,10 @@ std::string statText(const char* k) {
     const uint8_t* const job = ptr(u + 0xF0);
     if (!job) return "";
     const int str = fn_8012386C(u), mag = fn_80123998(u), skl = fn_80123AC4(u), spd = fn_80123BF0(u), lck = fn_80123D1C(u);
-    auto most = [&](int i) { return "\nHighest in this class: " + num((int8_t)job[0x104 + i]); };
+    auto most = [&](int i, int now) {
+        const int top = (int8_t)job[0x104 + i];
+        return "\nHighest in this class: " + num(top) + (now > top ? " (now +" + num(now - top) + " by a bonus)" : "");
+    };
 
     /* the page's own numbers, if they are this unit's */
     uint8_t* const b = lbl_803C8E80;
@@ -97,20 +117,43 @@ std::string statText(const char* k) {
     uint8_t* const slot = b + 0x3F4;
     uint8_t* const w = known && (int8_t)b[0x47C] > 0 && !b[0x47D] ? ptr(slot) : nullptr;
     uint8_t* const base = known ? ptr(b + 0x41C) : nullptr;
-    const std::string wn = w ? fn_8010F628(w) : "", bn = base ? fn_8010F628(base) : "";
+    const std::string wn = w ? fn_80110F08(slot) : "", bn = base ? fn_80110F08(b + 0x41C) : "";
     const bool magic = w && fn_80110758(w[0x13]);
     const int wt = base ? fn_80110EB0(b + 0x41C) : 0, slow = std::max(0, wt - str), as = std::max(0, spd - slow);
     int8_t bio[8] = {};
     fn_80107864(bio, u + 0x12C, fn_80127868(u));
 
+    /* what the game adds from outside: fn_8002FAB0, fn_8002FB78, the end of fn_8002F220 */
+    int8_t sup[10] = {}, aff[10] = {};
+    int lead = 0, daunt = 0, bond = 0, critSkill = 0, alert = 0, insight = 0;
+    if (known) {
+        fn_8002FC64(b, sup, 0);
+        const int8_t own = (int8_t)b[0x118];
+        fn_80119424(aff, own == -1 ? ptr(b + 0xEC)[0xE1] : (uint8_t)own, lbl_803CAB38[0x92]);
+        auto has = [&](void* id) { return fn_8011B77C(b + 0x12C, id); };
+        if (const int c = has(lbl_804CA584)) critSkill += fn_8010EF98(c);
+        critSkill += (has(lbl_804CA5D8) ? 25 : 0) + (has(lbl_804CA5D4) ? 20 : 0) + (has(lbl_804CA5D0) ? 15 : 0) +
+                     (has(lbl_804CA5CC) ? 10 : 0) + (has(lbl_804CA5C8) ? 5 : 0);
+        if (!(rd<uint32_t>(b + 0x108) & 0x800)) {
+            if (void* on = ptr(b + 0x3F0)) bond = fn_80112CD4(on, 0);
+            alert = has(lbl_804CA638) ? 20 : 0, insight = has(lbl_804CA634) ? 20 : 0;
+            daunt = 5 * std::max(0, fn_80124BC0(b, nullptr));
+            const uint8_t* const side = ptr(b + 0xF4);
+            if (side && side[8] != 5 && side[8] != 6)
+                if (uint8_t* c = (uint8_t*)fn_80127B68(b)) lead = 5 * (int8_t)ptr(c + 0xEC)[0x21];
+        }
+    }
+    const uint64_t kind = w ? *(fe10_wii_u64*)fn_801116B8(slot) : 0;
+    const bool fixed = (kind & 0x4000) || (w && w[0x12] == 0xD);   /* a crossbow: no strength */
+
     if (is(k, {"STR"})) {
         std::string t = "Adds to attack with weapons\nCarries weapons up to weight " + num(str);
         if (slow) return t + "\n" + bn + " weighs " + num(wt) + ": attack speed -" + num(slow);
-        return t + most(1);
+        return t + most(1, str);
     }
-    if (is(k, {"MPOW", "MAG"})) return "Adds to attack with magic" + most(2);
-    if (is(k, {"TECH", "SKILL"})) return "Hit " + plus(2 * skl) + ", critical " + plus(skl / 2) + "\nMakes skills work more often" + most(3);
-    if (is(k, {"QUICK", "SPD"})) return "Attack speed " + num(as) + ", avoid " + plus(2 * as) + most(4);
+    if (is(k, {"MPOW", "MAG"})) return "Adds to attack with magic" + most(2, mag);
+    if (is(k, {"TECH", "SKILL"})) return "Hit " + plus(2 * skl) + ", critical " + plus(skl / 2) + "\nMakes skills work more often" + most(3, skl);
+    if (is(k, {"QUICK", "SPD"})) return "Attack speed " + num(as) + ", avoid " + plus(2 * as) + most(4, spd);
     if (is(k, {"ATSPD"}) && known) {
         const int v = rd<int16_t>(b + 0x44C);
         std::string t = slow ? "Attack speed " + num(v) + " = Speed " + num(spd) + " - " + num(slow) + " (weapon " + num(wt) + ", Str " + num(str) + ")"
@@ -118,32 +161,44 @@ std::string statText(const char* k) {
         if (v >= 4) t += "\nStrikes twice against " + num(v - 4) + " or less";
         return t + "\nStruck twice by " + num(v + 4) + " or more";
     }
-    if (is(k, {"LUCK"})) return "Hit " + plus(lck) + ", avoid " + plus(lck) + ", dodge " + plus(lck) + most(5);
-    if (is(k, {"DEF"})) return "Damage from weapons -" + num(fn_80123DC4(u)) + most(6);
-    if (is(k, {"MDEF", "RES"})) return "Damage from magic -" + num(fn_80123EF0(u)) + most(7);
+    if (is(k, {"LUCK"})) return "Hit " + plus(lck) + ", avoid " + plus(lck) + ", dodge " + plus(lck) + most(5, lck);
+    /* terrain and support help too, the page shows the value without them */
+    auto shield = [&](const char* what, int v, int terrain, int i) {
+        const int land = known ? (int8_t)b[terrain] : 0, more = sup[5] + aff[5];
+        const int guard = known && terrain == 0x464 && rd<uint16_t>(b + 0x110) & 1 ? 10 : 0;
+        std::string t = what + num(v + land + more + guard);
+        if (land || more || guard) t += " = " + num(v) + (land ? " + terrain " + num(land) : "") + (more ? " + support " + num(more) : "") + (guard ? " + guard 10" : "");
+        return t + most(i, v);
+    };
+    if (is(k, {"DEF"})) return shield("Damage from weapons -", fn_80123DC4(u), 0x464, 6);
+    if (is(k, {"MDEF", "RES"})) return shield("Damage from magic -", fn_80123EF0(u), 0x465, 7);
     if (is(k, {"ATK"}) && w)
-        return sum("Attack", rd<int16_t>(b + 0x448), {{magic ? "Magic" : "Strength", magic ? mag : str, true}, {wn, fn_80110DA8(slot), true}}) +
+        return sum("Attack", rd<int16_t>(b + 0x448), {{magic ? "Magic" : "Strength", fixed ? 0 : magic ? mag : str, !fixed}, {wn, fn_80110DA8(slot), true}, {"support", sup[4], false}, {"affinity", aff[4], false}}) +
+               (fixed ? "\nStrength does not count for this weapon" : "") +
                "\nDamage = attack - enemy " + (magic ? "resistance" : "defense");
     if (is(k, {"HIT"}) && w)
-        return sum("Hit", rd<int16_t>(b + 0x44E), {{wn, fn_80110E00(slot), true}, {"Skill", skl, true, 2}, {"Luck", lck, true}, {"biorhythm", bio[2], false}}) +
+        return sum("Hit", rd<int16_t>(b + 0x44E), {{wn, fn_80110E00(slot), true}, {"Skill", skl, true, 2}, {"Luck", lck, true}, {"biorhythm", bio[2], false}, {"support", sup[6], false}, {"affinity", aff[6], false}, {"commander", lead, false}, {"skill", insight, false}, {"Daunt", -daunt, false}}) +
                "\nChance = hit - enemy avoid";
     if (is(k, {"AVO"}) && known) {
         const int v = rd<int16_t>(b + 0x450);
-        return sum("Avoid", v, {{"attack speed", as, true, 2}, {"Luck", lck, true}, {"terrain", (int8_t)b[0x466], false}, {"biorhythm", bio[3], false}}) +
+        if (rd<uint16_t>(b + 0x110) >> 7 & 7) return "Avoid " + num(v) + ": this condition makes dodging hard";
+        return sum("Avoid", v, {{"attack speed", as, true, 2}, {"Luck", lck, true}, {"terrain", (int8_t)b[0x466], false}, {"biorhythm", bio[3], false}, {"support", sup[7], false}, {"affinity", aff[7], false}, {"commander", lead, false}, {"skill", alert, false}}) +
                "\nEnemy's chance = their hit - " + num(v);
     }
+    if (is(k, {"CRIT"}) && w && kind & 0x8000 && !rd<int16_t>(b + 0x454)) return "Critical 0: this weapon has no critical hits";
     if (is(k, {"CRIT"}) && w)
-        return sum("Critical", rd<int16_t>(b + 0x454), {{wn, fn_80110E58(slot), true}, {"half of Skill", skl / 2, true}, {"biorhythm", bio[4], false}}) +
+        return sum("Critical", rd<int16_t>(b + 0x454), {{wn, fn_80110E58(slot), true}, {"half of Skill", skl / 2, true}, {"biorhythm", bio[4], false}, {"skill", critSkill, false}, {"bond", bond, false}, {"Daunt", -daunt, false}}) +
                "\nChance = critical - enemy dodge\nDamage x 3";
     if (is(k, {"CAVO", "CRIAVO"}) && known) {
         const int v = rd<int16_t>(b + 0x456);
-        return sum("Dodge", v, {{"Luck", lck, true}}) + "\nEnemy's critical chance = theirs - " + num(v);
+        return sum("Dodge", v, {{"Luck", lck, true}, {"skill", alert, false}}) + "\nEnemy's critical chance = theirs - " + num(v);
     }
     if (is(k, {"EX", "EXP"})) {
         const int ex = fn_80126B0C(u), lv = (int8_t)u[0xFE];
-        return ex >= 100 || lv >= 20 ? "" : "Level " + num(lv + 1) + " in " + num(100 - ex) + " more";
+        if (ex >= 100) return "";
+        return (lv < 20 ? "Level " + num(lv + 1) : std::string("Next level")) + " in " + num(100 - ex) + " more";
     }
-    if (is(k, {"BIO", "BIORHYTHM"})) return "Now: hit " + plus(bio[2]) + ", avoid " + plus(bio[3]) + (bio[4] ? ", critical " + plus(bio[4]) : "") + "\nChanges a little every turn";
+    if (is(k, {"BIO", "BIORHYTHM"})) return "Now: hit " + plus(bio[2]) + ", avoid " + plus(bio[3]) + (bio[4] ? ", critical " + plus(bio[4]) : "") + (bio[5] ? "\nChance of skills " + plus(bio[5]) : "") + "\nChanges every turn on the map";
     return "";
 }
 
@@ -188,6 +243,27 @@ const char* fe10_stathelp_text(const char* id) {
     if (!gText.empty() && !fit(gText)) gText.clear();
     if (getenv("FE10_TRACE_HELP")) fprintf(stderr, "fe10-help: %s: %s\n", id, gText.empty() ? "(the game's)" : gText.c_str());
     return gText.empty() ? nullptr : gText.c_str();
+}
+
+/* fn_801BD070, fn_801BCD90: the value of the page the mouse is on, -1 = none. moved: only for a new
+   position or a click. The hand's places lie at the left of the values, 27 for each page. */
+int fe10_stathelp_point(void* page, int moved) {
+    float x = 0, y = 0;
+    if (!(moved ? fe10_mouse_point(&x, &y, nullptr) : fe10_input_mouse_last() && fe10_mouse_where(&x, &y))) return -1;
+    const uint8_t* const d = (const uint8_t*)page;
+    int best = -1;
+    float least = 1e9f;
+    for (int i = 0; i < 27; i++) {
+        const uint8_t* const e = lbl_8038A038 + ((int8_t)d[0x0A] * 27 + i) * 0x14;
+        const float ex = *(const FE10_BEF32*)e, ey = *(const FE10_BEF32*)(e + 4);
+        const float right = x - ex, down = std::fabs(y - (ey + kHandRow));
+        if ((!ex && !ey) || right < -8 || right > 320 || !fn_801C61F4(page, i)) continue;
+        const uint8_t* const id = ptr(e + 0x10);
+        if (id && !strcmp((const char*)id, "MH_BIO") && y > ey && y < 420) return i;   /* the whole curve */
+        if (down > 18) continue;
+        if (const float far = right + 8 * down; far < least) least = far, best = i;
+    }
+    return best;
 }
 
 /* fn_801C5874: under the state of the biorhythm, centred on x */

@@ -225,10 +225,21 @@ void fn_801BCB08(BProc* p) {
     if (p->x3C) p->x3C(p->x40);
 }
 
+#if TARGET_PC
+int fe10_stathelp_point(void* page, int moved);
+#endif
 void fn_801BD070(BProc* p) {
     BData* d = p->d;
     u32 r = lbl_804CB5B8->rep();
     u32 h = lbl_804CB5B8->held();
+#if TARGET_PC   /* port/rvl-extra/stathelp.cpp: the help follows the mouse */
+    int m = fe10_stathelp_point(d, 1);
+    if (m >= 0 && m != d->sel) {
+        d->sel = m;
+        fn_801C63F0(d, &lbl_8038A038[d->page].e[m]);
+        fn_80253EE4(lbl_8036E118 + 0x2A2, 0.0f);
+    }
+#endif
     if (h & 0x800 || h & 0x2000) {
         fn_80083DC4(p, 0);
         fn_801A1CFC(lbl_8041EB20);
@@ -281,6 +292,12 @@ void fn_801BCD90(BProc* p) {
             while (fn_801C61F4(d, d->sel) == 0) {
                 d->sel = lbl_8038A038[d->page].e[d->sel].x0C;
             }
+#if TARGET_PC
+            {
+                int m = fe10_stathelp_point(d, 0);
+                if (m >= 0) d->sel = m;
+            }
+#endif
             e = &lbl_8038A038[d->page].e[d->sel];
             fn_801A1AC4(lbl_8041EB20, p, lbl_8036E118 + 0x8D, e->x, e->y);
             fn_801C63F0(d, e);
