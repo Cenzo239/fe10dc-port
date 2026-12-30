@@ -160,6 +160,19 @@ two sets in settings.ini, or switches the camera keys off. The controller defaul
   window moves the map, only with the focus and while the mouse was used last. In fullscreen the
   pointer is kept on the screen while a map is played.
 - **Middle button**: held and moved it drags the map; a click, or holding it still, is its binding's.
+- **Unit commands** (unitmenu.cpp, `[input] unit_menu = beside|game`): with the mouse a selected unit's
+  commands stand beside it at once, while its squares stay clickable. The entries of the unit menu
+  (`lbl_803CAA20`) say themselves whether they are there; the map's work layers and the target list are
+  put back after asking. A clicked command is chosen unseen in the game's own menu, and Back from it
+  shows the squares again. "Move" only puts the list away. A click on another unit selects that one. A
+  click on an enemy in reach walks to the nearest square with a weapon for it and chooses Attack; the
+  target choice starts there. The game's menu after a move stands beside the unit too, except with a
+  controller.
+- **Buttons on the map** (hud.cpp, `[input] buttons = on|off`): next unit, status, danger zone, rewind, map
+  menu, end turn (asks once more), conditions, checkpoints, turbo, mod menu, and four for the camera, each
+  with its key. A controller hides them.
+- Runs with `FE10_BOT`, `FE10_SHOT` or `FE10_OFFSCREEN` have neither, unless `FE10_HUD=1`. Trace:
+  `FE10_TRACE_MOUSE=1` ("fe10-unit: ...").
 
 The Wii Remote's Home button has no action (removed 2026-12-27): its menu belongs to the Wii and does
 nothing here. A `key.home` or `pad.home` line in an older settings.ini is ignored.

@@ -87,7 +87,7 @@ Create/Options), or from **Mod Settings** in the map menu.
 - **Rewind** a turn or a single action, with a choice whether the RNG rerolls
 - **Restart** the chapter from the map menu: from its start, the base or the preparations
 - **Speed:** turbo, a separate speed for the enemy phase, faster battle animations, instant text
-- **Mouse control** on the map and in menus, **keyboard controls** with your own keys
+- **Mouse control** on the map and in menus: zoom, commands beside the unit, attack by clicking an enemy, buttons on the map; **keyboard controls** with your own keys
 - **Danger zone** for enemy ranges, next unit, hidden items
 - **Camera** on the right stick (turn and tilt), unit status on one button
 - **Graphics:** widescreen, higher resolution, MSAA, texture filtering, black instead of ornamental side borders (for OLED screens)
@@ -147,7 +147,7 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
   [xbret/xenoblade](https://github.com/xbret/xenoblade),
   [Nikman800/wiiplay-pc](https://github.com/Nikman800/wiiplay-pc) and
   [TeamOrre/xd-decomp](https://github.com/TeamOrre/xd-decomp).
-- [KronoFox](https://github.com/KronoFox): the mouse and keyboard controls (zoom, scrolling at the edges, dragging the map), the separate danger zone layer and "Unlock extras", first made for
+- [KronoFox](https://github.com/KronoFox): the mouse and keyboard controls (zoom, scrolling at the edges, dragging the map, unit commands beside the unit, attack by click, buttons on the map), the separate danger zone layer and "Unlock extras", first made for
   the [Path of Radiance port](https://github.com/Cenzo239/fe9-port).
 - [Aurora](https://github.com/encounter/aurora) by encounter, with Dawn, SDL3 and Dear ImGui,
   and FFmpeg, libvpx and Opus for the HD movies (licenses in [tools/macos/THIRD_PARTY.txt](tools/macos/THIRD_PARTY.txt),

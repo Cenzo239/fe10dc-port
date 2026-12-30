@@ -69,6 +69,10 @@ static inline BOOL ItemEq(ItemProc* a, ItemProc* b) {
 }
 
 void fn_800D45A8(MenuDef*, MenuProc* p) {
+#if TARGET_PC
+    extern void fe10_menu_drawn(void* menu);
+    fe10_menu_drawn(p);
+#endif
     if (p->vis) {
 #if TARGET_PC   /* the draw slot gets the proc too (r4 on the Wii) */
         p->def->v10(p);
@@ -283,8 +287,19 @@ void fn_800D4FAC(MenuProc* p) {
             }
         }
 #endif
+#if TARGET_PC   /* a command clicked beside the unit (port/rvl-extra/unitmenu.cpp) */
+        extern int fe10_menu_auto(void* menu);
+        const int chosen = fe10_menu_auto(p);
+        if (chosen == 1) r = Cur(p)->item->v30(p, Cur(p));
+        else if (chosen == 2) r = p->def->v20(p, Cur(p));
+        else {
+            p->def->v38(p);
+            r = p->def->v40(p);
+        }
+#else
         p->def->v38(p);
         r = p->def->v40(p);
+#endif
         if (p->layer != 0x7B) {
             lbl_804CB728 = r;
         }

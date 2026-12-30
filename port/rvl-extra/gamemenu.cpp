@@ -18,6 +18,7 @@
    settings. */
 #include "fe10/setup.h"
 #include "fe10/gamemenu.h"
+#include "fe10/ui.h"
 #include "fe10/input.h"
 #include "fe10/mods.h"
 #include "fe10/rewind.h"
@@ -1494,3 +1495,36 @@ void fe10_gamemenu_frame(int drawUi) {
 }
 
 } // extern "C"
+
+/* ------------------------------------------------------------------ over the game (fe10/ui.h) */
+
+namespace fe10ui {
+static PicBox gBox;
+static ImDrawList* gDl;
+static ImVec2 pt(float x, float y) { return ImVec2(gBox.ox + x * gBox.u, gBox.oy + y * gBox.u); }
+bool begin() {
+    if (!popupArt()) return false;
+    gBox = picBox(), gDl = ImGui::GetBackgroundDrawList();
+    return gBox.u > 0;
+}
+float width() { return gBox.u > 0 ? gBox.w / gBox.u : kH * 4 / 3; }
+float lineH(float sc) { return gFont.lineH * sc; }
+float textW(const std::string& s, float sc) { return ::textW(toGame(s), sc); }
+void text(float x, float y, float sc, const std::string& s, uint32_t col) { const ImVec2 p = pt(x, y); ::text(gDl, p.x, p.y, sc * gBox.u, toGame(s), col); }
+void rect(float x0, float y0, float x1, float y1, uint32_t col, float round) { gDl->AddRectFilled(pt(x0, y0), pt(x1, y1), col, round * gBox.u); }
+void line(float x0, float y0, float x1, float y1, float thick, uint32_t col) { gDl->AddLine(pt(x0, y0), pt(x1, y1), col, thick * gBox.u); }
+void border(float x0, float y0, float x1, float y1, uint32_t col, float round, float thick) {
+    gDl->AddRect(pt(x0, y0), pt(x1, y1), col, round * gBox.u, 0, std::max(1.f, thick * gBox.u));
+}
+void bar(float x0, float y0, float x1, float y1, uint32_t col) { const ImVec2 a = pt(x0, y0), b = pt(x1, y1); ::bar(gDl, a.x, a.y, b.x, b.y, col); }
+void window(float x0, float y0, float x1, float y1, float sc) { const ImVec2 a = pt(x0, y0), b = pt(x1, y1); frame(gDl, a.x, a.y, b.x, b.y, sc * gBox.u); }
+float key(int action, float x, float y, float h, bool draw) {
+    GKey k;
+    k.text = fe10_input_key_name(action);
+    if (k.text.empty()) return 0;
+    const ImVec2 p = pt(x, y);
+    if (draw) drawKey(gDl, k, p.x, p.y, h * gBox.u);
+    return keyW(k, h * gBox.u) / gBox.u;
+}
+void sound(const char* name) { ::sound(name); }
+}  // namespace fe10ui

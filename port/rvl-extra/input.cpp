@@ -1271,6 +1271,22 @@ uint32_t fe10_input_actions(void) {
     uint32_t m = heldActions();
     return m | ((m >> FE10_ACT_PAN_UP) & 0xF) << FE10_ACT_UP;
 }
+static uint32_t gTapMask;   /* buttons drawn over the game (hud.cpp), gMtx held */
+static int gTapUntil;
+void fe10_input_tap(int a) {
+    std::lock_guard lk{gMtx};
+    switch (a) {
+    case FE10_ACT_NEXT_UNIT: gNextUnitReq++; return;
+    case FE10_ACT_WII_B: gBTapReq++; return;
+    case FE10_ACT_TURBO: gTurboToggled = !gTurboToggled; setTurbo(gTurboToggled); return;
+    default: gTapMask |= 1u << a, gTapUntil = gFrame + 3; return;
+    }
+}
+int fe10_input_by_key(void) {
+    std::lock_guard lk{gMtx};
+    return gLastDev == DEV_KEYS || (gLastDev == DEV_NONE && !fe10_touch_enabled());
+}
+int fe10_input_mouse_last(void) { std::lock_guard lk{gMtx}; return gMouseLeads; }
 int fe10_input_capturing(void) {
     std::lock_guard lk{gMtx};
     return gCapBusy ? 1 : 0;
@@ -1366,7 +1382,11 @@ uint32_t fe10_input_port_buttons(void) {
         std::lock_guard lk{gMtx};
         const uint32_t blocked = chordBlocked();
         act &= ~blocked;
+        if (gFrame > gTapUntil) gTapMask = 0;
+        act |= gTapMask;
         updateCamera(act, blocked);
+        const int turn = (int)(gTapMask >> FE10_ACT_CAM_RIGHT & 1) - (int)(gTapMask >> FE10_ACT_CAM_LEFT & 1);
+        if (turn) gCamX = turn * 127;
     }
     act = cameraKeys(act);
     {   /* the wheel's notches, and a steady zoom while a key is held */
@@ -1789,6 +1809,16 @@ void fe10_rows_controls(GRows& r) {
         h.set = [](int v) { fe10_mouse_set(fe10_mouse_enabled(), v); };
         h.help = "The map cursor and menu hand follow the mouse without clicking.";
         r.push_back(h);
+        GRow b = grow_toggle("Buttons on the map", "input.buttons",
+                             "Buttons for the mouse at the bottom of the map: next unit, danger zone, end turn, camera ... with "
+                             "their keys. A controller hides them.", 1);
+        b.enabled = m.cur != 0;
+        r.push_back(b);
+        GRow c = grow_choice("Unit commands", "input.unit_menu", {"beside", "game"}, {"Beside the unit", "After the move"},
+                             "Beside the unit: with the mouse its commands are there as soon as you select it. After the move: "
+                             "as in the original.", "beside");
+        c.enabled = m.cur != 0;
+        r.push_back(c);
         GRow w = m;
         w.label = "Scroll at the edges";
         w.cur = fe10_mouse_edge_on() ? 1 : 0;

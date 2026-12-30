@@ -390,6 +390,11 @@ SelProc* fn_800D042C(Menu* m, void* parent) {
         lbl_803E7320.e[i].right = &lbl_803E7320.e[nx];
     }
     p->menu = m;
+#if TARGET_PC   /* it starts on the enemy that was clicked (port/rvl-extra/unitmenu.cpp) */
+    extern void* fe10_unit_target(void* list, void* first);
+    TileEntry* const start = (TileEntry*)fe10_unit_target(&lbl_803E7320, First());
+#define First() start
+#endif
     {
         TileEntry* e = First();
         p->e40 = e;
@@ -411,4 +416,7 @@ SelProc* fn_800D042C(Menu* m, void* parent) {
     lbl_803CAB38.b92C = 0x10;
     return p;
 }
+#if TARGET_PC
+#undef First
+#endif
 }

@@ -72,6 +72,15 @@ const bool gTrace = getenv("FE10_TRACE_MOUSE") != nullptr;
 float gU = -1, gV = -1;
 unsigned gMoveSerial, gUsedSerial;   /* one serial for map and menus: a move is used once */
 
+/* buttons drawn over the game: the pointer on one points at nothing below it */
+struct Zone { float x0, y0, x1, y1; int id; } gZone[64];
+int gZones, gZoneClick, gZoneDown;
+int zoneAt(float u, float v) {
+    for (int i = gZones - 1; i >= 0; i--)
+        if (u >= gZone[i].x0 && u < gZone[i].x1 && v >= gZone[i].y0 && v < gZone[i].y1) return gZone[i].id;
+    return 0;
+}
+
 /* game thread */
 int gFrame;
 int gCamFrame = -1000, gHookFrame = -1000, gMenuFrame = -1000;
@@ -311,7 +320,9 @@ void parseSim(int frame) {
             if (cl == 'r') midButton(false, u, v);
             fprintf(stderr, "fe10: mouse sim %.3f,%.3f%s (frame %d)\n", u, v, cl == 'c' ? " click" : "", frame);
             if ((cl == 'u' || cl == 'd') && gEnabled && gFrame - gHookFrame > 2) gWheelDir = cl == 'u' ? 0 : 1, gWheelFrame = gFrame;   /* wheel notch */
-            if (cl == 'c' && gEnabled) {
+            if (const int z = cl == 'c' && gEnabled ? zoneAt(u, v) : 0) {
+                gZoneClick = z;
+            } else if (cl == 'c' && gEnabled) {
                 gPhysDown = true;
                 gClick = kPending, gClickFrame = gFrame, gClickU = u, gClickV = v;
                 releaseAt = frame + 4;
@@ -366,15 +377,46 @@ int fe10_mouse_left(int down, float x, float y, float winW, float winH) {
     std::lock_guard lk{gM};
     load();
     if (!gEnabled) return 0;
-    gPhysDown = down != 0;
     if (down && winW > 0 && winH > 0) {
-        toContent(x, y, winW, winH, gClickU, gClickV);
+        float u, v;
+        toContent(x, y, winW, winH, u, v);
+        if (const int z = zoneAt(u, v)) {   /* a button over the game: not the game's click */
+            gU = u, gV = v;
+            gZoneClick = gZoneDown = z;
+            return 1;
+        }
+        gZoneDown = 0;
+        gPhysDown = true;
+        gClickU = u, gClickV = v;
         gU = gClickU, gV = gClickV;
         gClick = kPending;
         gClickFrame = gFrame;
+    } else {
+        gPhysDown = down != 0;
+        gZoneDown = 0;
     }
     return 1;
 }
+
+void fe10_mouse_zones(const float* r, const int* ids, int n) {
+    std::lock_guard lk{gM};
+    gZones = std::min(n, 64);
+    for (int i = 0; i < gZones; i++) gZone[i] = {r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3], ids[i]};
+}
+int fe10_mouse_zone_at(void) { std::lock_guard lk{gM}; return gEnabled ? zoneAt(gU, gV) : 0; }
+int fe10_mouse_zone_held(void) { std::lock_guard lk{gM}; return gZoneDown; }
+int fe10_mouse_zone_click(void) {
+    std::lock_guard lk{gM};
+    const int z = gZoneClick;
+    gZoneClick = 0;
+    if (z && gTrace) fprintf(stderr, "fe10: mouse button %d clicked (frame %d)\n", z, gFrame);
+    return z;
+}
+void fe10_mouse_cursor_set(void) {
+    std::lock_guard lk{gM};
+    gLastX = *(float*)(lbl_803CAB38 + 0x934), gLastY = *(float*)(lbl_803CAB38 + 0x938);
+}
+int fe10_mouse_map_seen(void) { std::lock_guard lk{gM}; return gFrame - gCamFrame <= 3; }
 
 /* ---- game thread ---- */
 void fe10_mouse_frame(void) {
@@ -961,7 +1003,7 @@ int fe10_mouse_cursor(float cx, float cy, float* x, float* y) {
         }
     } else if (gHover && gMoveSerial != gUsedSerial) {
         gUsedSerial = gMoveSerial;
-        if (!pick(gU, gV, tx, ty)) return 0;
+        if (zoneAt(gU, gV) || !pick(gU, gV, tx, ty)) return 0;
     } else {
         return 0;
     }
@@ -1107,7 +1149,7 @@ int fe10_mouse_menu_local(int x, int y, float* lx, float* ly) {
     gMenuFrame = gFrame;
     if (!gEnabled || demo()) return 0;
     bool click = gClick == kPending;
-    if (!click && !(gHover && gMoveSerial != gUsedSerial)) return 0;
+    if (!click && (!(gHover && gMoveSerial != gUsedSerial) || zoneAt(gU, gV))) return 0;
     gUsedSerial = gMoveSerial;
     float u = click ? gClickU : gU, v = click ? gClickV : gV;
     if (click) gClick = kReady;

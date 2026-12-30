@@ -62,6 +62,9 @@ int fe10_input_virtual_remote(void);    /* 1: report a connected Wii Remote on c
                                            without a controller (port input layer / touch) */
 int fe10_input_layer(void);             /* 1: the port layer replaces Aurora's own mapping */
 uint32_t fe10_input_actions(void);      /* bit per FE10_ACT_* held (PAN_* also as directions) */
+void fe10_input_tap(int action);        /* game thread: as if its key was pressed for a moment */
+int fe10_input_by_key(void);            /* keyboard and mouse are used (also at the start), not a controller */
+int fe10_input_mouse_last(void);        /* the mouse did it last, not a key for the cursor or a controller */
 int fe10_input_capturing(void);         /* 1: "Change Control" waits for an input or its release */
 int fe10_input_turbo(void);             /* turbo active right now */
 float fe10_input_turbo_factor(void);  /* 0 = "Max" (fast forward) */
@@ -96,6 +99,13 @@ int fe10_mouse_edge_on(void);           /* [input] mouse_edge */
 void fe10_mouse_edge_set(int on);
 void fe10_mouse_zoom(float notches);    /* game thread: map camera, < 0 nearer */
 int fe10_mouse_map_shown(void);         /* 1 while the map cursor is there, free or choosing a target */
+/* buttons drawn over the game (hud.cpp): n of x0 y0 x1 y1, 0..1 of the picture, with ids > 0 */
+void fe10_mouse_zones(const float* rects, const int* ids, int n);
+int fe10_mouse_zone_at(void);           /* the one under the pointer, 0 none */
+int fe10_mouse_zone_held(void);         /* the one the left button went down on, as long as it is */
+int fe10_mouse_zone_click(void);        /* the one clicked since the last call */
+void fe10_mouse_cursor_set(void);       /* the port put the map cursor somewhere itself */
+int fe10_mouse_map_seen(void);          /* 1 while the map is drawn */
 int fe10_mouse_left_held(void);         /* game thread: "Mouse Left" as the bindings see it */
 void fe10_mouse_frame(void);            /* game thread, once per frame */
 int fe10_mouse_enabled(void);           /* settings.ini [input] mouse */

@@ -60,12 +60,18 @@ static inline void tl() {
     fn_800620A8(&lbl_803CAB38, u->x, u->y);
     fn_80253EE4(lbl_80361B8C + 0x85, 0.0f);
 }
+#if TARGET_PC
+extern "C" int fe10_unit_move_tick(void* proc);
+#endif
 extern "C" void fn_80052FC8(void* p) {
     u32 m;
     void* v;
     if (lbl_804CB700 & 0x80) {
         return;
     }
+#if TARGET_PC   /* port/rvl-extra/unitmenu.cpp: commands beside the unit, a click on an enemy or another unit */
+    if (fe10_unit_move_tick(p)) return;
+#endif
     m = lbl_804CB5B8->v48();
     v = fn_800677E4();
     if (v && (m & 0x2000)) {

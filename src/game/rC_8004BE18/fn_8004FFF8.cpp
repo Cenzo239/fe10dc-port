@@ -54,3 +54,27 @@ extern "C" int fn_80050248(void) {
     return useItemsR(i, s);
 }
 
+
+#if TARGET_PC
+/* port/rvl-extra/unitmenu.cpp: is there a weapon for the enemy on (x, y) where the unit stands? The items are tried
+   as above; the list of targets is left changed */
+extern "C" int fe10_unit_reaches(int x, int y) {
+    for (int i = 0; i < 7; i++) {
+        ItemSlot* s = cmdItem(i);
+        if (s == 0 || s->data == 0) {
+            break;
+        }
+        if ((fn_801116B8(s)->flags4 & 1) == 0 || (fn_801116B8(s)->flags4 & 0x10) || !fn_8012BA20(lbl_803CA870.unit, s->data)) {
+            continue;
+        }
+        fn_80039AE4(lbl_803CA870.unit, s->data);
+        for (int k = 0; k < lbl_803E7320.i0 && k < 128; k++) {
+            const signed char* e = (const signed char*)&lbl_803E7320 + 8 + k * 0x24;
+            if (e[0] == x && e[1] == y) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+#endif

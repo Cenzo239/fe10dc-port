@@ -1,0 +1,53 @@
+/* fe10/ui.h: drawing over the game with its own art (gamemenu.cpp), and what is made of it: the buttons
+   for the mouse (hud.cpp) and the commands beside a selected unit (unitmenu.cpp). Game thread. C++
+   Picture units: the picture is width() x 448 (4:3: 597, 16:9: 796). */
+#ifndef FE10_UI_H
+#define FE10_UI_H
+
+#include <cstdint>
+#include <string>
+
+namespace fe10ui {
+constexpr uint32_t rgba(int r, int g, int b, int a = 255) { return (uint32_t)a << 24 | (uint32_t)b << 16 | (uint32_t)g << 8 | (uint32_t)r; }
+constexpr uint32_t kWhite = rgba(255, 255, 255), kGold = rgba(246, 226, 160), kGrey = rgba(150, 146, 150);
+constexpr float kH = 448;
+
+bool begin();   /* false: nothing can be drawn now */
+float width();
+float lineH(float sc);
+float textW(const std::string& s, float sc);
+void text(float x, float y, float sc, const std::string& s, uint32_t col);
+void rect(float x0, float y0, float x1, float y1, uint32_t col, float round = 0);
+void line(float x0, float y0, float x1, float y1, float thick, uint32_t col);
+void border(float x0, float y0, float x1, float y1, uint32_t col, float round, float thick);
+void bar(float x0, float y0, float x1, float y1, uint32_t col);         /* the highlight of a chosen row */
+void window(float x0, float y0, float x1, float y1, float sc);          /* the map menu's; its line is 20 * sc inside */
+float key(int action, float x, float y, float h, bool draw);            /* the first key bound to it; its width, 0 without one */
+void sound(const char* name);                                           /* SFX_SYS_... */
+}  // namespace fe10ui
+
+/* a button of the screen drawn now: registers its place, says whether it was clicked (hud.cpp) */
+bool fe10_hud_zone(int id, float x0, float y0, float x1, float y1);
+
+extern "C" {
+void fe10_hud_frame(int drawUi);              /* hud.cpp: every frame (mods.cpp) */
+
+/* unitmenu.cpp */
+void fe10_unitmenu_frame(void);               /* every frame */
+void fe10_unitmenu_draw(int over, int click); /* the button (id) under the pointer / clicked */
+int fe10_unitmenu_shown(void);
+int fe10_unitmenu_window(void);               /* a menu window of the game is there */
+int fe10_unitmenu_moving(void);               /* a unit chooses where to go */
+void fe10_unitmenu_look(void);                /* ... the cursor back on it */
+void fe10_map_menu_end(void);                 /* the next map menu chooses End itself */
+
+/* game hooks (#if TARGET_PC in src/) */
+int fe10_unit_move_tick(void* proc);          /* rC2 fn_80052FC8, every frame of choosing where to go; 1 = done here */
+void* fe10_unit_switch(void);                 /* rC2 fn_80052B64: a unit to select next, or null */
+void fe10_menu_opened(void* menu);            /* rK fn_800D5448 */
+void fe10_menu_drawn(void* menu);             /* rK fn_800D45A8, before it is drawn */
+int fe10_menu_auto(void* menu);               /* rK fn_800D4FAC: 1 choose the entry the cursor is on, 2 go back */
+void* fe10_unit_target(void* list, void* first); /* rK fn_800D042C: the entry the target choice starts on */
+int fe10_unit_reaches(int x, int y);          /* rC fn_8004FFF8.cpp: the selected unit has a weapon for the enemy there */
+}
+#endif

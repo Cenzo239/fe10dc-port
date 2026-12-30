@@ -70,6 +70,7 @@ static inline UX* unitAt(u8 id) {
 }
 
 #if TARGET_PC
+extern "C" void* fe10_unit_switch(void);
 extern "C" int fe10_rewind_holds_cursor(void);   /* port/rvl-extra/rewind.cpp */
 #endif
 extern "C" void fn_80052B64(void* p) {
@@ -94,6 +95,9 @@ extern "C" void fn_80052B64(void* p) {
     }
 #endif
     c = fn_800677E4();
+#if TARGET_PC   /* clicked while another unit was selected (port/rvl-extra/unitmenu.cpp) */
+    if (void* other = fe10_unit_switch()) c = (UX*)other, m = 0x400;
+#endif
     if (c && (m & 0x2000)) {
         if (c->flags & 0x10000000) {
             return;

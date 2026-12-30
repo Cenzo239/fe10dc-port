@@ -98,6 +98,12 @@ p->h = MenuH(m, p->n);
     if (m->v0C()) {
         p->cur = -1;
     }
+#if TARGET_PC   /* port/rvl-extra/unitmenu.cpp: beside its unit, or it chooses by itself */
+    {
+        extern void fe10_menu_opened(void* menu);
+        fe10_menu_opened(p);
+    }
+#endif
 #if TARGET_PC   /* FE10_BOT (port/rvl-extra/bot.cpp) reads the entries of the menu just opened */
     {
         extern void fe10_bot_menu(const char* const* names, int n);

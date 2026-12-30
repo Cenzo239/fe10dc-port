@@ -43,6 +43,7 @@
 #include "fe10/rewind.h"
 #include "fe10/checkpoints.h"
 #include "fe10/gamemenu.h"
+#include "fe10/ui.h"
 
 #include <dolphin/gx.h>
 #include <dolphin/vi.h>
@@ -964,6 +965,7 @@ void fe10_mods_frame(void) {
     fe10_input_set_scene_speed(gSceneFactor);
     fe10_rewind_ui_frame(ui);
     fe10_saves_frame();
+    fe10_hud_frame(ui);
     fe10_gamemenu_frame(ui);
     applyGraphics();
     if (ui) menu();
