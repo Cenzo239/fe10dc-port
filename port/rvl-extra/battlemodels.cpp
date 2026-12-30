@@ -294,12 +294,55 @@ WeaponNodes weaponNodes(const std::vector<PackFile>& pack) {
     }
     return r;
 }
+/* the keys of one channel (0..2 scale, 3..5 rotation) of a joint in a motion with 16-bit keys: f(value bytes) per key */
+template <class F> void eachKey(Bytes& b, int joint, unsigned chLo, unsigned chHi, F f) {
+    if (b.size() < 0x30 || !(be32(&b[0xC]) & 0x10)) return;
+    size_t nt = be32(&b[0x1C]), tr = be32(&b[0x20]), cu = be32(&b[0x24]), ke = be32(&b[0x2C]);
+    for (size_t i = 0; i < nt && tr + 16 * (i + 1) <= b.size(); i++) {
+        if ((int)be32(&b[tr + 16 * i]) != joint) continue;
+        size_t c0 = be32(&b[tr + 16 * i + 8]), nc = be32(&b[tr + 16 * i + 12]);
+        for (size_t c = c0; c < c0 + nc && cu + 12 * (c + 1) <= b.size(); c++) {
+            const size_t o = cu + 12 * c;
+            unsigned ch = b[o] << 8 | b[o + 1], n = b[o + 6] << 8 | b[o + 7];
+            if (ch < chLo || ch > chHi) continue;
+            size_t k0 = ke + 4 * (size_t)be32(&b[o + 8]);
+            for (size_t k = k0; k < k0 + 4 * (size_t)n && k + 4 <= b.size(); k += 4) f(&b[k + 2]);
+        }
+    }
+}
+/* a scale track that is zero from start to end (keys == 0: no such track) */
+bool scaledAway(const Bytes& b, int joint) {
+    unsigned keys = 0, off = 0;
+    eachKey(const_cast<Bytes&>(b), joint, 0, 2, [&](const uint8_t* v) { keys++, off += !v[0] && !v[1]; });
+    return keys && keys == off;
+}
+/* The Black Knight's map model has a second head for the scene where he takes his helmet off: the first one, the
+   helmet, goes under his arm and the retargeted neck went with it (4-E-2, no head on his shoulders). The battle
+   model has no bare head: the helmet stays on and the neck straight while the second head is out. */
+void keepHelmet(Bytes& ga, const Bytes& map, int head2, int neck) {
+    if (head2 < 0 || neck < 0) return;
+    unsigned out = 0;
+    eachKey(const_cast<Bytes&>(map), head2, 0, 2, [&](const uint8_t* v) { out += v[0] || v[1]; });
+    if (out) eachKey(ga, neck, 3, 5, [](uint8_t* v) { v[0] = v[1] = 0; });
+}
+int nodeNamed(const Bytes& d, const char* name, int nth) {
+    if (d.size() < 16) return -1;
+    uint32_t str = be32(&d[4]), n = be32(&d[8]), at = be32(&d[12]);
+    size_t len = strlen(name) + 1;
+    for (uint32_t i = 0; i < n && at + (size_t)(i + 1) * 0xF4 <= d.size(); i++) {
+        size_t s = str + (size_t)be32(&d[at + i * 0xF4 + 0xF0]);
+        if (s + len <= d.size() && !memcmp(&d[s], name, len) && !nth--) return (int)i;
+    }
+    return -1;
+}
 /* weapon nodes this map motion hides from start to end (rA fn_8000DB10); bit 0: a scene's own motion (evt<n>) */
 unsigned hiddenWeapons(const WeaponNodes& wn, const std::string& name, const Bytes& b) {
     /* fights keep their weapon: a unit without a motion of its own for the weapon falls back to the unarmed one */
     unsigned out = !name.compare(0, 3, "evt") ? 1 : 0;
     if (!out && name.compare(0, 5, "wait_") && name.compare(0, 5, "move_") && name.compare(0, 6, "twait_") &&
         name.compare(0, 5, "walk_") && name.compare(0, 6, "guard_")) return 0;
+    for (int w = 1; (out & 1) && w < 9; w++)   /* a scene's motion can also shrink it to nothing */
+        if (wn.node[w] >= 0 && scaledAway(b, wn.node[w])) out |= 1u << w;
     if (b.size() < 0x30 || !b[8]) return out;
     auto be16 = [&](size_t o) { return o + 2 <= b.size() ? (unsigned)(b[o] << 8 | b[o + 1]) : 0; };
     size_t node = be32(&b[0]);
@@ -472,12 +515,16 @@ void buildPlan(const std::string& key, Plan& pl) {
     std::string dir = "/ymu/" + mapId;
     int n = 0, nm = 0;
     WeaponNodes wn = weaponNodes({});
+    int head2 = -1, neck = -1;
     {
         Bytes raw, pk;
         std::vector<PackFile> files;
         if (fe10_dvd_read_disc(dir + "/pack.cmp", raw) && lzDecode(raw, pk) && packRead(pk, files)) {
             wn = weaponNodes(files);
             gWeaponMask[key] = wn.mask;
+            if (mapId == "armor_2hi")
+                for (const PackFile& f : files)
+                    if (f.name == "skeleton.g") head2 = nodeNamed(f.data, "head", 1), neck = nodeNamed(b.skeleton, "Neck", 0);
         }
     }
     for (const std::string& name : fe10_dvd_list(dir)) {
@@ -495,6 +542,7 @@ void buildPlan(const std::string& key, Plan& pl) {
         } else if (!replaceData(b, name, out)) {
             continue;
         } else if (Bytes raw; endsWith(name, ".ga") && fe10_dvd_read_disc(path, raw)) {
+            keepHelmet(out, raw, head2, neck);
             markHidden(out, hiddenWeapons(wn, name, raw));
         }
         if (pl.only) fe10_dvd_add_virtual("/ymu/" + key + "/" + name, std::move(out));

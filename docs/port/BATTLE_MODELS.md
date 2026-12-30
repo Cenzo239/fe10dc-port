@@ -472,6 +472,10 @@ hangs a weapon model into the hand instead, which has to disappear when the orig
 In the first two cases the unit also takes its unarmed stance (`bat_stand_no`, `bat_move_no`). Fights keep their weapon.
 Most scenes show the weapons in the original as well (for example the talk at the start of 1-1): nothing changes there.
 
+A scene's motion can also shrink the weapon joint to nothing (scale track of zeros, no visibility block): `scaledAway`.
+The Black Knight's map model has a second, bare head for 4-E-2; his helmet goes under his arm. The battle model has no
+bare head, so `keepHelmet` leaves the helmet on and the neck straight for those motions.
+
 ## Attacks on the map (2026-12-26)
 
 Every form was filmed walking to an enemy and attacking it in the running game, original and mod (see
