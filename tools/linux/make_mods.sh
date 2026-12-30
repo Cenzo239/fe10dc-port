@@ -107,6 +107,9 @@ if want font; then
   done
   # the Ancient Language script (fe_font): traced from the game's own glyphs
   "$PY" tools/mods/font_trace.py "$FILES/Fonts" "$T/Regular" >/dev/null
+  # the words the game has as pictures (Time, Turn, HP ...), in free fonts
+  "$PY" tools/mods/text_labels/fetch_fonts.py "$WORK/fonts"
+  "$PY" -B tools/mods/text_labels/build_text_labels.py "$FILES" "$T/Regular" "$WORK/fonts"
   cat > "$T/mod.ini" <<INI
 [mod]
 name = Sharp Font
