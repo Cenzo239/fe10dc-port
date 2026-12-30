@@ -440,10 +440,10 @@ static BMWeapon* BMW_Get(MapUnit* m) {
 /* rE fn_800F91B8, right after the unit model is drawn (its node matrices are current) */
 /* put weapon w on node w->node of model mdl and draw it in the pass of that model */
 /* a Wii address the weapon actor's data can live at (game MEM1, MEM2 + file cache extension,
-   heap overflow region) */
+   heap overflow region: 256 MB at 0x40000000, at 0x50000000 on Windows and Linux, heapover.cpp) */
 static int BMW_Plausible(u32 a) {
     return (a >= 0x80000000u && a < 0x81800000u) || (a >= 0x90000000u && a < 0x98000000u) ||
-           (a >= 0x40000000u && a < 0x50000000u);
+           (a >= 0x40000000u && a < 0x60000000u);
 }
 /* the weapon's matrices for the pose model mdl has now */
 static void BMW_Pose(BMWeapon* w, void* mdl) {
