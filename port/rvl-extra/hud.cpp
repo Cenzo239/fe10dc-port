@@ -28,7 +28,6 @@ extern "C" int fe10_proc_running(uint32_t script);   /* leave.cpp */
 namespace {
 using namespace fe10ui;
 constexpr float kPlate = 19, kGap = 3, kEdge = 9, kText = 0.62f, kCap = 12.5f, kPad = 7;
-constexpr float kHelp = 41;   /* the game's help bar on the map: rF fn_801BDF20, its text from y 412 */
 constexpr uint32_t kPreparations = 0x8037E248;   /* the process of the battle preparations (restart.cpp) */
 
 enum Id { kNext = 1, kStatus, kConditions, kMap, kEnd, kBack, kDanger, kRewind, kSave, kLoad, kTurbo, kMods, kTurnL, kTurnR, kZoomOut, kZoomIn, kSpeed, kPause, kSkip };
@@ -106,7 +105,7 @@ void map() {
     static int64_t sure;
     const bool free = fe10_mouse_map_free(), moving = fe10_unitmenu_moving(), shown = fe10_mouse_map_shown();
     if (!free || moving) sure = 0;
-    const float x1 = width() - kEdge, y = kH - kHelp - kPlate;
+    const float x1 = width() - kEdge, y = kH - kEdge - kPlate;
     if (!shown) {   /* the unit's menu over the map */
         if (fe10_unitmenu_window() && fe10_mouse_map_seen() && row({{kBack, "Back", FE10_ACT_CANCEL}}, x1, y)) fe10_input_tap(FE10_ACT_CANCEL);
         return;
@@ -195,6 +194,9 @@ bool fe10_hud_zone(int id, float x0, float y0, float x1, float y1) {
     gIds.push_back(id);
     return gClicked == id;
 }
+
+/* the map's help bar (rF fn_801912E0) stays away while the buttons, which show the same keys, stand in its place */
+extern "C" int fe10_hud_no_help(void) { return allowed() && fe10_mouse_enabled() && fe10_input_by_key() && fe10_setting_bool("input.buttons", 1); }
 
 extern "C" void fe10_hud_frame(int drawUi) {
     fe10_unitmenu_frame();

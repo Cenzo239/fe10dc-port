@@ -171,8 +171,9 @@ two sets in settings.ini, or switches the camera keys off. The controller defaul
   away while the unit is off the picture.
 - **Buttons on the map** (hud.cpp, `[input] buttons = on|off`): next unit, status, danger zone, rewind, map
   menu, end turn (asks once more), conditions, checkpoints, turbo, mod menu, and four for the camera, each
-  with its key. A controller hides them. They stand above the game's help bar; in the battle preparations'
-  map view only status, danger zone, menu (back to the preparations) and the ones for the port and the camera are there.
+  with its key. A controller hides them. The map's help bar is away while they are there; in the battle
+  preparations' map view only status, danger zone, menu (back to the preparations) and the ones for the port
+  and the camera are there.
 - **Button icons** (keyicons.cpp, `[mods] button-icons.variant = auto|Keyboard|Xbox|PlayStation|Switch`):
   `auto`, the default, follows the device in use. With Keyboard the game's help bars name the keys that
   are bound now, mouse buttons for Confirm and Back while the mouse is used. The mod only brings a kit
