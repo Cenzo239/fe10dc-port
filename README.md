@@ -144,6 +144,8 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
   [xbret/xenoblade](https://github.com/xbret/xenoblade),
   [Nikman800/wiiplay-pc](https://github.com/Nikman800/wiiplay-pc) and
   [TeamOrre/xd-decomp](https://github.com/TeamOrre/xd-decomp).
+- [KronoFox](https://github.com/KronoFox): the separate danger zone layer and "Unlock extras", first made for
+  the [Path of Radiance port](https://github.com/Cenzo239/fe9-port).
 - [Aurora](https://github.com/encounter/aurora) by encounter, with Dawn, SDL3 and Dear ImGui,
   and FFmpeg, libvpx and Opus for the HD movies (licenses in [tools/macos/THIRD_PARTY.txt](tools/macos/THIRD_PARTY.txt),
   [tools/windows/THIRD_PARTY.txt](tools/windows/THIRD_PARTY.txt) and

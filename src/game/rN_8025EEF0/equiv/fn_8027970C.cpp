@@ -2,6 +2,7 @@
    Conversation room (E_ConversationRoomFe8): support pair list draw. Round 18, written from the asm;
    same skeleton as fn_80277E10 (wip). */
 #include "game/rN_8025EEF0/roomdraw.h"
+#include "game/rN_8025EEF0/unlock.h"
 
 extern "C" {
 extern s8 lbl_804CC098;
@@ -56,13 +57,13 @@ struct Fe8St {
 
 static inline int roomFlag(int k) {
     if (isProc(lbl_8037359C)) {
-        return fn_80245368(((ConvSt*)lbl_804CC06C)->m8, k);
+        return SEEN(fn_80245368(((ConvSt*)lbl_804CC06C)->m8, k));
     }
     if (isProc(lbl_8037359C + 0x13)) {
 #if TARGET_PC
-        return fn_80245368(((void*)fe10_p32(*(u32*)(lbl_804CC074))), k);
+        return SEEN(fn_80245368(((void*)fe10_p32(*(u32*)(lbl_804CC074))), k));
 #else
-        return fn_80245368(*(void**)lbl_804CC074, k);
+        return SEEN(fn_80245368(*(void**)lbl_804CC074, k));
 #endif
     }
     return 0;

@@ -14,6 +14,7 @@ struct Map { s32 w, h; u8 pad8[0x1318E - 8]; u16 tile[64][64]; };
 #if TARGET_PC
 extern "C" int fe10_hidden_begin(unsigned char* mask);
 extern "C" int fe10_danger_rgb(unsigned char* rgb);
+extern "C" int fe10_danger_zone(void);
 extern "C" char* getenv(const char*);
 extern "C" int atoi(const char*);
 static int sHidFrame;
@@ -41,7 +42,11 @@ extern void fn_80011838(int);
 struct Cl4 { u8 r, g, b, a; };
 extern void fn_80021958(int, Cl4);
 
+#if TARGET_PC   /* zone: the danger zone's layer (fn_80117A84) instead of the marked enemies' */
+static inline void DrawAll(Map* m, u8* tex, int zone) {
+#else
 static inline void DrawAll(Map* m, u8* tex) {
+#endif
 /*P*/
     s8 x;
     s8 y;
@@ -56,6 +61,9 @@ static inline void DrawAll(Map* m, u8* tex) {
         p = (u16*)(x * 2 + ((u8*)m + y * 0x80));
         for (; x >= 0; p--, x--) {
             u16 v = *(u16*)((u8*)p + 0x1318E);
+#if TARGET_PC
+            if (zone) v = v & 0x4000 ? (v >> 4 & 0xF0) | 0x2000 : 0;
+#endif
             if (!(v & 0x2000)) continue;
             fn_80022254(tex + (v << 1 & 0x1E0), 0);
             fx = x;
@@ -164,9 +172,7 @@ static void Veil(u8* tex) {
         }
     }
     {   /* back to the marked-area colour of fn_8013F238 */
-        u8 c[3] = {0xFF, 0x60, 0};
-        fe10_danger_rgb(c);
-        Col(c[0], c[1], c[2], 255);
+        Col(0xFF, 0x60, 0, 255);
     }
 }
 #undef V
@@ -195,7 +201,18 @@ void fn_8013F3D8(void) {
     sHidN = fe10_hidden_begin(sHid);
     sHidFrame += fe10_calm_tick();
 #endif
+#if TARGET_PC
+    if (fe10_danger_zone()) {
+        u8 c[3] = {0xFF, 0x60, 0};
+        fe10_danger_rgb(c);
+        Col(c[0], c[1], c[2], 255);
+        DrawAll(&lbl_803EC898, tex, 1);
+        Col(0xFF, 0x60, 0, 255);   /* the marked enemies keep the colour of fn_8013F238 */
+    }
+    DrawAll(&lbl_803EC898, tex, 0);
+#else
     DrawAll(&lbl_803EC898, tex);
+#endif
 #if TARGET_PC
     if (sHidN) Veil(tex);
 #endif

@@ -1,5 +1,6 @@
 /* Random-order list (soundroom.bin): setup */
 #include "game/rN_8025EEF0/calls.h"
+#include "game/rN_8025EEF0/unlock.h"
 #if TARGET_PC
 #include "fe10/extras_tables.h"
 #endif
@@ -199,9 +200,9 @@ void fn_8026F630(void) {
     off = 0;
     for (; i < lbl_804CC044->m10; off += 8, i++) {
 #if TARGET_PC
-        if (fn_802454C8(sv, fn_8024F3C8(((const char*)fe10_p32(*(u32*)((u8*)lbl_804CC044->e2 + off))))))
+        if (SEEN(fn_802454C8(sv, fn_8024F3C8(((const char*)fe10_p32(*(u32*)((u8*)lbl_804CC044->e2 + off)))))))
 #else
-        if (fn_802454C8(sv, fn_8024F3C8(*(const char**)((u8*)lbl_804CC044->e2 + off))))
+        if (SEEN(fn_802454C8(sv, fn_8024F3C8(*(const char**)((u8*)lbl_804CC044->e2 + off)))))
 #endif
         {
             lbl_804CC044->m30++;

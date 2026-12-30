@@ -5,6 +5,7 @@
    The unused ease/ease2/ease3 inlines are leftovers of the earlier search. */
 /* Random-order list (soundroom): per-frame input, scrolling and playback */
 #include "game/rN_8025EEF0/calls.h"
+#include "game/rN_8025EEF0/unlock.h"
 
 #if TARGET_PC
 struct ListItem { FE10_P32(const char) name; s16 x; s16 y; s16 s; };
@@ -193,7 +194,7 @@ void fn_8026E9DC(void) {
     if (lbl_804CC044->m42 != 0) {
         if (pr & 0x400) {
             if (lbl_804CC044->m20 >= 0) return;
-            if (fn_802454C8(save, fn_8024F3C8(lbl_804CC044->e2[lbl_804CC044->m24].name)) == 0) return;
+            if (!SEEN(fn_802454C8(save, fn_8024F3C8(lbl_804CC044->e2[lbl_804CC044->m24].name)) != 0)) return;
             nextModel();
             if (fn_8024F61C(lbl_804CC044->e2[lbl_804CC044->m24].name) == 0) {
                 fn_8026D63C();

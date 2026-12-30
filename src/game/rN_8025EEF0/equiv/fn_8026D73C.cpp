@@ -13,6 +13,7 @@
 #pragma inline_max_size(4000)
 #pragma inline_max_total_size(30000)
 #include "game/rN_8025EEF0/prim2d.h"
+#include "game/rN_8025EEF0/unlock.h"
 
 struct GXC { u8 r, g, b, a; };
 
@@ -378,9 +379,9 @@ void fn_8026D73C(void) {
             f32 fr = lbl_804CC044->m148 - (f32)(int)lbl_804CC044->m148;
             q = idx * 8;
 #if TARGET_PC
-            if (fn_802454C8(save, fn_8024F3C8(((const char*)fe10_p32(*(u32*)(lbl_804CC044->items + q))))))
+            if (SEEN(fn_802454C8(save, fn_8024F3C8(((const char*)fe10_p32(*(u32*)(lbl_804CC044->items + q)))))))
 #else
-            if (fn_802454C8(save, fn_8024F3C8(*(const char**)(lbl_804CC044->items + q))))
+            if (SEEN(fn_802454C8(save, fn_8024F3C8(*(const char**)(lbl_804CC044->items + q)))))
 #endif
             {
                 fl = 1;

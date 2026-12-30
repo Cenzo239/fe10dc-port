@@ -1,5 +1,6 @@
 /* Base-conversation menus and small destructor helpers. */
 #include "game/rN_8025EEF0/types.h"
+#include "game/rN_8025EEF0/unlock.h"
 
 #pragma use_lmw_stmw on
 
@@ -316,10 +317,10 @@ int fn_80272B84(void) {
 }
 int fn_80272E3C(int a) {
     if (isProc(lbl_8037359C)) {
-        return fn_80245368(*(int*)(lbl_804CC06C + 8), a);
+        return SEEN(fn_80245368(*(int*)(lbl_804CC06C + 8), a));
     }
     if (isProc(lbl_8037359C + 0x13)) {
-        return fn_80245368(*(int*)lbl_804CC074, a);
+        return SEEN(fn_80245368(*(int*)lbl_804CC074, a));
     }
     return 0;
 }

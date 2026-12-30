@@ -895,7 +895,9 @@ void fe10_mouse_cursor_after(int held) {
         gFollowFrame = gFrame;
         /* as fast as the stick moves the cursor, turned with the camera as rH fn_80131DE4 does */
         const float yaw = -*(const float*)((const uint8_t*)fn_8000F470() + 0x108) * 0.017453292f;
-        const float k = 0.22f / std::max(1.f, std::sqrt(gPanX * gPanX + gPanY * gPanY));
+        const char* sp = fe10_setting("input.camera_speed", "fast");   /* normal = the stick's cursor speed */
+        const float speed = !strcmp(sp, "slow") ? 0.6f : !strcmp(sp, "normal") ? 1.f : 1.6f;
+        const float k = speed * 0.22f / std::max(1.f, std::sqrt(gPanX * gPanX + gPanY * gPanY));
         const signed char* b = (const signed char*)lbl_803EC898 + 8;   /* x0 y0 x1 y1 */
         gCam[0] += k * (std::cos(yaw) * gPanX - std::sin(yaw) * gPanY);
         gCam[1] -= k * (std::sin(yaw) * gPanX + std::cos(yaw) * gPanY);

@@ -84,6 +84,15 @@ extern void fn_80196DC8(void*);
 extern int fn_80194CB0(void);
 extern int fn_80194C08(void);
 extern void fn_8019F108(void*, int, int);
+/* Extras menu: rooms that open with a cleared game (or Path of Radiance data). The mod menu's "Unlock
+   extras" (extras.unlock, port/rvl-extra/gameplay.cpp) opens them too; the record room stays shut without
+   a cleared game, it would be empty. */
+#if TARGET_PC
+extern int fe10_extras_unlocked(void);
+#define EXTRA_OPEN(c) ((c) || fe10_extras_unlocked())
+#else
+#define EXTRA_OPEN(c) (c)
+#endif
 extern void fn_8019F1E8(void*, s16, s16, int, int);
 extern void fn_8019F234(void*, int);
 extern void fn_8019F260(void*, int);
@@ -462,11 +471,11 @@ int A28;
         for (j_bb8 = 0; j_bb8 < 6; j_bb8++) fn_80196DC8(fn_80194800(j_bb8));
         n_bb8 = 0;
         if (fn_8019FC48(c_bb8)) { fn_8019F108(fn_801947EC(0), 0, 0xb); n_bb8 = 1; }
-        if (fn_8019FC48(c_bb8)) { fn_8019F108(fn_801947EC(n_bb8), n_bb8, 7); n_bb8++; }
+        if (EXTRA_OPEN(fn_8019FC48(c_bb8))) { fn_8019F108(fn_801947EC(n_bb8), n_bb8, 7); n_bb8++; }
         fn_8019F108(fn_801947EC(n_bb8), n_bb8, 6); n_bb8++;
-        if (fn_8019FC48(c_bb8)) { fn_8019F108(fn_801947EC(n_bb8), n_bb8, 8); n_bb8++; }
-        if (fn_8019FC48(c_bb8)) { fn_8019F108(fn_801947EC(n_bb8), n_bb8, 9); n_bb8++; }
-        if (fn_8019FB10(c_bb8, 4)) { fn_8019F108(fn_801947EC(n_bb8), n_bb8, 0xa); n_bb8++; }
+        if (EXTRA_OPEN(fn_8019FC48(c_bb8))) { fn_8019F108(fn_801947EC(n_bb8), n_bb8, 8); n_bb8++; }
+        if (EXTRA_OPEN(fn_8019FC48(c_bb8))) { fn_8019F108(fn_801947EC(n_bb8), n_bb8, 9); n_bb8++; }
+        if (EXTRA_OPEN(fn_8019FB10(c_bb8, 4))) { fn_8019F108(fn_801947EC(n_bb8), n_bb8, 0xa); n_bb8++; }
         G->x18 = n_bb8;
         fn_80197BAC(fn_801947E0(), 1);
         fn_80197BB4(fn_801947E0(), 0xf);

@@ -189,13 +189,14 @@ frames. `FE10_SHOT` captures the EFB, which does not include the ImGui overlay.
 | key | values | applied |
 |---|---|---|
 | `resolution` | `window` (default: the window's pixels, Retina), `1` (the game's 640x448-class frame buffer), `2`, `3`, `4` | live (`VISetFrameBufferScale`) |
-| `msaa` | `1`, `4` (WebGPU allows only 1 or 4 samples) | at start |
+| `msaa` | `4` (default since 2026-12-30), `1` (WebGPU allows only 1 or 4 samples) | at start |
 | `anisotropy` | `1`, `4`, `16` (default 16) | at start |
 | `vsync` | `on`, `off` (default off, as before) | live; turbo switches it off while active |
 | `aspect` | `16:9` (default: the game's own widescreen mode, docs/port/WIDESCREEN.md), `4:3` (pillarbox), `stretch` (fill the window, the old behaviour) | stretch/4:3 live, 16:9 on/off at start |
 | `black_borders` | `on`, `off` (default off): black instead of the ornamental side panels of 4:3 scenes in 16:9 (WIDESCREEN.md) | live |
 
-With MSAA on, Aurora has no asynchronous readback, so `FE10_SHOT` writes nothing; use
+With MSAA on, Aurora has no asynchronous readback and `FE10_SHOT` would write nothing. So a run with
+`FE10_SHOT` starts without MSAA unless `FE10_MSAA=4` asks for it. For pictures with MSAA use
 `FE10_PRINT_WINID=1` and `screencapture -l <number>` (captures only the game window, with the
 ImGui overlay). The game itself uses no CPU readbacks.
 
@@ -262,6 +263,16 @@ Test (playtest.py --fast, fresh NAND): new_game presses to the difficulty window
 header and options while the system clear flags stay 0. With `FE10_SET_AT=100:rules.unlock_hard=off`
 Hard is grey and the confirm is refused, as in the original.
 
+## Unlock extras (2026-12-30)
+
+Page "Game Rules", settings.ini `[extras] unlock = on | off` (default **off**), live. Opens the Extras
+of the file menu without a cleared game (`fn_8019AEA8` case 0xBB8: Sound Room, movies, replay events and
+the Path of Radiance conversations; the record room stays shut, it would be empty), plays every track of
+the Sound Room and every topic of the conversation rooms. Only the reads of these screens ask
+`fe10_extras_unlocked()` (`EXTRA_OPEN`, `SEEN` in src/game/rN_8025EEF0/unlock.h). The getters
+`fn_802454C8` and `fn_80245368` stay as they are: the game marks a track as heard only when
+`fn_802454C8` says it is not. The save is not changed. Idea: KronoFox (Path of Radiance port).
+
 ## Tempo, text, skips and danger zone (items 6, 7, 8, 10, 2026-11-19)
 
 `port/rvl-extra/gameplay.cpp`, menu pages "Speed" (speeds, text) and "Mods" (danger zone).
@@ -278,8 +289,8 @@ Everything defaults to the original behaviour; all switches are live.
 | `text.instant` | off, on | fn_80148D44 prints whole pages and fn_80151DE8 skips `[W]` pauses, as Message Speed "Max" |
 | `text.auto` | off, slow, normal, fast | fn_80151AA0 (`[A]` wait) gives its wait proc (fn_801519B8, advances when its counter reaches 1) a timeout: 75/45/20 frames + 5/4/2 frames per character printed on the page |
 | `text.skip_read` | off, on (not in the menu since 2026-12-20) | each conversation text is hashed (FNV-1a 64) when it starts (fn_8014BC80, fn_8014BED4, fn_8014C148) and added to `$FE10_USER_DIR/read_text.bin` when the next text starts or the Talk proc is gone; a text already in the set makes fn_8014D220 act as if the skip button (pad 0x800, Wii 1; see INPUT.md "Game pad bits") was pressed, so the game's own skip runs (flag rules such as `[sd]` still apply) |
-| `map.danger_zone` | off, on | fn_80117A84 (part of the per-move grid rebuild fn_80114D00) marks the threat area of every enemy unit as if the player had marked each one (unit flag 0x800, the game's own orange-bordered tiles drawn by fn_8013F3D8). Only armies hostile to the player are marked: the game's own filter (fn_8010E41C mode 1) is "hostile to the side whose phase it is", which without this check marked the player's own units during the enemy phase. Like single marks, the zone is hidden during the enemy phase. Switching it calls fn_80114D00 at the next free map cursor of the player phase |
-| `map.danger_color` | yellow (default), green, pink, white, original | colour register 4 of the marked-area pass (rL fn_8013F238, restored after the hidden-items veil in fn_8013F3D8) while the global danger zone is on (`fe10_danger_rgb`). The game draws marked areas in 0xFF6000, nearly the orange of a selected enemy's attack tiles; `original` keeps it. Single marked enemies with the zone off stay orange. Applies at once, no rebuild of the area |
+| `map.danger_zone` | off, on | fn_80117A84 (part of the per-move grid rebuild fn_80114D00) adds the threat area of every enemy unit as a layer of its own to the marked-area grid (Map +0x1318E): 0x4000 with border bits 0x0F00, beside the game's 0x2000 + 0x00F0 for enemies the player marked (unit flag 0x800). fn_8013F3D8 draws the zone first and the marked enemies on top, so one enemy's range can be read inside the zone (idea: KronoFox). Only armies hostile to the player are marked: the game's own filter (fn_8010E41C mode 1) is "hostile to the side whose phase it is", which without this check marked the player's own units during the enemy phase. Like single marks, the zone is hidden during the enemy phase. Switching it calls fn_80114D00 at the next free map cursor of the player phase |
+| `map.danger_color` | yellow (default), green, pink, white, original | colour register 4 while the zone's layer is drawn (fn_8013F3D8, `fe10_danger_rgb`); `original` is the game's 0xFF6000. Marked enemies always keep that orange. Applies at once, no rebuild of the area |
 | `map.battle_models_on_map` | off, on | Prototype, restart needed: chosen map units are drawn with their battle-scene model (zu/) instead of the map model (ymu/); see [BATTLE_MODELS.md](BATTLE_MODELS.md). `map.battle_models_scale` (default 1.8) and `map.battle_models_units` (`<ymu>=<zu>:<weapon pak>,...`) tune it; `map.battle_models_motions` = map (default: map-model motions retargeted by tools/mods/battle_retarget.py, mod folder `battle-models/motions`) or battle; env `FE10_BATTLE_MODELS=0/1`, `FE10_BATTLE_MODELS_SCALE`, `FE10_BATTLE_MODELS_UNITS`, `FE10_BATTLE_MODELS_MOTIONS`; `map.battle_models_weapons` = `<ymu>=<xwp>@<node>[*scale],...` overrides the weapon of the equipped item |
 | `map.battle_models_stances` | on, off | Units with a battle model stand and run like in battle where the review of 2026-12-26 chose it, by the weapon in hand (sword, lance, bow, none, ...); off = map motions everywhere. See [BATTLE_MODELS.md](BATTLE_MODELS.md) |
 

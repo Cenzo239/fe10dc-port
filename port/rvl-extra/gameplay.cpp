@@ -33,6 +33,11 @@ extern "C" int fe10_levelup_mode(void) {
    it until system flags bit 2 is set; the save is not changed. */
 extern "C" int fe10_unlock_hard(void) { return fe10_setting_bool("rules.unlock_hard", 1); }
 
+/* extras.unlock (default off): the Extras of the file menu (fn_8019AEA8) without a cleared game, every
+   track of the Sound Room and every topic of the replay rooms. Only what these screens read changes,
+   never the system data in the save. Idea: KronoFox (Path of Radiance port). */
+extern "C" int fe10_extras_unlocked(void) { return fe10_setting_bool("extras.unlock", 0); }
+
 extern "C" int fe10_levelup_gain(int growth, int blossom, int level, int stat) {
     (void)stat;
     int mode = fe10_levelup_mode();
@@ -368,7 +373,7 @@ int fe10_animopt(int mode) {
 }
 int fe10_text_instant(void) { return cfg().instant; }
 int fe10_danger_zone(void) { return cfg().danger; }
-/* rL fn_8013F238 / fn_8013F3D8: colour register 4 of the marked-area pass (game: 0xFF6000) */
+/* rL fn_8013F3D8: colour register 4 while the danger zone's layer is drawn (game: 0xFF6000) */
 int fe10_danger_rgb(unsigned char* rgb) {
     const Cfg& c = cfg();
     if (!c.danger || !c.dangerRgb) return 0;

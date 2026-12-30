@@ -1,5 +1,6 @@
 /* Base-menu loaders, the bonus-exp reader, misc procs. */
 #include "game/rN_8025EEF0/calls.h"
+#include "game/rN_8025EEF0/unlock.h"
 
 #pragma use_lmw_stmw on
 
@@ -164,7 +165,7 @@ void fn_8026D63C(void) {
         ofs = 0;
         for (; i < *(int*)(lbl_804CC044 + 0x10); ofs += 8, i++) {
             int id = (s16)fn_8024F3C8(*(int*)((u8*)L44(0x18) + ofs));
-            if (fn_802454C8(save, id) != 0) {
+            if (SEEN(fn_802454C8(save, id) != 0)) {
                 ((u8*)L44(0x34))[n] = i;
                 n++;
             }
@@ -192,7 +193,7 @@ void fn_8026D63C(void) {
         ofs = 0;
         for (; i < *(int*)(lbl_804CC044 + 0x10); ofs += 8, i++) {
             int id = (s16)fn_8024F3C8(*(int*)(*(u8**)(lbl_804CC044 + 0x18) + ofs));
-            if (fn_802454C8(save, id) != 0) {
+            if (SEEN(fn_802454C8(save, id) != 0)) {
                 (*(u8**)(lbl_804CC044 + 0x34))[n] = i;
                 n++;
             }

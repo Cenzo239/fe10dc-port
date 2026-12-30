@@ -46,13 +46,14 @@ int fe10_levelup_mode(void);
 int fe10_levelup_gain(int growth, int blossom, int level, int stat);
 /* unlock_hard: 1 = Hard selectable in the new-game difficulty window without a Normal clear */
 int fe10_unlock_hard(void);
+int fe10_extras_unlocked(void);   /* 1 = all Extras of the file menu open (extras.unlock) */
 
 /* ---- tempo, text, skips (gameplay.cpp; settings [speed] [battle] [text], MODS.md) ----
    Hooks the game code calls (TARGET_PC only): */
 int fe10_gamespeed(int mode);          /* Game Speed option as the map movers should see it */
 int fe10_animopt(int mode);            /* Attack Animations option as fn_801220A0 should see it */
 int fe10_text_instant(void);           /* 1: Message Speed acts as "Max" */
-int fe10_danger_zone(void);            /* 1: fn_80117A84 marks the area of every enemy */
+int fe10_danger_zone(void);            /* 1: fn_80117A84 adds the layer 0x4000, the reach of every enemy */
 int fe10_map_danger_toggle(void);      /* Y tapped on the free map cursor: toggle it, returns new state */
 int fe10_danger_rgb(unsigned char* rgb); /* 1: draw the marked danger area in rgb[3] instead of the
                                           game's orange (global danger zone on, map.danger_color) */

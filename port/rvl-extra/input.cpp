@@ -1633,6 +1633,9 @@ void fe10_rows_controls(GRows& r) {
     r.push_back(reloading(grow_choice("Arrow keys (map)", "input.arrows", {"camera", "cursor"}, {"Camera", "Cursor"},
                                       "Camera: the arrow keys move the view and leave the cursor where it is. Cursor: they "
                                       "move the cursor. In menus they always move the cursor.", "camera")));
+    r.push_back(grow_choice("Camera speed", "input.camera_speed", {"slow", "normal", "fast"}, {"Slow", "Normal", "Fast"},
+                            "How fast the camera keys move the view. Normal is the speed of the map cursor on a held "
+                            "stick.", "fast"));
     r.push_back(reloading(grow_toggle("Custom bindings", "input.layer",
                                       "On: the bindings of this menu. Off: Aurora's own default mapping.", 1)));
     {

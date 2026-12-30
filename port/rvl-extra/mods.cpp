@@ -451,8 +451,8 @@ void dangerMenu(bool& changed) {
     static const char* kDcN[] = {"Yellow", "Green", "Pink", "White", "Orange (game)"};
     changed |= radioRow("Danger zone colour", "map.danger_color", kDcV, kDcN, 5);
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Colour of the danger zone border and tiles. Orange is the game's own colour, the same "
-                          "as the attack range of a selected enemy.");
+        ImGui::SetTooltip("Colour of the danger zone border and tiles. Enemies you mark one by one stay orange, the "
+                          "game's own colour, and lie on top of it.");
 }
 void mapMenu(bool& changed) {
     changed |= onOff("Hidden items", "map.hidden_items",
@@ -486,7 +486,7 @@ void textMenu(bool& changed) {
    resolution = window | 1 | 2 | 3 | 4 | 6 | 8   internal (EFB) resolution: the window's pixels (Retina,
                                           default) or a multiple of the game's 640x480-class
                                           frame buffer; applied live (Aurora VISetFrameBufferScale)
-   msaa = 1 | 4                           anti-aliasing (WebGPU allows 1 or 4 samples), restart
+   msaa = 1 | 4                           anti-aliasing, default 4 (WebGPU allows 1 or 4 samples), restart
    anisotropy = 1 | 2 | 4 | 8 | 16        texture filtering, restart
    vsync = on | off                       live
    aspect = stretch | 4:3 | 16:9          screen shape (docs/port/WIDESCREEN.md): stretch and 4:3
@@ -585,7 +585,7 @@ void graphicsMenu(bool& changed) {
     }
     AuroraWindowSize ws = aurora_get_window_size();
     ImGui::TextDisabled("Frame buffer %ux%u, window %ux%u", ws.fb_width, ws.fb_height, ws.native_fb_width, ws.native_fb_height);
-    int msaa = fe10_setting_int("graphics.msaa", 1) >= 4 ? 4 : 1;
+    int msaa = fe10_setting_int("graphics.msaa", 4) >= 4 ? 4 : 1;
     ImGui::TextUnformatted("Anti-aliasing");
     ImGui::SameLine(160);
     if (ImGui::RadioButton("Off", msaa == 1)) fe10_setting_set_int("graphics.msaa", 1), changed = true;
@@ -600,7 +600,7 @@ void graphicsMenu(bool& changed) {
         if (i) ImGui::SameLine();
         if (ImGui::RadioButton(kAnN[i], an == kAn[i])) fe10_setting_set_int("graphics.anisotropy", kAn[i]), changed = true;
     }
-    if (fe10_setting_int("graphics.msaa", 1) != gStartMsaa || fe10_setting_int("graphics.anisotropy", 16) != gStartAniso)
+    if (fe10_setting_int("graphics.msaa", 4) != gStartMsaa || fe10_setting_int("graphics.anisotropy", 16) != gStartAniso)
         ImGui::TextColored(ImVec4(1.f, 0.8f, 0.3f, 1.f), "Anti-aliasing / texture filter take effect after a restart");
     bool vs = fe10_setting_bool("graphics.vsync", 0) != 0;
     if (ImGui::Checkbox("VSync (prevents tearing; turbo turns it off while active)", &vs)) {
@@ -876,11 +876,12 @@ void fe10_mods_flip_textures(void) { gFlip = true; }
 int fe10_mods_msaa(void) { return gStartMsaa; }
 void fe10_mods_gfx_config(void* c) {
     AuroraConfig* cfg = (AuroraConfig*)c;
-    gStartMsaa = fe10_setting_int("graphics.msaa", 1) >= 4 ? 4 : 1;
+    gStartMsaa = fe10_setting_int("graphics.msaa", 4) >= 4 ? 4 : 1;
     gStartAniso = fe10_setting_int("graphics.anisotropy", 16);
     if (gStartAniso < 1) gStartAniso = 1;
     if (gStartAniso > 16) gStartAniso = 16;
     if (const char* m = getenv("FE10_MSAA")) gStartMsaa = atoi(m) >= 4 ? 4 : 1;
+    else if (getenv("FE10_SHOT")) gStartMsaa = 1;   /* no screenshots with anti-aliasing (docs/port/MODS.md) */
     cfg->msaa = (uint32_t)gStartMsaa;
     cfg->maxTextureAnisotropy = (uint16_t)gStartAniso;
     cfg->vsync = fe10_setting_bool("graphics.vsync", 0) != 0 && !getenv("FE10_FAST");
@@ -1035,10 +1036,10 @@ void fe10_rows_graphics(GRows& r) {
                             "Conversations and other 4:3 scenes: black at the left and right instead of the "
                             "ornamental panels (looks better on OLED screens). Only with 16:9."));
     r.push_back(grow_choice("Anti-aliasing", "graphics.msaa", {"1", "4"}, {"Off", "4x MSAA"},
-                            "Smooths jagged edges of the 3D models (restart needed)."));
+                            "Smooths jagged edges of the 3D models (restart needed).", "4"));
     r.push_back(grow_choice("Texture filter", "graphics.anisotropy", {"1", "4", "16"}, {"Bilinear", "4x aniso.", "16x aniso."},
                             "Keeps textures sharp at flat angles (restart needed).", "16"));
-    if (fe10_setting_int("graphics.msaa", 1) != gStartMsaa || fe10_setting_int("graphics.anisotropy", 16) != gStartAniso)
+    if (fe10_setting_int("graphics.msaa", 4) != gStartMsaa || fe10_setting_int("graphics.anisotropy", 16) != gStartAniso)
         r.push_back(grow_info("Anti-aliasing / texture filter take effect after a restart.", true));
     r.push_back(grow_toggle("Start in fullscreen", "graphics.fullscreen", "The game starts in fullscreen (" + fe10_input_key_name(FE10_ACT_FULLSCREEN) + " switches during play).", 1));
     r.push_back(grow_toggle("VSync", "graphics.vsync", "Prevents tearing. Turbo turns it off while it is active."));
@@ -1277,8 +1278,8 @@ void fe10_rows_mods(GRows& r) {
                                 " on the map to switch it on or off."));
     r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"yellow", "green", "pink", "white", "original"},
                             {"Yellow", "Green", "Pink", "White", "Orange"},
-                            "Orange is the game's own colour, the same as the attack range of a selected enemy; "
-                            "the others keep the two apart."));
+                            "The colour of the zone. Enemies you mark one by one stay orange, the game's own colour, and lie "
+                            "on top of it."));
 }
 
 void fe10_rows_tempo(GRows& r) {
@@ -1301,4 +1302,7 @@ void fe10_rows_rules(GRows& r) {
     r.push_back(grow_toggle("Unlock Hard mode", "rules.unlock_hard",
                             "Hard can be chosen when starting a new game. In the original it is locked until "
                             "the game was cleared on Normal. Your save files are not changed.", 1));
+    r.push_back(grow_toggle("Unlock extras", "extras.unlock",
+                            "Extras in the file menu: Sound Room with every track, movies and replay events, without "
+                            "clearing the game first. Your save files are not changed."));
 }

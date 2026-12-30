@@ -11,13 +11,16 @@ extern void fn_80067168(Unit*);
 extern u8 lbl_804CB830;
 static inline u8 IC(u16 v) { return (v & 0x2000) ? 0 : 1; }
 /* unit whose danger area is marked (the player marks enemies one by one; flag 0x800). The mod
-   menu's danger zone (map.danger_zone, port/rvl-extra/gameplay.cpp) marks every enemy. */
+   menu's danger zone (map.danger_zone, port/rvl-extra/gameplay.cpp) is a layer of its own in the
+   same grid, drawn under the marked one (fn_8013F3D8): 0x4000 + border bits 0x0F00 beside the
+   game's 0x2000 + 0x00F0. */
 #if TARGET_PC
 extern int fe10_danger_zone(void);
 extern u8 lbl_803CAB38[];   /* +0x11: side whose phase it is */
 /* tbl (below) = hostile to the side whose phase it is: in the enemy phase that is the player's army.
    Single marks only exist on enemies, the global zone must check the player's side itself. */
-#define MARKED(v) ((v)->flags10C & 0x800 || (zone && foe[(v)->team[8]]))
+#define LAYERS(v) (((v)->flags10C & 0x800 ? 0x2000 : 0) | (zone && foe[(v)->team[8]] ? 0x4000 : 0))
+#define MARKED(v) LAYERS(v)
 #else
 #define MARKED(v) (v->flags10C & 0x800)
 #endif
@@ -41,12 +44,19 @@ void fn_80117A84(Map* m) {
         Unit* v = UnitGet(i);
         if (v->person && tbl[v->team[8]] && MARKED(v) && !(v->flags10C & 0x10000dc)) {
             int y;
+#if TARGET_PC
+            const u16 layers = LAYERS(v);
+#endif
             fn_80067168(v);
             for (y = (s8)(m->h - 1); (s8)y >= 0; y--) {
                 int x;
                 for (x = (s8)(m->w - 1); x >= 0; x--) {
                     if (((s8*)m + 0xF18E)[y*0x40 + x] == 0 && m->g4[x + y * 0x40] != 0) {
+#if TARGET_PC
+                        m->g7[x + y * 0x40] |= layers;
+#else
                         m->g7[x + y * 0x40] |= 0x2000;
+#endif
                     }
                 }
             }
@@ -75,6 +85,17 @@ void fn_80117A84(Map* m) {
                         v <<= 4;
                     }
                     m->g7[x + y * 0x40] = v << 4;
+#if TARGET_PC   /* the danger zone's own border: bits 8..11 as the marked layer's 4..7 */
+                    if (f & 0x4000) {
+                        const u16* c0 = &m->g7[x + y * 0x40];
+                        u16 z = 0x4000;
+                        if (y > 0 && !(c0[-0x40] & 0x4000)) z |= 0x800;
+                        if (y < m->h - 1 && !(c0[0x40] & 0x4000)) z |= 0x400;
+                        if (x < m->w - 1 && !(c0[1] & 0x4000)) z |= 0x200;
+                        if (x > 0 && !(c0[-1] & 0x4000)) z |= 0x100;
+                        m->g7[x + y * 0x40] |= z;
+                    }
+#endif
                 }
             }
         }

@@ -155,7 +155,8 @@ nothing here. A `key.home` or `pad.home` line in an older settings.ini is ignore
   Cmd+Return, on Windows and Linux also Alt+Return. Return pressed with Cmd or Alt never confirms in the
   game, also when Cmd or Alt is let go first (key repeats are ignored, only a new press counts).
 - **Camera keys** (`pan_up pan_down pan_left pan_right`): while the player moves the map cursor (free or
-  for a move target) they move the camera target (GameData +0x93C/+0x940) by 0.22 tiles per frame,
+  for a move target) they move the camera target (GameData +0x93C/+0x940) by 0.22 tiles per frame
+  (`input.camera_speed`: slow x0.6, normal x1, fast x1.6; fast unless chosen, menu "Camera speed"),
   turned by the camera's yaw and kept on the map (`fe10_mouse_pan`, mouse.cpp). In menus, target choice
   and everywhere else they are the directions; one held from the map into a menu does nothing there until
   it is pressed again. The cursor stays where it is. The game gets the camera back when the cursor moves
