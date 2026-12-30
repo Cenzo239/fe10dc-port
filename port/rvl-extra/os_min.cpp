@@ -20,6 +20,9 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <algorithm>
+#include <chrono>
+#include <utility>
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -255,6 +258,76 @@ void fe10_stub_inert(const char* name) {
     fprintf(stderr, "fe10: inert stub %s (returns 0)\n", name);
 }
 
+/* FE10_TRACE_FAULTS=1: accesses the fault handler had to emulate, counted per code site; the top
+   sites are printed every 10 s while the game presents frames. Each one costs a signal (Windows: an
+   exception), thousands per frame cost real time: such a site should map its pointer (fe10_i2p)
+   or write the pipe through fe10/wgpipe.h. The caller is that of the last hit; on x64 it is a guess (the
+   word at rsp: right only in functions without a frame, such as memcpy). */
+static uintptr_t sFaultPc[4096], sFaultLr[4096];
+static unsigned long long sFaultN[4096], sFaultAll;
+static bool sFaultTrace;   /* set before the handlers are used in earnest: getenv is not for a signal handler */
+static void countFault(uintptr_t pc, uintptr_t lr) {
+    if (!sFaultTrace) return;
+    __atomic_fetch_add(&sFaultAll, 1, __ATOMIC_RELAXED);
+    unsigned h = (unsigned)pc * 2654435761u >> 20;
+    for (unsigned i = 0; i < 4096; i++, h = (h + 1) & 4095) {
+        uintptr_t e = __atomic_load_n(&sFaultPc[h], __ATOMIC_RELAXED);
+        if (!e && __atomic_compare_exchange_n(&sFaultPc[h], &e, pc, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) e = pc;
+        if (e == pc) {
+            __atomic_store_n(&sFaultLr[h], lr, __ATOMIC_RELAXED);
+            __atomic_fetch_add(&sFaultN[h], 1, __ATOMIC_RELAXED);
+            return;
+        }
+    }
+}
+static void faultSym(uintptr_t a, char* out, size_t n) {
+#if defined(_WIN32) || defined(FE10_LINUX_X64)
+    char name[256];
+    uintptr_t disp = 0;
+    if (winLookupSym(a, name, sizeof name, &disp)) snprintf(out, n, "%s+%#llx", name, (unsigned long long)disp);
+    else snprintf(out, n, "?%#llx", (unsigned long long)a);
+#else
+    Dl_info di;
+    if (dladdr((void*)a, &di) && di.dli_sname) snprintf(out, n, "%s+%#lx", di.dli_sname, (unsigned long)(a - (uintptr_t)di.dli_saddr));
+    else snprintf(out, n, "?%#lx", (unsigned long)a);
+#endif
+}
+/* game thread, once per presented frame */
+static void faultReport() {
+    static const bool on = getenv("FE10_TRACE_FAULTS") != nullptr;
+    if (!on) return;
+    sFaultTrace = true;
+    static unsigned long long last[4096], lastAll;
+    static unsigned frames;
+    static std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+    frames++;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - t0 < std::chrono::seconds(10)) return;
+    const unsigned long long all = __atomic_load_n(&sFaultAll, __ATOMIC_RELAXED);
+    fprintf(stderr, "fe10: emulated accesses: %llu in %u frames (%.1f per frame)\n", all - lastAll, frames,
+            (double)(all - lastAll) / frames);
+    lastAll = all;
+    std::vector<std::pair<unsigned long long, int>> v;
+    for (int i = 0; i < 4096; i++) {
+        const unsigned long long n = __atomic_load_n(&sFaultN[i], __ATOMIC_RELAXED);
+        if (n != last[i]) v.push_back({n - last[i], i});
+        last[i] = n;
+    }
+    std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (size_t k = 0; k < v.size() && k < 12; k++) {
+        char pc[300], lr[300];
+        faultSym(sFaultPc[v[k].second], pc, sizeof pc);
+        faultSym(sFaultLr[v[k].second], lr, sizeof lr);
+        fprintf(stderr, "fe10: emulated accesses: %10llu at %s (from %s)\n", v[k].first, pc, lr);
+    }
+    frames = 0;
+    t0 = now;
+}
+
+/* heapover.cpp: 0x94000000..0x98000000 (the bigger file cache of the battle models) is in use */
+extern "C" int fe10_mem2_ext;
+int fe10_mem2_ext = 0;
+
 /* P4: literal hardware-register accesses of game code (0xCC00xxxx: the GX write-gather pipe at
    0xCC008000 and the CP/PE/VI/PI registers) hit the host's __PAGEZERO. The fault handler
    decodes the arm64 load/store, emulates it and resumes after the instruction:
@@ -324,7 +397,7 @@ static bool emulateHw(siginfo_t* si, void* ucv) {
     /* P4: literal Wii RAM addresses (OS globals at 0x800000xx, uncached mirrors) used without
        the window base: the access goes to the window */
     bool ram = (a >= 0x80000000u && a < 0x81800000u) || (a >= 0x90000000u && a < 0x94000000u) ||
-               (a >= 0xC0000000u && a < 0xC1800000u);
+               (fe10_mem2_ext && a >= 0x94000000u && a < 0x98000000u) || (a >= 0xC0000000u && a < 0xC1800000u);
     /* the wide area (host vtable images, widened data: gen_data WIDE_BASE..WIDE_END) without the
        window base: typically a clang `virtual` call on an object with a 32-bit MWCC vptr (the vptr
        word read as an 8-byte pointer, upper half 0). Emulated as the window access, reported once
@@ -447,6 +520,7 @@ static bool emulateHw(siginfo_t* si, void* ucv) {
         fe10_wgpipe_write(bytes, v);
     }
     if (wb && Rn != 31) ts.__x[Rn] += off;
+    countFault((uintptr_t)ts.__pc, (uintptr_t)ts.__lr);
     ts.__pc += 4;
     return true;
 }
@@ -672,6 +746,7 @@ static DWORD WINAPI profMain(LPVOID arg) {
 #endif
 /* game thread, once per presented frame (mods.cpp) */
 extern "C" void fe10_watchdog_tick(void) {
+    faultReport();
 #ifdef _WIN32
     static bool sStarted;
     if (!sStarted) {
@@ -1425,7 +1500,9 @@ static LONG CALLBACK vehHandler(PEXCEPTION_POINTERS ep) {
 
     if (code == EXCEPTION_INT_DIVIDE_BY_ZERO && emulateDivByZero(ep)) return EXCEPTION_CONTINUE_EXECUTION;
     if (code == EXCEPTION_ACCESS_VIOLATION) {
+        const uintptr_t pc = (uintptr_t)ctx->Rip, sp = (uintptr_t)ctx->Rsp;
         if (emulateHwWin64(ep)) {
+            if (sFaultTrace) countFault(pc, *(const uintptr_t*)sp);
             static unsigned long nHw;
             if (++nHw == 100000 || nHw == 1000000) {
                 void* fa = er->NumberParameters >= 2 ? (void*)er->ExceptionInformation[1] : NULL;
@@ -1512,8 +1589,10 @@ static void crash(int sig, siginfo_t* si, void* ucv) {
             const bool gp = uc->uc_mcontext.gregs[REG_TRAPNO] == 13 || (si && si->si_code == SI_KERNEL);
             er.ExceptionInformation[0] = (uc->uc_mcontext.gregs[REG_ERR] & 16) ? 8 : ((uc->uc_mcontext.gregs[REG_ERR] & 2) ? 1 : 0);
             er.ExceptionInformation[1] = gp ? ~(ULONG_PTR)0 : (ULONG_PTR)(si ? si->si_addr : 0);
+            const uintptr_t pc = (uintptr_t)ctx.Rip, sp = (uintptr_t)ctx.Rsp;
             done = emulateHwWin64(&ep);
             if (done) {
+                if (sFaultTrace) countFault(pc, *(const uintptr_t*)sp);
                 static unsigned long nHw;
                 if (++nHw == 100000 || nHw == 1000000) {
                     char b[160];
@@ -2018,7 +2097,7 @@ uint32_t fe10_c32_slow(const void* p) {
     /* a sign-extended Wii address (s32 that held a pointer) or a raw zero-extended one: the
        address itself (see emulateHw) */
     if (((a >> 32) == 0xFFFFFFFFu || (a >> 32) == 0) &&
-        (((uint32_t)a >= 0x80000000u && (uint32_t)a < 0x94000000u) ||
+        (((uint32_t)a >= 0x80000000u && (uint32_t)a < 0x98000000u) ||
          ((uint32_t)a >= 0xC0000000u && (uint32_t)a < 0xD4000000u)))
         return (uint32_t)a;
 #if !defined(_WIN32) && !defined(FE10_LINUX_X64)

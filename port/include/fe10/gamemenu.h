@@ -13,6 +13,9 @@
 #include <string>
 #include <vector>
 
+struct SDL_Surface;
+SDL_Surface* fe10_load_png(const char* file);   /* SDL_LoadPNG, safe on the game's thread (pointer.cpp) */
+
 struct GRow {
     enum Kind {
         Section,   /* opens a page (act); names[0], if any, is shown as its value (Action too) */

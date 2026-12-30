@@ -409,6 +409,7 @@ handler. Use it when saved registers or locals hold values of another type (floa
 ### Useful diagnostic environment variables
 - `FE10_TRACE_RAWPTR=1`: log sign-extended Wii pointer accesses handled by VEH.
 - `FE10_TRACE_WGPIPE=1`: count write-gather pipe stores still taking the VEH fault path.
+- `FE10_TRACE_FAULTS=1` (all systems): every 10 s the number of emulated accesses per frame and the 12 code sites with the most (slow accesses: each is a signal or exception).
 - `FE10_NULLPAGE_BT=1`: print backtraces for null-page emulated reads.
 - `FE10_SND_OUT=null` / `FE10_SND_WAV=out.wav`: test or record 32 kHz stereo mixer output.
 - `FE10_TRACE_FRAMES=1` / `FE10_TRACE_DVD=1` / `FE10_TRACE_NAND=1`: subsystem tracing.

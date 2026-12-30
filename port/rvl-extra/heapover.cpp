@@ -172,6 +172,7 @@ extern "C" void fe10_heap_overflow_stats(uint64_t* used, uint64_t* peak) {
    thread). The region keeps the MEM2 tag 0x9xxxxxxx, so frees go to the same heap. */
 extern "C" void fe10_expheap_add(MEMiHeapHead* heap, void* start, uint32_t size);
 extern "C" int fe10_setting_bool(const char* key, int def);
+extern "C" int fe10_mem2_ext;   /* os_min.cpp: the fault handler may use the region */
 extern "C" void fe10_mem2_extend(void* heap) {
     const char* env = getenv("FE10_BATTLE_MODELS");
     bool on = env ? atoi(env) != 0 : fe10_setting_bool("map.battle_models_on_map", 1) != 0;
@@ -188,6 +189,7 @@ extern "C" void fe10_mem2_extend(void* heap) {
         return;
     }
 #endif
+    fe10_mem2_ext = 1;
     fe10_expheap_add((MEMiHeapHead*)heap, FE10_WII(lo), size);
     fprintf(stderr, "fe10: MEM2 file cache +%u MB (battle models on the map)\n", size >> 20);
 }

@@ -136,7 +136,7 @@ ImTextureID uploadSurface(SDL_Surface* s) {   /* and frees it */
     return id;
 }
 
-ImTextureID uploadPng(const std::string& path) { return uploadSurface(SDL_LoadPNG(path.c_str())); }
+ImTextureID uploadPng(const std::string& path) { return uploadSurface(fe10_load_png(path.c_str())); }
 
 /* one GX texture (TPL image or font sheet) -> RGBA. white: intensity formats become white with
    the intensity as alpha (font sheets, the highlight bar) */

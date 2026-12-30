@@ -6,6 +6,7 @@
    mods/<id>/textures/.../tex1_40x40_475f6c20a69d2292_14.png), else the disc texture decoded
    here. settings.ini [input] pointer = gauntlet | system. Main thread only (SDL events). */
 #include "fe10/disc_image.h"
+#include "fe10/gamemenu.h"
 #include "fe10/input.h"
 #include "fe10/mods.h"
 
@@ -17,10 +18,33 @@
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#ifndef _WIN32
+#include <pthread.h>
+#include <signal.h>
+#endif
 #include <string>
 #include <vector>
 
 extern "C" const char* fe10_files_root(void);   /* dvd_folder.cpp */
+
+/* SDL_LoadPNG for the game's thread. The timer sends that thread SIGUSR2 again and again while it is
+   busy (os_rvl.cpp preemptIfSpinning). SDL keeps every open file in a table behind one rwlock, which
+   Aurora's texture workers use at the same time, and a macOS rwlock whose waiting thread is interrupted by
+   signals can stay locked for good (seen in the Path of Radiance port: 9 of 750 starts under load hung).
+   So no signal while a file is read. */
+SDL_Surface* fe10_load_png(const char* file) {
+#ifndef _WIN32
+    sigset_t block, old;
+    sigemptyset(&block);
+    sigaddset(&block, SIGUSR2);
+    pthread_sigmask(SIG_BLOCK, &block, &old);
+#endif
+    SDL_Surface* s = SDL_LoadPNG(file);
+#ifndef _WIN32
+    pthread_sigmask(SIG_SETMASK, &old, nullptr);
+#endif
+    return s;
+}
 
 namespace {
 
@@ -122,7 +146,7 @@ SDL_Surface* decodeDisc() {
 
 SDL_Cursor* make() {
     std::string png = findPng();
-    SDL_Surface* src = png.empty() ? nullptr : SDL_LoadPNG(png.c_str());
+    SDL_Surface* src = png.empty() ? nullptr : fe10_load_png(png.c_str());
     const char* from = src ? png.c_str() : "disc window/route.tpl";
     if (!src) src = decodeDisc();
     if (!src) {
