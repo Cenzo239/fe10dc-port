@@ -63,7 +63,7 @@ float fn_801146A8(void* map, int x, int y, int corner);
 namespace {
 constexpr float kSc = 0.75f;
 constexpr float kW = 118, kRow = 19, kTop = 17;   /* our window: width, rows, the first one's place */
-constexpr float kBottom = 362;                    /* below it stand hud.cpp's buttons and the game's help bar */
+constexpr float kBottom = 392;                    /* below it stand hud.cpp's buttons, or the game's help bar */
 constexpr int kMove = 99;                         /* Entry::index of Move: not one of the definition's */
 constexpr int kMap = 0x26240, kList = 0x1208, kCtx = 0x130, kX = 0x102, kY = 0x103;   /* sizes; the unit's square */
 const bool gTrace = getenv("FE10_TRACE_MOUSE") != nullptr;
