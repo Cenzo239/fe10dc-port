@@ -70,6 +70,28 @@ Neither is needed to play, and both can be changed later in the mod menu.
 | P / Z | conditions, skip / camera distance |
 | F11 | window / fullscreen |
 
+### Controller
+
+The game runs as if you held a GameCube controller, which leaves a few buttons of today's controllers free
+for the port's own controls.
+
+| Xbox | PlayStation | |
+|---|---|---|
+| Left stick, D-pad | the same | cursor |
+| A / B | Cross / Circle | confirm / back |
+| X | Square | next unit; in battle: pause |
+| Y | Triangle | unit status and help |
+| RB | R1 | map menu |
+| LT | L2 | camera distance |
+| Right stick | Right stick | turn and tilt the camera |
+| Menu | Options | conditions, skip |
+| View (Select) | Create / Share | **mod menu** |
+| LB / RT / R3 | L1 / R2 / R3 | turbo / danger zone / rewind |
+
+In the battle forecast LB and RB (L1 and R1) change the weapon. Nintendo controllers work the same by their
+labels. **Controls > Controller layout** brings back the Wii Remote's layout; if you had changed controller
+buttons before, you keep it, with your buttons.
+
 If you prefer the arrow keys for the camera and WASD for the cursor, switch **Controls > Camera keys (map)**.
 Every key and controller button can be changed in the mod menu under **Controls > Button Bindings**.
 
@@ -80,8 +102,7 @@ the HD pack made on the first start, mouse control, unit portraits in the base m
 items, always finding buried treasure, and Hard mode without a Normal clear. With everything off,
 the game plays like the original.
 
-Open the mod menu with **F1**, by holding **Select+Start** (Xbox View+Menu, PlayStation
-Create/Options), or from **Mod Settings** in the map menu.
+Open the mod menu with **F1**, **Select** (Xbox View, PlayStation Create/Share), or from **Mod Settings** in the map menu.
 
 - **Checkpoints**: save at any moment of your turn and load it again later, even after closing the game; export and import as files
 - **Rewind** a turn or a single action, with a choice whether the RNG rerolls

@@ -10,7 +10,8 @@ screenshot tooling).
 
 | Where | How |
 |---|---|
-| anywhere (title, map, cutscenes, movies) | hold **Select+Start** (Wii −/+; Xbox View+Menu, PlayStation Share/Options) for 0.5 s; again to close |
+| anywhere (title, map, cutscenes, movies) | **Select** (Xbox View, PlayStation Create/Share); again to close |
+| the same, with `input.game_pad = wii` | hold **Select+Start** (Wii −/+; Xbox View+Menu, PlayStation Share/Options) for 0.5 s; again to close |
 | anywhere | F1 / the controller's guide button (as before) |
 | title file menu (and the chapter-end save menus) | the game's help bar shows "⊖ Mod Settings"; **Minus** (pad Select, key 3) opens the menu |
 | map menu (player phase) | entry **Mod Settings** between Battle Save / Rewind / Checkpoints / Restart and End |
@@ -21,8 +22,8 @@ the title, so a seventh row was not practical. Instead the help bar text that
 `rF fn_80194840` builds (modes 1/2: "Select Cancel Confirm") gets "  #P073Mod Settings" appended
 (`fe10_filemenu_help`, gamemenu.cpp): `#P073` is the Wii Remote Minus cell of `window/icon.cms`
 (row 0x60.. = sideways remote; `#P063` = 2, `#P062` = 1), so the game draws the glyph itself and
-the button-icons mod shows it as View/Share/−. Other controller types (GameCube) have no Minus
-and get no hint. `fe10_filemenu_active()` (same file) = `lbl_804CB934 != NULL` and help mode 1/2.
+the button-icons mod shows it as View/Share/−. With the GameCube
+controller (row 0x20..) the same cell stands for our Select, which is the Menu action there. `fe10_filemenu_active()` (same file) = `lbl_804CB934 != NULL` and help mode 1/2.
 While it is active the game does not see Minus. Minus opens the menu only when it is released
 again or held 10 frames alone, so pressing Select as the first half of Select+Start does not
 open and then immediately close the menu.
@@ -35,7 +36,7 @@ frame and the map is back at the free cursor when it closes.
 
 ## Select+Start hold (input.cpp)
 
-Any binding of the Menu action with more than one input (default `pad.menu = guide, back+start`)
+Any binding of the Menu action with more than one input (default `pad.menu = guide, back+start` with `input.game_pad = wii`; with the GameCube controller `back, guide`, no pair)
 is a *hold* binding; single bindings (F1, guide) toggle at once as before.
 
 - `evaluate()` (every SDL event) notes when the whole chord becomes held; `chordTick()` (every

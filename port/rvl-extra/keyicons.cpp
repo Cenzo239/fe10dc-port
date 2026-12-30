@@ -141,7 +141,12 @@ Content content(const std::string& role) {
     static const std::map<std::string, int> kAct = {
         {"south", FE10_ACT_CONFIRM}, {"east", FE10_ACT_CANCEL}, {"west", FE10_ACT_WII_A}, {"north", FE10_ACT_WII_B},
         {"start", FE10_ACT_PLUS}, {"back", FE10_ACT_MINUS}, {"lt", FE10_ACT_STATUS}, {"guide", FE10_ACT_MENU}};
-    if (auto it = kAct.find(role); it != kAct.end()) return {Content::One, {fe10_input_prompt(it->second)}};
+    /* ... or a GameCube controller (row 1): X, Y, Z, L */
+    static const std::map<std::string, int> kCube = {
+        {"south", FE10_ACT_CONFIRM}, {"east", FE10_ACT_CANCEL}, {"west", FE10_ACT_NEXT_UNIT}, {"north", FE10_ACT_STATUS}, {"rb", FE10_ACT_WII_A},
+        {"start", FE10_ACT_PLUS}, {"back", FE10_ACT_MENU}, {"lt", FE10_ACT_CAM_MODE}, {"rt", FE10_ACT_MINUS}, {"guide", FE10_ACT_MENU}};
+    const auto& act = fe10_input_cube() ? kCube : kAct;
+    if (auto it = act.find(role); it != act.end()) return {Content::One, {fe10_input_prompt(it->second)}};
     const std::string u = fe10_input_prompt(FE10_ACT_UP), d = fe10_input_prompt(FE10_ACT_DOWN), l = fe10_input_prompt(FE10_ACT_LEFT),
                       r = fe10_input_prompt(FE10_ACT_RIGHT);
     using V = std::vector<std::string>;
@@ -150,6 +155,11 @@ Content content(const std::string& role) {
     if (role == "dpad_h" || role == "ls_h") return V{l, r} == V{"Left", "Right"} ? Content{Content::One, {"Left+Right"}} : Content{Content::Row, {l, r}};
     if (role.compare(0, 4, "dpad") == 0 || role.compare(0, 2, "ls") == 0)
         return V{u, l, d, r} == V{"Up", "Left", "Down", "Right"} ? Content{Content::One, {"Arrows"}} : Content{Content::Cross, {u, l, d, r}};
+    if (fe10_input_cube() && role.compare(0, 2, "rs") == 0) {   /* the C stick: the camera's keys */
+        const std::string cl = fe10_input_prompt(FE10_ACT_CAM_LEFT), cr = fe10_input_prompt(FE10_ACT_CAM_RIGHT);
+        if (role == "rs_v") return {Content::Column, {fe10_input_prompt(FE10_ACT_CAM_UP), fe10_input_prompt(FE10_ACT_CAM_DOWN)}};
+        return {Content::Row, {cl, cr}};
+    }
     return {};   /* no key does this: the cell stays empty (the game never shows it) */
 }
 void paste(Img& to, const Img& im, int x0, int y0) {

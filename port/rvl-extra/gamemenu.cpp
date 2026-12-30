@@ -1404,8 +1404,8 @@ extern "C" {
 int fe10_filemenu_active(void);
 void fe10_filemenu_help(char* text, int size, const char* confirm) {
     /* the help bar glyphs are "#Pxxx" cells of window/icon.cms; 0x60.. = Wii Remote row, Minus = 0x73
-       (the other controller types have no Minus button) */
-    if (!confirm || strncmp(confirm, "#P06", 4) != 0) return;
+       (0x20.. = GameCube) */
+    if (!confirm || (strncmp(confirm, "#P06", 4) != 0 && strncmp(confirm, "#P02", 4) != 0)) return;   /* GameCube: our Select, the same cell */
     const char* add = "  #P073Mod Settings";
     size_t len = strlen(text);
     if (len + strlen(add) + 1 <= (size_t)size) memcpy(text + len, add, strlen(add) + 1);

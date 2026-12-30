@@ -1,5 +1,5 @@
 /* Shared input mapping of the port (docs/port/INPUT.md step 1, docs/port/IOS.md "Touch").
-   The game only knows Wii Remote buttons. Every port-side source (for now: the touch overlay,
+   The game sees a GameCube controller or a Wii Remote (settings.ini input.game_pad). Every port-side source (for now: the touch overlay,
    port/rvl-extra/touch.cpp) produces the same logical buttons, the core-button mask of a Wii
    Remote held sideways; fe10_KPADRead (gx_aurora.cpp) ORs them into channel 0 next to what
    Aurora reads from controllers and keyboard. Rebinding a source changes only the source's
@@ -58,6 +58,9 @@ int fe10_input_camera(short* x, short* y, int* mode); /* game thread, after fe10
                                            button for the pad readers (rJ fn_8007CC1C); 0 = idle */
 const char* fe10_input_status_glyph(void); /* help bar cell for the Status action's controller
                                            button ("#P048" = trigger cell), 0 = keep the game's B+1 */
+int fe10_input_cube(void);              /* 1: the game sees a GameCube controller, no Wii Remote */
+void fe10_input_gamecube(uint32_t remote, uint16_t* button, signed char* subX, signed char* subY); /* game
+                                           thread, after fe10_input_port_buttons: its buttons and C stick */
 int fe10_input_virtual_remote(void);    /* 1: report a connected Wii Remote on channel 0 even
                                            without a controller (port input layer / touch) */
 int fe10_input_layer(void);             /* 1: the port layer replaces Aurora's own mapping */

@@ -1155,6 +1155,7 @@ extern "C" {
 /* ---- input: KPAD through Aurora (SDL gamepads / keyboard). FE10_AUTOPRESS="F:MASK,..." ORs
    MASK into the buttons of channel 0 at frame F (hold + trig), for unattended tests:
    A = 0x800, B = 0x400, PLUS = 0x10, MINUS = 0x1000, 1 = 0x200, 2 = 0x100, d-pad 1/2/4/8 ---- */
+static u32 gRemote;   /* channel 0's buttons, for the GameCube controller (fe10_PADRead) */
 s32 fe10_KPADRead(s32 chan, KPADStatus* samples, s32 count) {
     s32 n = KPADRead(chan, samples, count);
     /* no Home button in the port: Aurora's own mapping ([input] layer = off) or a real remote could send it */
@@ -1279,6 +1280,11 @@ s32 fe10_KPADRead(s32 chan, KPADStatus* samples, s32 count) {
                     n > 0 ? samples[0].dev_type : -1, n > 0 ? samples[0].wpad_err : 0, n > 0 ? samples[0].data_format : -1);
         }
     }
+    if (chan == 0 && count > 0) gRemote = n > 0 ? samples[0].hold : 0;
+    if (fe10_input_cube()) {   /* no remote: its buttons go to the game through fe10_PADRead, right after this */
+        if (count > 0) memset(samples, 0, sizeof(KPADStatus));
+        return 0;
+    }
     return n;
 }
 }
@@ -1298,6 +1304,19 @@ u32 fe10_PADRead(void* wii) {
             memset(&st[i], 0, sizeof st[i]);
             st[i].err = PAD_ERR_NO_CONTROLLER;
         }
+    if (fe10_input_cube()) {
+        uint16_t b = 0;
+        signed char x = 0, y = 0;
+        fe10_input_gamecube(gRemote, &b, &x, &y);
+        st[0].button = b, st[0].substickX = x, st[0].substickY = y;
+        st[0].triggerLeft = b & 0x40 ? 180 : 0, st[0].triggerRight = b & 0x20 ? 180 : 0;
+        st[0].err = PAD_ERR_NONE;
+        if (getenv("FE10_TRACE_PAD")) {
+            static u32 last = ~0u;
+            const u32 now = (u32)b << 16 | (u32)(u8)x << 8 | (u8)y;
+            if (now != last) last = now, fprintf(stderr, "fe10: GameCube pad frame %d: %#x stick %d %d\n", gFrameNo, b, x, y);
+        }
+    }
     for (int i = 0; i < 4; i++) memcpy((u8*)wii + 12 * i, &st[i], 12);
     return r;
 }
@@ -1306,6 +1325,7 @@ u32 fe10_PADRead(void* wii) {
    reads the injected buttons when no controller is attached */
 s32 fe10_WPADProbe(s32 chan, u32* type) {
     s32 r = WPADProbe(chan, type);
+    if (fe10_input_cube()) return WPAD_ERR_NO_CONTROLLER;
     if ((getenv("FE10_AUTOPRESS") || fe10_bot_active() || fe10_input_virtual_remote()) && chan == 0 && r != 0) {
         if (type) *type = 0;
         r = 0;

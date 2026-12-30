@@ -24,6 +24,7 @@
 #include "fe10/ui.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -67,6 +68,7 @@ uint8_t* gMenu;             /* the weapon menu that acts by itself */
 uint32_t gMenuDef;          /* its definition: the next menu can get the same memory */
 int gAct;                   /* 1 choose, 2 back, 3 has chosen */
 struct { int x, y, alpha, frame; bool choice; } gShown = {0, 0, 0, -10, false};
+std::atomic<bool> gOffers{false};   /* the arrows are there: L1 is the previous weapon, not turbo */
 int gFrame, gTurn;          /* a click on an arrow */
 uint32_t gHeld;
 
@@ -280,12 +282,17 @@ void fe10_forecast_foe(const void* choice, const void* proc) {
     if (n >= 0 && n != gNow) change(n);
 }
 
+/* the control for the next (1) and the previous weapon: R1 and L1 on a controller with the GameCube
+   layout; turbo has to wait there (input.cpp) */
+int fe10_forecast_action(int next) { return next ? FE10_ACT_WII_A : fe10_input_cube() && !fe10_input_by_key() ? FE10_ACT_TURBO : FE10_ACT_WII_B; }
+int fe10_forecast_offers(void) { return gOffers; }
+
 /* rK fn_800D025C, every step of a target choice that takes input: 1 the forecast has to be worked out again */
 int fe10_forecast_input(const void* choice, const void* proc) {
     const uint32_t now = fe10_input_actions(), down = now & ~gHeld;
     gHeld = now;
     if (!ours(choice)) return 0;
-    const int turn = down & 1u << FE10_ACT_WII_A ? 1 : down & 1u << FE10_ACT_WII_B ? -1 : gTurn;
+    const int turn = down & 1u << fe10_forecast_action(1) ? 1 : down & 1u << fe10_forecast_action(0) ? -1 : gTurn;
     gTurn = 0;
     const Foe* f = turn ? chosen(proc) : nullptr;
     if (!f) return 0;
@@ -304,7 +311,7 @@ int fe10_forecast_input(const void* choice, const void* proc) {
 /* ... and how it ended: 5 chosen, 9 back */
 void fe10_forecast_end(const void* choice, int result) {
     if (!(result & 1) || choice != (const void*)lbl_803CA7C0 || gState != Choice) return;
-    gState = Off;
+    gState = Off, gOffers = false;
     if (!(result & 8) || acting() != gUnit) return;
     putBack();
     if (trace()) fprintf(stderr, "fe10-forecast: back, %s in hand\n", inHand().c_str());
@@ -316,12 +323,13 @@ void fe10_forecast_shown(const void* proc, int x, int y, int alpha) {
     const Foe* f = ours(lbl_803CA7C0) && option() != 2 ? chosen(proc) : nullptr;
     const int bits = f ? kinds(f->reach) : 0;
     gShown = {x, y, alpha & 0xFF, gFrame, (bits & (bits - 1)) != 0};
+    gOffers = gShown.choice;
 }
 
 /* hud.cpp, every picture: an arrow and a button at both ends of the weapon's row */
 void fe10_forecast_draw(int over, int click) {
     using namespace fe10ui;
-    if (gFrame++ - gShown.frame > 1 || !gShown.choice || gState != Choice) return;
+    if (gFrame++ - gShown.frame > 1 || !gShown.choice || gState != Choice) return void(gOffers = false);
     const float k = width() / 608, x0 = (gShown.x + 0x1C) * k, x1 = x0 + 192 * k;
     const float y = gShown.y + (option() == 0 ? 0x50 + 0x24 : 0x56) + 10, slide = (gFrame / 4 % 12 < 6 ? gFrame / 4 % 6 : 6 - gFrame / 4 % 6) * 0.35f;
     for (int i = 0; i < 2; i++) {
@@ -329,7 +337,7 @@ void fe10_forecast_draw(int over, int click) {
         const uint32_t col = over == 900 + i ? rgba(255, 255, 255, gShown.alpha) : rgba(246, 226, 130, gShown.alpha);
         line(base, y - 6, tip, y, 2.4f, col);
         line(tip, y, base, y + 6, 2.4f, col);
-        const int control = i ? FE10_ACT_WII_A : FE10_ACT_WII_B;
+        const int control = fe10_forecast_action(i);
         const float w = key(control, 0, 0, 13, false), kx = i ? at + 14 : at - 14 - w;
         if (gShown.alpha > 200) key(control, kx, y - 6.5f, 13, true);
         fe10_hud_zone(900 + i, std::min(kx, at) - 2, y - 11, std::max(kx + w, at) + 2, y + 11);

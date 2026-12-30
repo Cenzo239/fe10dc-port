@@ -125,6 +125,41 @@ game reads rotated) and the bindings belong in settings.ini next to the other sw
 Still open: pinch zoom, haptics (item 15), virtual gamepad layout editor (item 12), tap on a
 map tile for touch (the mouse code below has the transform).
 
+## The game's GameCube controller (2026-12-30)
+
+`[input] game_pad = gamecube | wii`, default `gamecube`. The game builds one pad object per channel from
+what `WPADProbe` and `PADRead` report (rJ fn_8007A868). With `gamecube`, `fe10_WPADProbe` reports no remote and
+`fe10_PADRead` a GameCube controller on channel 0, so the game takes its own reader (fn_8007C0E4), its own
+help bars (row 1 of `window/icon.cms`, `#P020`...), its own texts of tutorials and the title's prompt for it.
+
+- All sources of the port (keys, mouse, touch, controllers, test driver) still end in the sideways remote's
+  mask; `fe10_input_gamecube` turns it into PADStatus buttons. In the mask Wii B stays the shift key (B + 2 = X,
+  B + 1 = Y, B + A = L, B + d-pad = C stick), so scripts and the bot work unchanged.
+- `next_unit` is the game's X and `status` its Y everywhere, `wii_a` its Z, `cam_mode` its L, `minus` its R
+  (no use found in the game's code besides the scripted demonstrations). `wii_b` reaches nothing in the game: it only
+  switches the danger zone, at once.
+- The C stick goes as far as the remote's reader let it (44 of 59): the camera keeps its speed.
+
+| Game | Controls | Xbox | PlayStation | with `wii` |
+|---|---|---|---|---|
+| A / B | confirm / cancel | A / B | Cross / Circle | the same |
+| X | next_unit; pause in battle | X | Square | RT; pause: X |
+| Y | status | Y | Triangle | LT |
+| Z | wii_a (map menu) | RB | R1 | X |
+| L | cam_mode | LT | L2 | R3 |
+| Start | plus | Menu | Options | the same |
+| - | menu | View | Create | View + Menu held |
+| - | turbo; previous weapon in the forecast | LB | L1 | RB; Y |
+| - | wii_b (danger zone) | RT | R2 | Y |
+| - | rewind | R3 | R3 | LB |
+
+Settings from before (no `pad_layout = 2`): controller lines that are all the old defaults become the new
+ones. With one of the player's own all stay, and `game_pad = wii` is written, because the help bars name
+that layout's buttons. "Controller layout" on the Controls page switches; it changes the buttons only while they are
+a layout's defaults. `FE10_TRACE_PAD=1` prints "GameCube pad frame".
+
+The sections above and below describe the remote; they hold for `wii`.
+
 ## Keyboard layout and changing controls (2026-12-22)
 
 The same layout as the Path of Radiance port. `kActs` in input.cpp is the table.

@@ -7,9 +7,9 @@
 # (south/east/west/north = bottom/right/left/top face button, start/back/guide, lb/rb/lt/rt,
 # dpad*, ls*/rs* = sticks; _v/_h/_all = with up-down / left-right / all arrows).
 # Mapping follows the port's default controller bindings (port/rvl-extra/input.cpp kActs):
-# the game only ever sees a sideways Wii Remote, so row 3 is what shows up in play.
+# row 1 shows up in play, row 3 with input.game_pad = wii.
 #sheet	row	col	span	role	button	note
-# --- row 3: Wii Remote (sideways) + Nunchuk: the glyphs the port's player sees ---
+# --- row 3: Wii Remote (sideways) + Nunchuk: input.game_pad = wii ---
 icon	3	0	1	west	Wii A	pad.wii_a = west
 icon	3	1	1	north	Wii B	pad.wii_b = north
 icon	3	2	1	east	Wii 1	pad.cancel = east
@@ -47,7 +47,7 @@ icon	2	17	1	rs_v	Classic R stick up/down
 icon	2	18	1	rs_h	Classic R stick left/right
 icon	2	19	1	back	Classic -
 icon	2	20	1	guide	Classic Home
-# --- row 1: GameCube controller (port reports no GC pads) ---
+# --- row 1: GameCube controller (what the game sees by default: input.game_pad = gamecube) ---
 icon	1	0	1	south	GC A
 icon	1	1	1	east	GC B
 icon	1	2	1	west	GC X

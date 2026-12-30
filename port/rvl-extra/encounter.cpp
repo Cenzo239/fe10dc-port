@@ -34,7 +34,9 @@ void fe10_gfx_frame(void);               /* gx_aurora.cpp */
 namespace {
 constexpr auto kHold = std::chrono::milliseconds(150);
 constexpr uint32_t kBattleSeq = 0x8037AF80, kStaffSeq = 0x8037AE90, kBattle3D = 0x8038224C;   /* E_BattleSeq, E_RodSeq: attacks and staves with their windows; the 3D scene */
-constexpr uint32_t kConfirm = 1u << FE10_ACT_CONFIRM, kPause = 1u << FE10_ACT_WII_A;
+constexpr uint32_t kConfirm = 1u << FE10_ACT_CONFIRM;
+/* pause: X on a controller, which is another action in the GameCube layout; the map menu's key */
+int pauseAction() { return fe10_input_cube() && !fe10_input_by_key() ? FE10_ACT_NEXT_UNIT : FE10_ACT_WII_A; }
 std::atomic<bool> gOn{false}, gFast{false}, gPaused{false};
 std::atomic<bool> gStay{false};   /* clicked faster: stays so for the next fights too */
 std::atomic<bool> gPauseClick{false};
@@ -64,6 +66,7 @@ void fe10_encounter_off(void) { gOn = gFast = false, pause(false); }
 uint32_t fe10_encounter_pad(uint32_t act) {
     using clk = std::chrono::steady_clock;
     static bool was, ours;
+    const uint32_t kPause = 1u << pauseAction();
     static clk::time_point since;
     const bool on = encounter(), a = act & kConfirm, x = act & kPause;
     const auto now = clk::now();
@@ -96,6 +99,6 @@ void fe10_encounter_wait(void) {
 void fe10_rows_encounter(GRows& r) {
     r.push_back(grow_choice("Hold Confirm in battle", "speed.hold", {"1", "2", "3", "4"}, {"Off", "2x", "3x", "4x"},
                             "Speed of fights and staves while " + fe10_input_name(FE10_ACT_CONFIRM) + " is held.", "3"));
-    r.push_back(grow_toggle("Pause in battle", "speed.pause", fe10_input_name(FE10_ACT_WII_A) + " stops a fight, pressed again it goes on.", 1));
+    r.push_back(grow_toggle("Pause in battle", "speed.pause", fe10_input_name(pauseAction()) + " stops a fight, pressed again it goes on.", 1));
     r.push_back(grow_toggle("Battle speed display", "speed.display", "The speed and its buttons, bottom right in battle.", 1));
 }

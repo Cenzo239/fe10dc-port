@@ -1,9 +1,11 @@
 /* Input layer of the port (docs/port/INPUT.md, plans/mod_menu_features.md 5, 13, 14).
 
-   The game only knows a Wii Remote held sideways. Keyboard, mouse, game controllers (Xbox,
+   The game knows several controllers. The port plays it with a GameCube controller (input.game_pad =
+   gamecube, the default) or a Wii Remote held sideways (wii). Keyboard, mouse, game controllers (Xbox,
    PlayStation, Switch Pro, MFi: everything SDL3 opens as a gamepad) and the touch overlay
    (touch.cpp) all drive one set of logical actions; the actions become the core-button mask
-   that fe10_KPADRead (gx_aurora.cpp) hands to the game on channel 0. Aurora's own default
+   that fe10_KPADRead (gx_aurora.cpp) hands to the game on channel 0; with the GameCube controller
+   fe10_input_gamecube turns the mask into that controller's buttons (fe10_PADRead). Aurora's own default
    mapping (keyboard arrows = remote UP/DOWN, which is rotated for a sideways remote, and the
    GameCube pad) is switched off while this layer is on (settings.ini [input] layer = on).
 
@@ -22,6 +24,9 @@
                                           "a+b" = both held (chord)
      arrows = camera | cursor             what the pan_* actions (WASD) do on the map; in
                                           menus and everywhere else they are the directions
+     game_pad = gamecube | wii            the controller the game sees; each has its own defaults for ours
+     pad_layout = 2                       the pad lines are from the GameCube defaults (2026-12-30) on;
+                                          with older ones migratePad() looks at them once
      layout = 3                           the key lines are from the strategy layout (2026-12-30) on;
                                           with an older one migrateKeys() looks at them once
      dpad = sideways | upright            how screen directions map onto the remote d-pad
@@ -67,6 +72,7 @@
 #include <vector>
 
 extern "C" void fe10_os_set_turbo(float factor);   /* os_rvl.cpp */
+extern "C" int fe10_forecast_offers(void);         /* forecast.cpp: another weapon can be chosen now */
 extern "C" int fe10_filemenu_active(void);         /* rF fn_801945C0.cpp: title file menu shown */
 
 namespace {
@@ -76,10 +82,11 @@ struct ActionInfo {
     const char* id;
     const char* label;
     const char* defKeys;   /* a strategy game's: WASD the camera, Q and E beside it, the mouse the cursor, arrow keys without it */
-    const char* defPad;
+    const char* defPad;    /* the GameCube controller's layout: Z = RB, L = LT; what it has no button for lies on the others */
     const char* oldKeys;   /* the default keys before 2026-12-22 (settings.ini without a layout) */
     const char* keys2;     /* ... of layout 2 (2026-12-22): WASD the cursor, arrow keys the camera */
     const char* help;
+    const char* wiiPad;    /* with the game's Wii Remote (the default until 2026-12-30); nullptr: the same */
 };
 const char* const kDirHelp = "Moves the cursor on the map and in menus.";
 const char* const kPanHelp = "Moves the camera on the map; in menus it moves the cursor.";
@@ -90,28 +97,35 @@ const ActionInfo kActs[FE10_ACT_COUNT] = {
     {"down", "Cursor down", "Down", "dpdown, lefty+", "Down, S", "S", kDirHelp},
     {"left", "Cursor left", "Left", "dpleft, leftx-", "Left, A", "A", kDirHelp},
     {"right", "Cursor right", "Right", "dpright, leftx+", "Right, D", "D", kDirHelp},
-    {"confirm", "Confirm (Wii 2)", "Mouse Left, Space, Return, Keypad Enter", "south", "Space, Return, Mouse Left", "X, Space, Return, Keypad Enter, Mouse Left",
+    {"confirm", "Confirm", "Mouse Left, Space, Return, Keypad Enter", "south", "Space, Return, Mouse Left", "X, Space, Return, Keypad Enter, Mouse Left",
      "Selects units and menu entries, goes on in talks."},
-    {"cancel", "Back (Wii 1)", "Mouse Right, Escape, Backspace", "east", "Escape, Backspace, Mouse Right", "Z, Backspace, Escape, Mouse Right",
+    {"cancel", "Back", "Mouse Right, Escape, Backspace", "east", "Escape, Backspace, Mouse Right", "Z, Backspace, Escape, Mouse Right",
      "Closes menus and goes back. Held on the map: the cursor moves faster."},
-    {"wii_a", "Map menu (Wii A)", "M, Mouse X2", "west", "Q", "M", "Opens the map menu."},
-    {"wii_b", "Danger zone", "V", "north", "E", "V",
-     "Tapped on the map: shows where enemies can attack. Held: the game's Wii B."},
-    {"plus", "Start / skip (Wii +)", "P", "start", "P", "P", "Skips scenes and movies; on the map it shows the conditions."},
-    {"minus", "Wii -", "3", "back", "M", "3", "The Wii Remote's - button. In the file menu it opens this menu."},
-    {"turbo", "Turbo", "F", "rightshoulder", "Tab", "Tab", "Speeds the game up (page Speed)."},
-    {"menu", "Mod menu", "F1", "guide, back+start", "F1", "F1", "Opens and closes this menu."},
+    {"wii_a", "Map menu", "M, Mouse X2", "rightshoulder", "Q", "M",
+     "Opens the map menu.", "west"},
+    {"wii_b", "Danger zone", "V", "righttrigger", "E", "V",
+     "Shows on the map where enemies can attack.", "north"},
+    {"plus", "Start / skip", "P", "start", "P", "P", "Skips scenes and movies; on the map it shows the conditions."},
+    {"minus", "Minus / GameCube R", "3", "", "M", "3",
+     "The game has no use for it on the map. In the file menu it opens this menu.", "back"},
+    {"turbo", "Turbo", "F", "leftshoulder", "Tab", "Tab",
+     "Speeds the game up (page Speed).", "rightshoulder"},
+    {"menu", "Mod menu", "F1", "back, guide", "F1", "F1",
+     "Opens and closes this menu.", "guide, back+start"},
     {"texflip", "HD textures on/off", "F2", "", "F2", "F2", "Switches between the original and the HD textures."},
     {"fullscreen", "Fullscreen", "F11", "", "F11", "F11", "Switches between fullscreen and window."},
-    {"rewind", "Rewind", "R", "leftshoulder", "R", "R", "Undoes your last actions on the map (page Rewind and Checkpoints)."},
-    {"next_unit", "Next unit", "Tab, Mouse X1", "righttrigger", "N", "C", "Jumps to the next unit that can still act."},
+    {"rewind", "Rewind", "R", "rightstick", "R", "R",
+     "Undoes your last actions on the map (page Rewind and Checkpoints).", "leftshoulder"},
+    {"next_unit", "Next unit", "Tab, Mouse X1", "west", "N", "C",
+     "Jumps to the next unit that can still act. While a unit moves: back to it.", "righttrigger"},
     {"cam_left", "Turn camera left", "Q", "rightx-", "J", "J", kTurnHelp},
     {"cam_right", "Turn camera right", "E", "rightx+", "L", "L", kTurnHelp},
     {"cam_up", "Tilt camera up", "PageUp", "righty-", "I", "I", kTurnHelp},
     {"cam_down", "Tilt camera down", "PageDown", "righty+", "K", "K", kTurnHelp},
-    {"cam_mode", "Camera distance", "Z", "rightstick", "U", "Q", "The game's own camera distances on the map, one after the other."},
-    {"status", "Status / help", "C, Mouse Middle", "lefttrigger", "T", "E",
-     "Status screen of the unit under the cursor; help texts in menus."},
+    {"cam_mode", "Camera distance", "Z", "lefttrigger", "U", "Q",
+     "The game's own camera distances on the map, one after the other.", "rightstick"},
+    {"status", "Status / help", "C, Mouse Middle", "north", "T", "E",
+     "Status screen of the unit under the cursor; help texts in menus.", "lefttrigger"},
     {"pan_up", "Camera up", "W", "", "", "Up", kPanHelp},
     {"pan_down", "Camera down", "S", "", "", "Down", kPanHelp},
     {"pan_left", "Camera left", "A", "", "", "Left", kPanHelp},
@@ -165,6 +179,7 @@ int gLastDev = DEV_NONE;                      /* what was used last (fe10_input_
 SDL_JoystickID gLastPad;                      /* DEV_PAD: which one */
 bool gHeld[FE10_ACT_COUNT];                   /* last evaluated (main thread) */
 std::atomic<bool> gLayer{true};
+std::atomic<bool> gCube{true};                /* input.game_pad: the game sees a GameCube controller */
 std::atomic<bool> gTurboOn{false};
 bool gTurboToggled;
 bool gUpright;
@@ -383,7 +398,8 @@ std::string listName(const std::vector<Chord>& l) {
 
 std::string settingKey(int a, int col) { return std::string("input.") + (col ? "pad." : "key.") + kActs[a].id; }
 
-const char* defList(int a, int col) { return col ? kActs[a].defPad : kActs[a].defKeys; }
+const char* padList(int a, bool cube) { return cube || !kActs[a].wiiPad ? kActs[a].defPad : kActs[a].wiiPad; }
+const char* defList(int a, int col) { return col ? padList(a, gCube) : kActs[a].defKeys; }
 bool isKey(const Chord& c) { return c.size() == 1 && c[0].kind == In::Key; }
 bool has(const std::vector<Chord>& v, const Chord& c) { return std::find(v.begin(), v.end(), c) != v.end(); }
 void drop(std::vector<Chord>& v, const Chord& c) { v.erase(std::remove(v.begin(), v.end(), c), v.end()); }
@@ -406,7 +422,36 @@ bool saveBindings() {
     for (int a = 0; a < FE10_ACT_COUNT; a++)
         for (int col = 0; col < 2; col++) fe10_setting_set(settingKey(a, col).c_str(), listName(gBind[a][col]).c_str());
     fe10_setting_set("input.layout", "3");
+    fe10_setting_set("input.pad_layout", "2");
     return fe10_settings_save() != 0;
+}
+
+/* are all the controller's buttons a layout's defaults? */
+bool padDefaults(bool cube) {
+    for (int a = 0; a < FE10_ACT_COUNT; a++)
+        if (gBind[a][1] != parseList(padList(a, cube))) return false;
+    return true;
+}
+void setPadDefaults(bool cube) {
+    for (int a = 0; a < FE10_ACT_COUNT; a++) gBind[a][1] = parseList(padList(a, cube));
+}
+/* settings.ini from before the GameCube layout: lines the player never changed (every save writes all of
+   them) become the new ones. With a button of their own everything stays as it was, also the controller
+   the game sees: its help bars name the buttons of that layout. Before the bindings are read. */
+void migratePad() {
+    if (fe10_setting_int("input.pad_layout", 1) >= 2) return;
+    bool own = false, named = false;
+    for (int a = 0; a < FE10_ACT_COUNT; a++)
+        if (const char* v = fe10_setting(settingKey(a, 1).c_str(), nullptr)) named = true, own |= parseList(v) != parseList(padList(a, false));
+    fe10_setting_set("input.pad_layout", "2");
+    if (!named) return;
+    if (own) {
+        if (!fe10_setting("input.game_pad", nullptr)) fe10_setting_set("input.game_pad", "wii");
+    } else {
+        for (int a = 0; a < FE10_ACT_COUNT; a++) fe10_setting_set(settingKey(a, 1).c_str(), padList(a, true));
+    }
+    fprintf(stderr, "fe10: input: %s\n", own ? "own controller buttons kept, with the Wii Remote's layout" : "controller buttons -> GameCube layout");
+    fe10_settings_save();
 }
 
 /* a settings.ini of an older layout (1: no layout line) that names keys. All still its own defaults:
@@ -451,6 +496,8 @@ void migrateKeys(const bool* seen, int layout) {
 }
 
 void loadBindings() {
+    migratePad();
+    gCube = strcmp(fe10_setting("input.game_pad", "gamecube"), "wii") != 0;
     bool seen[FE10_ACT_COUNT][2];
     std::vector<Chord> used;
     for (int a = 0; a < FE10_ACT_COUNT; a++)
@@ -632,16 +679,18 @@ void evaluate() {
             if (rise && !menu) fe10_checkpoint_key(a == FE10_ACT_CHECKPOINT_LOAD);
             break;
         case FE10_ACT_NEXT_UNIT:
-            if (rise && !menu && !fe10_rewind_overlay_open()) gNextUnitReq++;
+            if (rise && !menu && !fe10_rewind_overlay_open() && !gCube) gNextUnitReq++;   /* else the game's own X */
             break;
-        case FE10_ACT_TURBO:
+        case FE10_ACT_TURBO: {
+            const bool other = gCube && gLastDev == DEV_PAD && fe10_forecast_offers();   /* the weapon in the forecast */
             if (gTurboToggleMode) {
-                if (rise && !menu) gTurboToggled = !gTurboToggled;
+                if (rise && !menu && !other) gTurboToggled = !gTurboToggled;
             } else {
-                gTurboToggled = h;
+                gTurboToggled = h && !other;
             }
             (void)fall;
             break;
+        }
         default: break;
         }
     }
@@ -657,7 +706,9 @@ void evaluate() {
         for (int a = 0; a < FE10_ACT_TURBO; a++)
             if (a != FE10_ACT_WII_B && gHeld[a]) other = true;
         bool blocked = menu || fe10_rewind_overlay_open();
-        if (b && !gBDown) gBOther = other || blocked;
+        if (gCube) {   /* no button of the game's: at once */
+            if (b && !gBDown && !blocked) gBTapReq++;
+        } else if (b && !gBDown) gBOther = other || blocked;
         else if (b) gBOther |= other || blocked;
         else if (gBDown && !gBOther && !blocked) gBTapReq++;
         gBDown = b;
@@ -1317,6 +1368,7 @@ static uint32_t cameraKeys(uint32_t act) {
    binding gives its own deflection (from a small dead zone on), anything else 1 while held. */
 namespace {
 std::atomic<int> gCamX{0}, gCamY{0}, gCamMode{0};
+bool gCubeX, gCubeY;   /* the GameCube controller's X and Y (game thread) */
 float camAmount(int a) {
     float best = 0.f;
     for (int col = 0; col < 2; col++)
@@ -1354,8 +1406,48 @@ int fe10_input_camera(short* x, short* y, int* mode) {
     return *x || *y || *mode;
 }
 
+int fe10_input_cube(void) { return gLayer && gCube ? 1 : 0; }
+
+/* the GameCube controller of channel 0 (PADStatus: button, stick, substick, both triggers) from the
+   sideways remote's buttons (mouse, touch, test driver and our own controls all end there) and the
+   buttons that only this controller has. Wii B is the shift key of the remote, as in its reader
+   (rJ fn_8007C4B8.cpp) */
+void fe10_input_gamecube(uint32_t m, uint16_t* button, signed char* subX, signed char* subY) {
+    enum { LEFT = 1, RIGHT = 2, DOWN = 4, UP = 8, Z = 0x10, R = 0x20, L = 0x40, A = 0x100, B = 0x200, X = 0x400, Y = 0x800, START = 0x1000 };
+    uint32_t b = 0;
+    int x = gCamX, y = gCamY;
+    if (m & FE10_BTN_B) {
+        if (m & FE10_BTN_2) b |= X;
+        if (m & FE10_BTN_1) b |= Y;
+        if (m & FE10_BTN_A) b |= L;
+        if (m & FE10_BTN_LEFT) y = -127;
+        else if (m & FE10_BTN_RIGHT) y = 127;
+        if (m & FE10_BTN_DOWN) x = 127;
+        else if (m & FE10_BTN_UP) x = -127;
+    } else {
+        if (m & FE10_BTN_2) b |= A;
+        if (m & FE10_BTN_1) b |= B;
+        if (m & FE10_BTN_A) b |= Z;
+        if (m & FE10_BTN_LEFT) b |= DOWN;
+        if (m & FE10_BTN_RIGHT) b |= UP;
+        if (m & FE10_BTN_UP) b |= LEFT;
+        if (m & FE10_BTN_DOWN) b |= RIGHT;
+    }
+    if (m & FE10_BTN_PLUS) b |= START;
+    if (m & FE10_BTN_MINUS) b |= R;
+    if (gCubeX) b |= X;
+    if (gCubeY) b |= Y;
+    if (gCamMode) b |= L;
+    *button = (uint16_t)b;
+    /* as far as the remote's reader lets the camera go (its dead zone of 15 taken off, 44 at most): the
+       GameCube reader would take 59, a third faster */
+    auto stick = [](int v) { return (signed char)(v < 0 ? -std::clamp(-v - 15, 0, 44) : std::clamp(v - 15, 0, 44)); };
+    *subX = stick(x), *subY = stick(y);
+}
+
 uint32_t fe10_input_port_buttons(void) {
     gCamX = 0, gCamY = 0, gCamMode = 0;
+    gCubeX = false, gCubeY = false;
     fe10_mouse_pan(0, 0);
     uint32_t m = fe10_touch_buttons();
     /* nothing while the mod menu is open, and nothing until every button that was held when it
@@ -1367,7 +1459,7 @@ uint32_t fe10_input_port_buttons(void) {
         return 0;
     }
     if (sAfterMenu) {
-        if (fe10_input_actions() & ((1u << FE10_ACT_TURBO) - 1)) return 0;
+        if (fe10_input_actions() & ((1u << FE10_ACT_TURBO) - 1 | 1u << FE10_ACT_NEXT_UNIT | 1u << FE10_ACT_STATUS)) return 0;
         sAfterMenu = false;
     }
     if (!gLayer) return m;
@@ -1404,7 +1496,7 @@ uint32_t fe10_input_port_buttons(void) {
     bool up, down, left, right;
     up = act & (1u << FE10_ACT_UP), down = act & (1u << FE10_ACT_DOWN);
     left = act & (1u << FE10_ACT_LEFT), right = act & (1u << FE10_ACT_RIGHT);
-    if (gUpright) {
+    if (gUpright && !gCube) {
         if (up) m |= FE10_BTN_UP;
         if (down) m |= FE10_BTN_DOWN;
         if (left) m |= FE10_BTN_LEFT;
@@ -1420,7 +1512,11 @@ uint32_t fe10_input_port_buttons(void) {
         {FE10_ACT_WII_B, FE10_BTN_B}, {FE10_ACT_PLUS, FE10_BTN_PLUS}, {FE10_ACT_MINUS, FE10_BTN_MINUS},
     };
     for (auto& b : btns)
-        if (act & (1u << b.a)) m |= b.b;
+        if (act & (1u << b.a) && !(gCube && b.a == FE10_ACT_WII_B)) m |= b.b;
+    if (gCube) {   /* X, Y: whole buttons, so that the ones above do not become others with them */
+        gCubeX = act >> FE10_ACT_NEXT_UNIT & 1, gCubeY = act >> FE10_ACT_STATUS & 1;
+        return m;
+    }
     /* Unit status (LT): the game's own B + 1 (status of the unit under the map cursor, help in
        menus); with B held the 1 is not a cancel */
     if (act & (1u << FE10_ACT_STATUS)) m |= FE10_BTN_B | FE10_BTN_1;
@@ -1432,7 +1528,7 @@ uint32_t fe10_input_port_buttons(void) {
    button-icons mod draws as LT / L2 / ZL (tools/mods/button_icons/mapping.tsv, role lt). */
 const char* fe10_input_status_glyph(void) {
     std::lock_guard lk{gMtx};
-    if (!gLayer) return nullptr;
+    if (!gLayer || gCube) return nullptr;   /* the GameCube controller has a button for it */
     if (fe10_keyicons_shown()) return gBind[FE10_ACT_STATUS][0].empty() ? nullptr : "#P048";   /* its key stands there */
     for (const Chord& c : gBind[FE10_ACT_STATUS][1])
         if (c.size() == 1 && c[0].kind == In::PadAxis && c[0].code == SDL_GAMEPAD_AXIS_LEFT_TRIGGER) return "#P048";
@@ -1913,8 +2009,30 @@ void fe10_rows_controls(GRows& r) {
         g.help = "Shows the game's gauntlet as the mouse pointer instead of the system arrow.";
         r.push_back(g);
     }
-    r.push_back(reloading(grow_choice("Directions", "input.dpad", {"sideways", "upright"}, {"Sideways", "Upright"},
-                                      "How screen directions map onto the Wii Remote's D-pad (sideways is the game's default).")));
+    {
+        GRow g;
+        g.kind = GRow::Choice;
+        g.label = "Controller layout";
+        g.names = {"GameCube", "Wii Remote"};
+        g.cur = gCube ? 0 : 1;
+        g.enabled = gLayer;
+        g.set = [](int v) {
+            {
+                std::lock_guard lk{gMtx};
+                if (padDefaults(gCube)) setPadDefaults(v == 0);   /* the player's own buttons stay */
+                gCube = v == 0;
+                fe10_setting_set("input.game_pad", v == 0 ? "gamecube" : "wii");
+                saveBindings();
+            }
+            fe10_input_reload();
+        };
+        g.help = "The controller the game thinks you hold: its help bars and buttons follow. GameCube fits today's controllers. "
+                 "Buttons you changed yourself stay.";
+        r.push_back(g);
+    }
+    if (!gCube)
+        r.push_back(reloading(grow_choice("Directions", "input.dpad", {"sideways", "upright"}, {"Sideways", "Upright"},
+                                          "How screen directions map onto the Wii Remote's D-pad (sideways is the game's default).")));
     {
         GRow l = reloading(grow_choice("Nintendo controllers", "input.pad_labels", {"label", "position"}, {"By label", "By position"},
                                        "By label: A confirms and B cancels on a Switch controller too, as printed. "

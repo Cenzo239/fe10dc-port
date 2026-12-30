@@ -712,7 +712,7 @@ void menu() {
         bool changed = false;
         if (ImGui::Button("Back to the game-style menu")) fe10_gamemenu_set_classic(0);
         ImGui::SameLine();
-        ImGui::TextDisabled("Hold Select+Start on a controller, %s on the keyboard", fe10_input_key_name(FE10_ACT_MENU).c_str());
+        ImGui::TextDisabled("Controller: %s, keyboard: %s", fe10_input_bind_text(FE10_ACT_MENU, 1).c_str(), fe10_input_key_name(FE10_ACT_MENU).c_str());
         if (header("Graphics")) graphicsMenu(changed);
         if (header("Textures")) {
             for (int c = 0; c < kNumCats; c++) {
@@ -1197,8 +1197,8 @@ static void rowsPort(GRows& r) {
     fe10_rows_info(r);
     r.push_back(grow_choice("Weapon in the forecast", "battle.forecast_weapons", {"off", "direct", "menu"},
                             {"Off", "Direct", "After menu"},
-                            "Attack: change the weapon in the battle forecast with " + fe10_input_name(FE10_ACT_WII_A) + " (next) and " +
-                                fe10_input_name(FE10_ACT_WII_B) + " (previous). Direct: without the weapon menu before it.", "direct"));
+                            "Attack: change the weapon in the battle forecast with " + fe10_input_name(fe10_forecast_action(1)) + " (next) and " +
+                                fe10_input_name(fe10_forecast_action(0)) + " (previous). Direct: without the weapon menu before it.", "direct"));
     r.push_back(grow_toggle("Hidden items", "map.hidden_items",
                             "Marks tiles with buried treasure with a soft golden glow. Spoiler: shows every hidden item.", 1));
     r.push_back(grow_toggle("Always find treasure", "map.treasure_sure",

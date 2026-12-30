@@ -14,7 +14,8 @@ button-icons.variant = auto    ; auto | Xbox | PlayStation | Switch | Keyboard
 
 ## Bindings (the port's default bindings, page "Controls")
 
-In the port the game always sees a sideways Wii Remote. The port maps controller buttons by
+By default the port shows the game a GameCube controller (docs/port/INPUT.md): row 1 of the sheet, X = X / Square, Y = Y /
+Triangle, Z = RB / R1, L = LT / L2. The table below is for `[input] game_pad = wii`, where the game sees a sideways Wii Remote. The port maps controller buttons by
 their Xbox names (A/B/X/Y = bottom/right/left/top). Nintendo controllers are mapped **by
 label**: the button labelled A is Confirm even though it sits on the right (as in Nintendo
 games). The icons show the labels:
@@ -39,8 +40,7 @@ position`). With `position` the bottom button is Confirm as on Xbox; the Switch 
 longer match. Rebinding under "Controls" still works (the Xbox name of the pressed button is
 stored, so "south" for A on a Switch controller).
 
-Classic Controller and GameCube controller (the game never shows them in the port; listed for
-completeness): a/b/x/y → bottom/right/left/top, L/R → LB/RB (L1/R1, L/R), ZL/ZR → LT/RT
+Classic Controller (the game never shows it in the port; listed for completeness) and GameCube controller: a/b/x/y → bottom/right/left/top, L/R → LB/RB (L1/R1, L/R), ZL/ZR → LT/RT
 (L2/R2, ZL/ZR), +/− → Start/Back, Home → Guide, sticks → left/right stick; GameCube L/R →
 LT/RT, Z → RB, Start → Start, C-Stick → right stick.
 
