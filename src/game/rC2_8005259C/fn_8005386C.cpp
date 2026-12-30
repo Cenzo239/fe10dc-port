@@ -29,6 +29,10 @@ void fn_80103CE4(MU*, int, int, int, void*);
 void fn_801034B4(MU*, void*);
 }
 
+#if TARGET_PC   /* port/rvl-extra/directmove.cpp */
+extern "C" int fe10_direct_walked(const void* unit);
+extern "C" int fe10_direct_arrive(void* unit, void* proc);
+#endif
 extern "C" void fn_8005386C(void* p) {
     MU* u;
     s8 x, y;
@@ -46,6 +50,9 @@ extern "C" void fn_8005386C(void* p) {
     y = u->y;
     switch (fn_80116A68(lbl_803EC898, &x, &y, r, 0)) {
     case 1:
+#if TARGET_PC   /* a hidden enemy on the arrow's way, not on the one it walked */
+        if (fe10_direct_walked(u)) break;
+#endif
         fn_800620A8(&lbl_803CAB38, x, y);
         fn_800453B4(lbl_803CA870, 0x25);
         break;
@@ -55,6 +62,9 @@ extern "C" void fn_8005386C(void* p) {
         break;
     }
     }
+#if TARGET_PC
+    if (fe10_direct_arrive(u, p)) return;
+#endif
     if (fn_8011B77C(u->a12c, lbl_804CA520)) {
         fn_80103CE4(u, 0, x, y, p);
     } else {

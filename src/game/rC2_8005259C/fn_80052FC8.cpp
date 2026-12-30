@@ -62,6 +62,7 @@ static inline void tl() {
 }
 #if TARGET_PC
 extern "C" int fe10_unit_move_tick(void* proc);
+extern "C" int fe10_direct_input(void);
 #endif
 extern "C" void fn_80052FC8(void* p) {
     u32 m;
@@ -71,6 +72,14 @@ extern "C" void fn_80052FC8(void* p) {
     }
 #if TARGET_PC   /* port/rvl-extra/unitmenu.cpp: commands beside the unit, a click on an enemy or another unit */
     if (fe10_unit_move_tick(p)) return;
+    switch (fe10_direct_input()) {   /* directmove.cpp */
+    case 1: return;
+    case 2:
+        fn_80083DC4(p, 6);
+        fn_8013F204();
+        fn_800312BC();
+        return;
+    }
 #endif
     m = lbl_804CB5B8->v48();
     v = fn_800677E4();

@@ -149,7 +149,7 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
   [TeamOrre/xd-decomp](https://github.com/TeamOrre/xd-decomp).
 - [KronoFox](https://github.com/KronoFox): the mouse and keyboard controls (zoom, scrolling at the edges, dragging the map, unit commands beside the unit, attack by click, buttons on the map), faster battles and the pause, the help with the unit's own numbers, the separate danger zone layer and "Unlock extras", first made for
   the [Path of Radiance port](https://github.com/Cenzo239/fe9-port).
-- ATMachine/Forerunner, [Four Riders](https://github.com/ATMachine1/Four-Riders): "Weapon in the forecast" follows that mod, with permission.
+- ATMachine/Forerunner, [Four Riders](https://github.com/ATMachine1/Four-Riders): "Direct movement" and "Weapon in the forecast" follow that mod, with permission.
 - EagleEye: the quality-of-life patches behind "Biorhythm bonus".
 - [Aurora](https://github.com/encounter/aurora) by encounter, with Dawn, SDL3 and Dear ImGui,
   and FFmpeg, libvpx and Opus for the HD movies (licenses in [tools/macos/THIRD_PARTY.txt](tools/macos/THIRD_PARTY.txt),

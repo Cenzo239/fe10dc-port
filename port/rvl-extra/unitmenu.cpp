@@ -356,6 +356,29 @@ void* fe10_unit_target(void* list, void* first) {
     return first;
 }
 
+/* directmove.cpp */
+int fe10_unit_command(int x, int y, int tx, int ty, int enemy) {
+    if (!unitNow()) return -1;
+    Ask a;
+    a.stand(x, y);
+    for (int i = 0; void* e = entryAt(i); i++) {
+        if (isAttack(e) != (enemy != 0)) continue;
+        if (enemy) return fe10_unit_reaches(tx, ty) ? i : -1;
+        memset(lbl_803E7320, 0, 4);
+        if (entryState(e, i) >= 2) continue;
+        const int n = (int)word(lbl_803E7320, 0);
+        for (int k = 0; k < n && k < 128; k++) {
+            const uint8_t* t = lbl_803E7320 + 8 + k * 0x24;
+            if ((int8_t)t[0] == tx && (int8_t)t[1] == ty && !t[2]) return i;
+        }
+    }
+    return -1;
+}
+void fe10_unit_aim(int entry, int tx, int ty) {
+    gAuto = entry, gDirect = false;
+    gTargetX = tx, gTargetY = ty, gTargetAt = gNow;
+}
+
 void fe10_map_menu_end(void) { gEndTurnAt = gNow; }
 
 void fe10_menu_opened(void* menu) {

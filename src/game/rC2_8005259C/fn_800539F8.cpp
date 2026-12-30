@@ -4,6 +4,10 @@
 extern "C" void fn_800539F8(void) {
     Unit2* u = (Unit2*)lbl_803CA870.unit;
     fn_80103D50(u, -1);
+#if TARGET_PC   /* the model back on its square (port/rvl-extra/directmove.cpp) */
+    extern void fe10_direct_cancel(void* unit);
+    fe10_direct_cancel(u);
+#endif
     fn_800620A8(&lbl_803CAB38, u->x102, u->y103);
 }
 
