@@ -37,6 +37,8 @@ extern uint8_t lbl_803E7320[];    /* target list: count, current, entries of 0x2
 extern uint8_t lbl_803CA7C0[];    /* the target choice of Attack */
 extern uint8_t lbl_803CAB38[];    /* game data */
 extern uint8_t lbl_803EC898[];    /* map */
+extern uint8_t* lbl_803CA6E0[16]; /* the headings at the right ... */
+extern int lbl_804CB180;          /* ... and how many */
 extern uint32_t lbl_804CB700;     /* 0x80 input locked, 0x820 a tutorial demonstration plays the pad */
 int fn_8004D1F4(void* menu, void* proc, uint32_t slot);   /* the state function of the weapon menu's entries */
 void* fn_80085EF8(uint8_t id);                            /* menu item process */
@@ -113,10 +115,22 @@ bool equip(int n) {
     gNow = n;
     return true;
 }
+/* the heading under "Attack" (rB fn_800310E4: texts of up to 46 characters at +0x5C) names the weapon */
+void heading(const std::string& was) {
+    const std::string now = inHand();
+    for (int i = lbl_804CB180 - 1; i >= 0; i--) {
+        char* text = (char*)lbl_803CA6E0[i] + 0x5C;
+        if (was != text) continue;
+        snprintf(text, 0x2F, "%s", now.c_str());
+        return;
+    }
+}
 /* in the forecast; the choice points into the list, so that has to stay. The squares are those of the weapon */
 void change(int n) {
     const int was = gNow;
+    const std::string name = inHand();
     if (!equip(n)) return (void)equip(was);
+    heading(name);
     static uint8_t list[kList];
     memcpy(list, lbl_803E7320, kList);
     fn_80039AE4(gUnit, at32(gInv[n]));
