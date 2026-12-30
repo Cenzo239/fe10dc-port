@@ -313,6 +313,7 @@ void fe10_bm_shadows(void) {
     GXSetFog(GX_FOG_NONE, 0, 1, .1f, 1, GXColor{0, 0, 0, 0});   /* it would tint the darkening */
     GXSetPixelFmt(GX_PF_RGBA6_Z24, GX_ZC_LINEAR);
     cover(*cam, 0);
+    fn_8002230C();   /* the figures' materials set only what the game thinks has changed */
 
     std::vector<const Tile*> tiles;
     std::map<uint32_t, bool> have;
