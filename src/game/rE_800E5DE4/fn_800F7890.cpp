@@ -223,6 +223,11 @@ static int BMW_FromItem(const void* item, char* name, int nn, char* node, int nd
 }
 static int BMW_Trace(void) { static int t = -1; if (t < 0) t = getenv("FE10_TRACE_BMW") ? 1 : 0; return t; }
 static BMWeapon sBMW[64];
+/* shadow and light (port/rvl-extra/bmlight.cpp): the unit being drawn, then its weapon and arrow */
+extern int fe10_battle_model_active(const void* charData);
+extern void fe10_bm_note(const void* unit, void* actor);
+extern void fe10_bm_note_part(void* actor);
+extern void fe10_bm_note_end(void);
 
 static BMWeapon* BMW_Find(MapUnit* m) {
     for (int i = 0; i < 64; i++)
@@ -362,6 +367,7 @@ static void BMW_Arrow(BMWeapon* w, void* mdl, GXColor c, u8 pass) {
     u8 save = ((Model*)w->aobj)->unk82;
     ((Model*)w->aobj)->unk82 = pass;
     fn_800180F0(w->aobj);
+    fe10_bm_note_part(w->aobj);
     ((Model*)w->aobj)->unk82 = save;
 }
 /* rJ fn_800785FC creates a game heap at `heap` (the top of the heap stack): whatever lived from
@@ -468,6 +474,7 @@ static void BMW_DrawOn(BMWeapon* w, void* mdl, GXColor c, u8 pass) {
     u8 save = ((Model*)w->obj)->unk82;
     ((Model*)w->obj)->unk82 = pass;
     fn_800180F0(w->obj);
+    fe10_bm_note_part(w->obj);
     ((Model*)w->obj)->unk82 = save;
     if (w->aobj) BMW_Arrow(w, mdl, c, pass);
 }
@@ -541,6 +548,7 @@ extern "C" int fe10_bm_trail(void* arch, const char* name, float* a, float* b) {
 /* rE fn_800F91B8 / fn_800F93E4, right after the unit model is drawn (its node matrices are current) */
 void fe10_bm_weapon_draw(MapUnit* m) {
     BMWeapon* w = BMW_Get(m);
+    if (fe10_battle_model_active(fn_800F43F0(m))) fe10_bm_note(m, (void*)m->model);
     if (!w) return;
     if (BMW_Trace()) {
         static int n;
@@ -550,6 +558,7 @@ void fe10_bm_weapon_draw(MapUnit* m) {
         }
     }
     BMW_DrawOn(w, (void*)m->model, m->color, 0x8E);   /* the unit's main pass */
+    fe10_bm_note_end();
 }
 #endif
 }

@@ -1052,6 +1052,8 @@ void fe10_GXInitFogAdjTable(GXFogAdjTable* table, u16 width, const f32 proj[4][4
         table->r[i] = (u16)((u32)(r * 256.0f) & 0xFFF);
     }
 }
+extern "C" int fe10_bm_shadow_on;   /* bmlight.cpp: a unit is drawn into its shadow */
+extern "C" void fe10_bm_shadow_state(void);
 void fe10_GXCallDisplayList(const void* list, u32 nbytes) {
     static const char* const traceDl = getenv("FE10_TRACE_DL");
     if (const char* t = traceDl; t && (atoi(t) < 0 ? gFrameNo >= -atoi(t) : nbytes == (u32)atoi(t))) {
@@ -1060,6 +1062,7 @@ void fe10_GXCallDisplayList(const void* list, u32 nbytes) {
                 dladdr(__builtin_return_address(0), &di) && di.dli_sname ? di.dli_sname : "?");
     }
     flushArrays();
+    if (fe10_bm_shadow_on) fe10_bm_shadow_state();
     GXCallDisplayList(list, nbytes);
 }
 
