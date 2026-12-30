@@ -34,6 +34,7 @@
    open the game gets nothing; controller input then drives Dear ImGui's gamepad navigation. */
 #include "fe10/input.h"
 #include "fe10/keyicons.h"
+#include "fe10/encounter.h"
 #include "fe10/rewind.h"
 #include "fe10/checkpoints.h"
 #include "fe10/mods.h"
@@ -546,12 +547,13 @@ bool gMousePressed;  /* gMtx held: the game sees the left click as a button righ
 void applyTurbo(bool on) {
     static const bool envFast = getenv("FE10_FAST") && atoi(getenv("FE10_FAST")) > 0;
     if (getenv("FE10_TRACE_TURBO")) fprintf(stderr, "fe10: turbo clock %s%s\n", on ? "on" : "off", gTurboPaused ? " (paused: button held)" : gMovie ? " (paused: movie)" : "");
-    if ((gTurboPaused || gMovie) && (on || gSceneSpeed.load() != 1.f)) {   /* also not the scene tempo: plain 1x */
+    const bool fast = fe10_encounter_fast() && !gMovie;   /* Confirm held in a fight: meant, no pause */
+    if (((gTurboPaused && !fast) || gMovie || fe10_encounter_paused()) && (on || gSceneSpeed.load() != 1.f)) {   /* also not the scene tempo: plain 1x */
         fe10_os_set_turbo(1.f);
         fe10_os_set_fast(envFast);
         return;
     }
-    fe10_os_set_turbo(on && gTurboFactor >= 1.f ? gTurboFactor : on ? 1.f : gSceneSpeed.load());
+    fe10_os_set_turbo(on && gTurboFactor >= 1.f ? (fast ? std::max(gTurboFactor, gSceneSpeed.load()) : gTurboFactor) : on ? 1.f : gSceneSpeed.load());
     fe10_os_set_fast((on && gTurboFactor < 1.f) || envFast);
 }
 void setTurbo(bool on) {
@@ -567,7 +569,10 @@ void setTurbo(bool on) {
 void updatePause() {
     bool game = gMousePressed;
     for (int a = 0; a < FE10_ACT_COUNT; a++) game |= gHeld[a] && (a < FE10_ACT_TURBO || isPan(a));
-    if (game != gTurboPaused) {
+    static int enc;   /* a fight made faster or paused */
+    const int e = fe10_encounter_fast() | fe10_encounter_paused() << 1;
+    if (game != gTurboPaused || e != enc) {
+        enc = e;
         gTurboPaused = game;
         applyTurbo(gTurboOn);
     }
@@ -1358,6 +1363,7 @@ uint32_t fe10_input_port_buttons(void) {
     static bool sAfterMenu;
     if (fe10_mods_menu_open() || fe10_rewind_overlay_open()) {
         sAfterMenu = fe10_mods_menu_open();
+        fe10_encounter_off();
         return 0;
     }
     if (sAfterMenu) {
@@ -1389,7 +1395,7 @@ uint32_t fe10_input_port_buttons(void) {
         const int turn = (int)(gTapMask >> FE10_ACT_CAM_RIGHT & 1) - (int)(gTapMask >> FE10_ACT_CAM_LEFT & 1);
         if (turn) gCamX = turn * 127;
     }
-    act = cameraKeys(act);
+    act = fe10_encounter_pad(cameraKeys(act));
     {   /* the wheel's notches, and a steady zoom while a key is held */
         const float n = (float)gZoomNotch.exchange(0) + 0.18f * (float)((int)(act >> FE10_ACT_ZOOM_OUT & 1) - (int)(act >> FE10_ACT_ZOOM_IN & 1));
         if (n != 0.f && fe10_mouse_map_shown()) fe10_mouse_zoom(n);

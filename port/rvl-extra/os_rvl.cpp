@@ -1539,7 +1539,8 @@ int SCGetProductArea(void) { return 1; /* USA */ }
    VIConfigure sets the render mode GX uses); the game's VIFlush (Wii address) is forwarded
    here (gen_data.py: fe10_<name> wins) and ends/begins the frame (gx_aurora.cpp). */
 void fe10_gfx_frame(void);
-void fe10_VIFlush(void) { poll(); gFlushes++; fe10_gfx_frame(); }
+extern "C" void fe10_encounter_wait(void);   /* encounter.cpp */
+void fe10_VIFlush(void) { poll(); gFlushes++; fe10_gfx_frame(); fe10_encounter_wait(); }
 #else
 void VIInit(void) {}
 void VIConfigure(const void*) {}

@@ -1,0 +1,61 @@
+diff --git a/include/aurora/aurora.h b/include/aurora/aurora.h
+index ac91e99..6928cd8 100644
+--- a/include/aurora/aurora.h
++++ b/include/aurora/aurora.h
+@@ -197,6 +197,8 @@ void aurora_shutdown();
+ const AuroraEvent* aurora_update();
+ bool aurora_begin_frame();
+ void aurora_end_frame();
++/* true: the next frames begin with the last picture instead of the clear color, for a paused game */
++void aurora_keep_picture(bool keep);
+ 
+ void aurora_set_log_level(AuroraLogLevel level);
+ void aurora_set_pause_on_focus_lost(bool value);
+diff --git a/lib/aurora.cpp b/lib/aurora.cpp
+index 0806828..9197afe 100644
+--- a/lib/aurora.cpp
++++ b/lib/aurora.cpp
+@@ -361,6 +361,7 @@ void aurora_shutdown() { aurora::shutdown(); }
+ const AuroraEvent* aurora_update() { return aurora::update(); }
+ bool aurora_begin_frame() { return aurora::begin_frame(); }
+ void aurora_end_frame() { aurora::end_frame(); }
++void aurora_keep_picture(bool keep) { aurora::gfx::detail::g_keepPicture = keep; }
+ SDL_Window* aurora_get_window() { return aurora::window::get_sdl_window(); }
+ AuroraWindowSize aurora_get_window_size() { return aurora::window::get_window_size(); }
+ 
+diff --git a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+index c2e51f5..9f64edd 100644
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -661,6 +661,8 @@ void prepare_recording() {
+   }
+ }
+ 
++bool g_keepPicture = false;
++
+ void begin_recording(FramePacket& packet, size_t frameSlot) {
+   CHECK(!g_recorder.active(), "A recording session is already active");
+   if (!packet.efb.layout.colorAttachmentCount) {
+@@ -681,6 +683,10 @@ void begin_recording(FramePacket& packet, size_t frameSlot) {
+   set_efb_targets(pass);
+   pass.colorAttachments[SceneColorAttachmentIndex].clearValue = gx::g_gxState.clearColor;
+   pass.clearDepthValue = gx::clear_depth_value();
++  if (g_keepPicture) {
++    pass.colorAttachments[SceneColorAttachmentIndex].clear = false;
++    pass.clearDepth = false;
++  }
+   g_recorder.currentRenderPass = 0;
+   g_recorder.cachedViewport = gx::map_logical_viewport(gx::g_gxState.logicalViewport);
+   g_recorder.cachedScissor = gx::map_logical_scissor(gx::g_gxState.logicalScissor);
+diff --git a/lib/gfx/recording.hpp b/lib/gfx/recording.hpp
+index 15f52cd..52cc67f 100644
+--- a/lib/gfx/recording.hpp
++++ b/lib/gfx/recording.hpp
+@@ -17,6 +17,7 @@ struct RecordedFrame {
+ };
+ 
+ void begin_recording(FramePacket& packet, size_t frameSlot);
++extern bool g_keepPicture; // aurora_keep_picture
+ void prepare_recording();
+ webgpu::TextureWithSampler xfb_present_source();
+ void record_xfb_present(imgui::DrawData drawData, wgpu::BindGroup rmlBindGroup, bool rmlOverlay);

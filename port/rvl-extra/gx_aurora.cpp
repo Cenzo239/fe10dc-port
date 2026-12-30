@@ -27,6 +27,7 @@
 #include <revolution/kpad.h>
 #include <dolphin/pad.h>
 
+#include "fe10/encounter.h"
 #include "fe10/mods.h"
 #include "fe10/input.h"
 #include "fe10/setup.h"
@@ -762,6 +763,7 @@ void fe10_gfx_frame(void) {
            frame). Before the end of this frame, which drains the FIFO: the next one takes the colour then */
         if (gInFrame && fe10_restart_leaving()) GXSetCopyClear(GXColor{0, 0, 0, 255}, 0xFFFFFF);
         if (gInFrame) aurora_end_frame();
+        aurora_keep_picture(fe10_encounter_keep());   /* a paused fight */
         gInFrame = aurora_begin_frame();
         /* Minimised on the Mac, or hidden: Aurora begins no frame and would keep every GX command until the
            window is back; one frame then drew all of them, from memory freed long ago, and overflowed its

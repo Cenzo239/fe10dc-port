@@ -83,6 +83,7 @@ extern "C" int fe10_levelup_gain(int growth, int blossom, int level, int stat) {
 #include "fe10/endian.h"
 #include "fe10/calm.h"
 #include "fe10/input.h"
+#include "fe10/encounter.h"
 #include <atomic>
 #include <chrono>
 #include <cstring>
@@ -362,6 +363,8 @@ float fe10_gameplay_frame(void) {
             if (f >= 3.f && !battle) every = (int)(f + 0.5f);
         }
     }
+    if (fe10_encounter_paused()) f = 1.f, every = 1;
+    else if (const float h = fe10_encounter_factor(); h > f) f = h;
     fe10_gfx_set_scene_render_every(fe10_input_turbo() ? 1 : every);
     return f;
 }
@@ -419,6 +422,7 @@ void fe10_talk_end(void) {
 /* fn_8014D220: skip the conversation as if the skip button was pressed */
 int fe10_talk_autoskip(void) { return cfg().skipRead && gTalkWasRead; }
 
+int fe10_talk_running(void) { return gTalkHash != 0; }
 void fe10_text_char(void) { gPageChars++; }
 /* fn_80151AA0 ([A] button wait): the wait proc's timeout (0 = wait for the button) */
 int fe10_text_auto_wait(int timeout) {

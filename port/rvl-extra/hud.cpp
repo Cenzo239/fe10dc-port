@@ -8,6 +8,7 @@
    FE10_HUD=1: also in scripted runs (they stay as they were otherwise).
    All on the game thread, once per frame (mods.cpp fe10_mods_frame). */
 #include "fe10/checkpoints.h"
+#include "fe10/encounter.h"
 #include "fe10/input.h"
 #include "fe10/mods.h"
 #include "fe10/rewind.h"
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -26,7 +28,7 @@ namespace {
 using namespace fe10ui;
 constexpr float kPlate = 19, kGap = 3, kEdge = 9, kText = 0.62f, kCap = 12.5f, kPad = 7;
 
-enum Id { kNext = 1, kStatus, kConditions, kMap, kEnd, kBack, kDanger, kRewind, kSave, kLoad, kTurbo, kMods, kTurnL, kTurnR, kZoomOut, kZoomIn };
+enum Id { kNext = 1, kStatus, kConditions, kMap, kEnd, kBack, kDanger, kRewind, kSave, kLoad, kTurbo, kMods, kTurnL, kTurnR, kZoomOut, kZoomIn, kSpeed, kPause, kSkip };
 struct Button {
     int id;
     std::string label;
@@ -160,6 +162,23 @@ void map() {
         break;
     }
 }
+/* a fight: speed and pause, for the mouse with Skip; a controller sees them while they are in use */
+void battle(bool mouse) {
+    if (!fe10_encounter_on() || !fe10_setting_bool("speed.display", 1)) return;
+    const float f = (float)atof(fe10_setting("speed.hold", "3"));
+    const bool fast = fe10_encounter_fast(), paused = fe10_encounter_paused();
+    std::vector<Button> v;
+    char t[24];
+    snprintf(t, sizeof t, "Speed %gx", fast ? f : 1.f);
+    if (f > 1.f && (mouse || fast)) v.push_back({kSpeed, t, mouse ? FE10_ACT_CONFIRM : -1, fast});
+    if (mouse ? fe10_setting_bool("speed.pause", 1) != 0 : paused) v.push_back({kPause, !mouse ? "Paused" : paused ? "Resume" : "Pause", mouse ? FE10_ACT_WII_A : -1, paused});
+    if (mouse) v.push_back({kSkip, "Skip", FE10_ACT_PLUS});
+    switch (row(v, width() - kEdge, kH - kEdge - kPlate)) {
+    case kSpeed: fe10_encounter_click(0); sound("SFX_SYS_SELECT1"); break;
+    case kPause: fe10_encounter_click(1); break;
+    case kSkip: if (!paused) fe10_input_tap(FE10_ACT_PLUS); break;
+    }
+}
 }  // namespace
 
 bool fe10_hud_zone(int id, float x0, float y0, float x1, float y1) {
@@ -173,10 +192,13 @@ extern "C" void fe10_hud_frame(int drawUi) {
     fe10_unitmenu_frame();
     gRects.clear(), gIds.clear();
     gClicked = fe10_mouse_zone_click(), gOver = fe10_mouse_zone_at(), gHeld = fe10_mouse_zone_held();
-    if (drawUi && allowed() && fe10_mouse_enabled() && fe10_input_by_key() && !fe10_mods_menu_open() && !fe10_rewind_overlay_open() &&
-        !fe10_checkpoint_overlay_open() && begin()) {
-        fe10_unitmenu_draw(gOver, gClicked);
-        if (fe10_setting_bool("input.buttons", 1)) map();
+    if (drawUi && allowed() && !fe10_mods_menu_open() && !fe10_rewind_overlay_open() && !fe10_checkpoint_overlay_open() && begin()) {
+        const bool mouse = fe10_mouse_enabled() && fe10_input_by_key();
+        if (mouse) {
+            fe10_unitmenu_draw(gOver, gClicked);
+            if (fe10_setting_bool("input.buttons", 1)) map();
+        }
+        battle(mouse && fe10_setting_bool("input.buttons", 1));
     }
     fe10_mouse_zones(gRects.data(), gIds.data(), (int)gIds.size());
 }

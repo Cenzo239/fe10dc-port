@@ -20,6 +20,7 @@
 #include "fe10/gamemenu.h"
 #include "fe10/ui.h"
 #include "fe10/input.h"
+#include "fe10/encounter.h"
 #include "fe10/mods.h"
 #include "fe10/rewind.h"
 #include "fe10/update.h"
@@ -666,6 +667,7 @@ struct Page {
 void rowsSpeed(GRows& r) {
     fe10_rows_turbo(r);
     fe10_rows_tempo(r);
+    fe10_rows_encounter(r);
 }
 void rowsMain(GRows& r);
 void rowsControls(GRows& r);
