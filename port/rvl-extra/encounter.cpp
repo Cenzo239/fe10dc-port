@@ -9,7 +9,9 @@
    The two are read from the actions the game is about to get (input.cpp), so they follow the player's
    bindings. The game has no use for them there: Confirm still reaches it (it closes the EXP window), a
    press of Wii A that pauses does not. Confirm counts as held after kHold: a tap that closes a window
-   must not last three times as many game frames.
+   must not last three times as many game frames. A press that is older than the fight does not count: the
+   Confirm that started it from the forecast would speed it up from its first picture. In the other
+   armies' phases it does, there one holds on for the next fight.
 
    A pause stops the game thread between two pictures, inside VIFlush. That picture stays: frames begun
    meanwhile do not clear it (Aurora patch 0016), and one more frame boundary at the end gives the game its
@@ -28,6 +30,7 @@ extern "C" {
 int fe10_proc_running(uint32_t script);   /* leave.cpp */
 void fe10_vi_wait(void);                  /* os_rvl.cpp */
 uint32_t fe10_input_port_buttons(void);
+extern uint8_t lbl_803CAB38[];           /* +0x11 the side whose phase it is */
 void fe10_gfx_frame(void);               /* gx_aurora.cpp */
 }
 
@@ -63,13 +66,15 @@ void fe10_encounter_off(void) { gOn = gFast = false, pause(false); }
 
 uint32_t fe10_encounter_pad(uint32_t act) {
     using clk = std::chrono::steady_clock;
-    static bool was, ours;
+    static bool was, ours, held, counts;
     static clk::time_point since;
     const bool on = encounter(), a = act & kConfirm, x = act & kPause;
     const auto now = clk::now();
     gOn = on;
-    if (!a) since = now;
-    const bool fast = on && (gStay || now - since >= kHold) && hold() > 1.f;
+    if (!a) since = now, counts = false;
+    else if (!held) counts = on || lbl_803CAB38[0x11] != 0;
+    held = a;
+    const bool fast = on && (gStay || (counts && now - since >= kHold)) && hold() > 1.f;
     if (gFast.exchange(fast) != fast && getenv("FE10_TRACE_ENCOUNTER")) fprintf(stderr, "fe10-encounter: %gx\n", fast ? hold() : 1.f);
     if (x && !was && on && fe10_setting_bool("speed.pause", 1)) ours = true, pause(!gPaused);
     if (gPauseClick.exchange(false) && on) pause(!gPaused);
