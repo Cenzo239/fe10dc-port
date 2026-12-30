@@ -93,6 +93,7 @@ constexpr const char* kCatNames[] = {"Portraits", "Illustrations", "Fonts", "Map
                                      "Item and skill icons", "Text labels"};
 constexpr int kNumCats = 6;
 constexpr int kOther = 3;
+constexpr int kLabels = 5;
 constexpr const char* kButtonIcons = "button-icons"; /* tools/mods/button_icons */
 constexpr const char* kSharpFont = "sharp-font";     /* tools/mods/font_build.py */
 constexpr const char* kBattleModels = "battle-models"; /* tools/mods/build_battle_models.py */
@@ -386,6 +387,8 @@ void apply() {
             bool hd = want && dir.size() > 3 && dir.compare(dir.size() - 3, 3, "|hd") == 0;
             if (want) {
                 aurora::texture::ReplacementOptions opt{.priority = m.priority};
+                /* the lettering of the sharp font fills in where no HD pack has some of its own */
+                if (c == kLabels && m.id == kSharpFont) opt.priority -= 1;
                 m.group[c] = {};
                 std::string d0 = hd ? m.catDir[c] : dir;
                 if (!d0.empty()) m.group[c] = aurora::texture::load_replacement_directory(d0, opt);

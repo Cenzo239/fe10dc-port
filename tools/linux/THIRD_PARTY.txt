@@ -34,3 +34,5 @@ Bundled or linked components and their licenses:
 - Mods built by tools/linux/make_mods.sh and bundled with --mods are made from the player's own
   game files (own use only). The sharp font mod is drawn from TeX Gyre Pagella (GUST Font License,
   https://www.gust.org.pl/projects/e-foundry/tex-gyre) unless another font is chosen.
+  Its lettering (Time, Turn, HP ...) is drawn from Libertinus Sans Bold (SIL Open Font License 1.1,
+  https://github.com/alerque/libertinus), TeX Gyre Pagella and TeX Gyre Schola (GUST Font License).

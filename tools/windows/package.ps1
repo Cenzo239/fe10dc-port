@@ -203,6 +203,10 @@ if ($Release) {
     foreach ($n in "Nintendo Switch", "License.txt") {
         Copy-Item -LiteralPath (Join-Path $Root "tools\mods\button_icons\kenney\$n") -Destination (Join-Path $tb "kenney") -Recurse
     }
+    $tl = Join-Path $tm "text_labels"; New-Item -ItemType Directory -Force -Path $tl | Out-Null
+    foreach ($n in "build_text_labels.py", "labels.json") { Copy-Item -LiteralPath (Join-Path $Root "tools\mods\text_labels\$n") -Destination $tl }
+    & $pyb -B -I (Join-Path $Root "tools\mods\text_labels\fetch_fonts.py") (Join-Path $mb "fonts") $DlDir   # free fonts of the lettering
+    if ($LASTEXITCODE) { throw "the fonts of the lettering could not be fetched" }
     Copy-Item -Path (Join-Path $Root "tools\formats\*.py") -Destination $tf
     # texkeys.py's XXH64 helper, prebuilt (the player needs no compiler)
     $llvmDir = if ($LlvmBin) { $LlvmBin } else { Split-Path $strip -Parent }
@@ -239,6 +243,8 @@ if ($Release) {
 Fonts for the "Sharp font" mod the game builds from your disc:
   latin.otf  TeX Gyre Pagella Regular 2.501 (GUST e-foundry), GUST Font License: latin-LICENSE.txt
   jp.otf     Noto Sans JP Regular (Noto CJK Sans 2.004, Adobe/Google), SIL Open Font License 1.1: jp-LICENSE.txt
+  LibertinusSans-Bold.otf   Libertinus 7.040, SIL Open Font License 1.1: LibertinusSans-LICENSE.txt
+  texgyre*.otf              TeX Gyre Pagella 2.501, Schola 2.005 (GUST e-foundry), GUST Font License: texgyre-LICENSE.txt
 '@ -replace "`r?`n", "`r`n")
     # bytecode written by any Python run above holds this machine's folders: the player's Python writes its own
     Get-ChildItem -LiteralPath $mb -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force

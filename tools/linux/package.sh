@@ -172,7 +172,9 @@ if (( RELEASE )); then
   # and the updater (app_update.py)
   cp "$ROOT"/tools/mods/*.py "$ROOT"/tools/mods/*.json "$ROOT/tools/mods/mod_versions.tsv" "$MB/tools/mods/"
   cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,draw_glyphs.py,draw_keys.py,draw_shapes.py,draw_svg.py,mapping.tsv,styles.tsv,LICENSE.txt,README.md} "$MB/tools/mods/button_icons/"
-  mkdir -p "$MB/tools/mods/button_icons/kenney"
+  mkdir -p "$MB/tools/mods/button_icons/kenney" "$MB/tools/mods/text_labels"
+  cp "$ROOT"/tools/mods/text_labels/{build_text_labels.py,labels.json} "$MB/tools/mods/text_labels/"
+  "$PYB" -B -I "$ROOT/tools/mods/text_labels/fetch_fonts.py" "$MB/fonts" "$RTMP/dl"   # free fonts of the lettering
   cp -a "$ROOT/tools/mods/button_icons/kenney/Nintendo Switch" "$MB/tools/mods/button_icons/kenney/"   # CC0
   cp "$ROOT/tools/mods/button_icons/kenney/License.txt" "$MB/tools/mods/button_icons/kenney/"
   cp "$ROOT"/tools/formats/*.py "$MB/tools/formats/"
@@ -201,6 +203,8 @@ if (( RELEASE )); then
 Fonts for the "Sharp font" mod the game builds from your disc:
   latin.otf  TeX Gyre Pagella Regular 2.501 (GUST e-foundry), GUST Font License: latin-LICENSE.txt
   jp.otf     Noto Sans JP Regular (Noto CJK Sans 2.004, Adobe/Google), SIL Open Font License 1.1: jp-LICENSE.txt
+  LibertinusSans-Bold.otf   Libertinus 7.040, SIL Open Font License 1.1: LibertinusSans-LICENSE.txt
+  texgyre*.otf              TeX Gyre Pagella 2.501, Schola 2.005 (GUST e-foundry), GUST Font License: texgyre-LICENSE.txt
 TXT
   # the small ffmpeg for the Blu-ray movies (hd_movies.py)
   FF="${FE10_RELEASE_FFMPEG:-$ROOT/build/ffmpeg-linux}"

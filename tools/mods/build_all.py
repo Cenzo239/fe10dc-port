@@ -207,6 +207,14 @@ def stopped(*_):
     sys.exit(143)
 
 
+def label_fonts(a):
+    """the folder with the free fonts of the lettering: in a package fonts/, in a checkout build/mods/fonts"""
+    for d in (a.label_fonts, os.path.join(HERE, '..', '..', 'fonts'), os.path.join(HERE, '..', '..', 'build', 'mods', 'fonts')):
+        if d and os.path.exists(os.path.join(d, 'LibertinusSans-Bold.otf')):
+            return os.path.abspath(d)
+    raise RuntimeError('no fonts for the lettering (tools/mods/text_labels/fetch_fonts.py build/mods/fonts)')
+
+
 def build_font(files, out, a):
     d = FONT_DEFAULTS.get(sys.platform, (None, None))
     reg = a.latin or d[0]
@@ -220,6 +228,8 @@ def build_font(files, out, a):
     scripts = [[os.path.join(HERE, 'font_trace.py'), os.path.join(files, 'Fonts'), os.path.join(out, 'Regular')]]
     scripts += [[fb, os.path.join(files, 'Fonts', f + '.cms'), os.path.join(out, 'Regular'), jp, '--latin', reg]
                 for f in sorted(FONT_FILES, key=lambda f: -size(f))]
+    # the words the game has as pictures (Time, Turn, HP ...)
+    scripts.insert(1, [os.path.join(HERE, 'text_labels', 'build_text_labels.py'), files, os.path.join(out, 'Regular'), label_fonts(a)])
     side_by_side(scripts, lambda k: say('PROGRESS font %d %d' % (k, len(scripts))))
     name = os.path.splitext(os.path.basename(reg.split('#')[0]))[0]
     for suffix in ('-regular', '_regular', ' regular', '-Regular', '_Regular', ' Regular'):
@@ -367,6 +377,7 @@ def main():
     ap.add_argument('--only', default='font,icons,props,models')
     ap.add_argument('--latin')
     ap.add_argument('--jp')
+    ap.add_argument('--label-fonts', help='the folder fetch_fonts.py made')
     ap.add_argument('--glyphs')
     ap.add_argument('--hd', help='an HD pack folder (button cells pasted into its icon sheet)')
     ap.add_argument('--movies', help='a folder (or file) with the Blu-ray, for the step movies')

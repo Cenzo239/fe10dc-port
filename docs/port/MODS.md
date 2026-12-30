@@ -507,6 +507,13 @@ letters in Baskerville SemiBold Italic; `gain` 0.75 lowers the opacity because t
 carry more light than the soft originals in the additive glow. Source dir for that spec is the
 extracted `yme/` folder.
 
+Every player gets such lettering since version 4 of the sharp font (2026-12-30): `tools/mods/text_labels/`
+draws the same 43 + 33 textures and their 16:9 twins (104 pictures) from the player's disc into the mod's
+`textures/labels/`, in Libertinus Sans Bold, TeX Gyre Pagella and Schola (free fonts, not in the repository:
+`fetch_fonts.py` fetches them by address and SHA-256 at packaging). `labels.json` holds the places and sizes,
+measured once with `fit_text_labels.py`; the letters come out at 8x with two smaller levels. An HD pack with
+lettering of its own wins over it.
+
 Category `labels` (`[textures] labels = hd | original`, menu row "Text labels (Time, Turn, HP ...)",
 also flipped by F2): the hd-textures pack holds them in `textures/labels/` and no longer in
 `other/`, so Original shows the game's own pixel lettering.

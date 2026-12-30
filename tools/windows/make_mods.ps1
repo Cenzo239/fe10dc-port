@@ -170,6 +170,9 @@ if (Want "font") {
     }
     # the Ancient Language script (fe_font): traced from the game's own glyphs
     Run-Py (Join-Path $Root "tools\mods\font_trace.py") (Join-Path $Files "Fonts") (Join-Path $T "Regular")
+    # the words the game has as pictures (Time, Turn, HP ...), in free fonts
+    Run-Py (Join-Path $Root "tools\mods\text_labels\fetch_fonts.py") (Join-Path $Work "fonts")
+    Run-Py (Join-Path $Root "tools\mods\text_labels\build_text_labels.py") $Files (Join-Path $T "Regular") (Join-Path $Work "fonts")
     Write-Lf (Join-Path $T "mod.ini") @"
 [mod]
 name = Sharp Font
