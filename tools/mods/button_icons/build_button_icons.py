@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build the "button-icons" mod: the game's Wii/Classic/GameCube button glyphs redrawn as Xbox,
-PlayStation or Nintendo Switch buttons (draw_glyphs.py), 4x the original size, or as the keys of the
+PlayStation (draw_glyphs.py) or Nintendo Switch buttons (Kenney "Input Prompts", CC0), 4x the original size, or as the keys of the
 keyboard. One mod with four variants (subfolders Xbox/, PlayStation/, Switch/,
 Keyboard/), switched live by the mod menu ("Button icons").
 
@@ -11,7 +11,7 @@ bound into it (port/rvl-extra/keyicons.cpp).
     build_button_icons.py [--kenney DIR] --keys texkeys.tsv --src DIR [--hd DIR] --out MODDIR
 
 --kenney  the buttons from the unpacked Kenney "Input Prompts" folder (contains "<set>/Vector/*.svg")
-          instead of our own drawings
+          for Xbox and PlayStation too
 --keys    tools/mods/texkeys.py output (source, index, w, h, fmt, key, png)
 --src     decoded original textures, named like the "png" column (upscale/work/src/all)
 --hd      optional 4x upscales with the same names (upscale/work/pt/all); the button cells are
@@ -105,8 +105,13 @@ def render_svg(path, size):
 
 def render_glyph(kenney, glyph, size):
     """glyph = (style, names, role) at size x size; "a+b" = union (first wins colour);
-    "own:NAME" = glyphs/NAME.svg next to this script. Without kenney: our own drawing of its role."""
+    "own:NAME" = glyphs/NAME.svg next to this script. Without kenney: our own drawing of its role,
+    for Switch Kenney's."""
     style, names, role = glyph
+    if not kenney and style == "Switch":
+        import draw_svg
+        ims = [draw_svg.render(os.path.join(HERE, "kenney", KENNEY_SET[style], "Vector", n + ".svg")) for n in names.split("+")]
+        return functools.reduce(lambda under, im: Image.alpha_composite(im, under), ims).resize((size, size), Image.LANCZOS)
     if not kenney:
         import draw_glyphs   # numpy: only here
         return draw_glyphs.render(style, role).resize((size, size), Image.LANCZOS)
