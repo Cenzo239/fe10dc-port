@@ -191,11 +191,10 @@ uint64_t fnv(const char* s) {
 }
 } // namespace
 
-/* ---- enemy phase speed, danger zone badge ---- */
+/* ---- enemy phase speed ---- */
 extern "C" void fe10_gfx_set_scene_render_every(int n);    /* gx_aurora.cpp */
 namespace {
 bool gEnemyPhase;                    /* another army's phase on the map, this frame */
-std::atomic<long long> gDangerBadgeUntilMs{0};   /* danger zone toggled from the map (Y) */
 long long nowMs() {
     return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
@@ -309,12 +308,6 @@ extern "C" void fe10_calm_step(void* actor) {
 }
 
 extern "C" {
-/* mods.cpp badge: Y on the map just switched the danger zone; 0 = none */
-int fe10_danger_badge(char* buf, int n) {
-    if (nowMs() - gDangerBadgeUntilMs.load() >= 0) return 0;
-    snprintf(buf, n, "Danger zone %s", fe10_setting_bool("map.danger_zone", 0) ? "on" : "off");
-    return 1;
-}
 void fe10_talk_end(void);
 /* THP player (rI fn_thp.h): opened, state 2 = playing; play flag bit 0 = endless background */
 extern uint8_t lbl_80420420[];
@@ -389,7 +382,6 @@ int fe10_map_danger_toggle(void) {
     int on = !fe10_setting_bool("map.danger_zone", 0);
     fe10_setting_set("map.danger_zone", on ? "on" : "off");
     fe10_settings_save();   /* the next fe10_gameplay_frame sees the change and redraws */
-    gDangerBadgeUntilMs = nowMs() + 1500;
     fprintf(stderr, "fe10: danger zone %s (Y)\n", on ? "on" : "off");
     return on;
 }

@@ -249,6 +249,9 @@ int fe10_forecast_auto(void* menu) {
     return 0;
 }
 
+/* this menu acts by itself and is not seen */
+int fe10_forecast_skips(void* menu) { return gAct && menu == gMenu; }
+
 /* rB fn_8003F6BC, the list holds the targets of the weapon in hand: those of the others behind them */
 void fe10_forecast_targets(void) {
     if (gState == Off) return;

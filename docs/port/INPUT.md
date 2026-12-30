@@ -91,7 +91,7 @@ game reads rotated) and the bindings belong in settings.ini next to the other sw
   pad bit 0x1000, fn_80067880). Wii B alone (Y, key V) does nothing on the map in the original
   (it is the modifier of B+2 next unit, B+1 status, B+d-pad); a tap of it with no other game
   button joining toggles the mod menu's danger zone (`map.danger_zone`, saved, mark/unmark
-  sound, badge "Danger zone on/off"). Y+A still works as before. Test:
+  sound; the help bar's second line shows it lit). Y+A still works as before. Test:
   `FE10_VPAD=xbox FE10_VPAD_PRESS="3000:righttrigger:6;3600:north:8"` from prologue_pp1.
   Wii->game pad bits on the free cursor: 2 -> 0x400, 1 -> 0x800, A -> 0x10 (map menu),
   + -> 0x4000, - -> 0x100, B+2 -> 0x1000, B+1 -> 0x2000, B+d-pad -> 0x2000000, Home -> 0x10000.
@@ -210,6 +210,9 @@ two sets in settings.ini, or switches the camera keys off. The controller defaul
   with its key. A controller hides them. The game's help bar is away while they are there; in the battle
   preparations' map view only status, danger zone, menu (back to the preparations) and the ones for the port
   and the camera are there.
+- **Second line of the help bar** (hud.cpp `help`): under the game's line, wherever a help bar stands, the port's
+  own buttons that do something now: danger zone, zoom, camera, rewind (map), turbo, mod menu (everywhere). In
+  a battle a controller has speed, pause, turbo and mod menu at the bottom right.
 - **Pictures in the port's own hints** (mod menu, forecast, buttons on the map): those of the button-icons mod
   (`fe10_keyicons_picture`), for the device used last; without the mod they are drawn (gamemenu.cpp `drawKey`).
 - **Button icons** (keyicons.cpp, `[mods] button-icons.variant = auto|Keyboard|Xbox|PlayStation|Switch`):

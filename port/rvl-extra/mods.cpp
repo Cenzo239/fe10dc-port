@@ -630,32 +630,25 @@ void graphicsMenu(bool& changed) {
     }
 }
 
-extern "C" int fe10_danger_badge(char* buf, int n);   /* gameplay.cpp */
 /* top right: turbo as a fast-forward symbol (two triangles, drawn as vectors so it stays sharp
-   at any window size), without text; else the danger zone badge (text) */
+   at any window size), without text */
 void turboBadge() {
-    char b[32] = "";
-    bool turbo = fe10_input_turbo() != 0;
-    if (!turbo && !fe10_danger_badge(b, sizeof b)) return;
+    if (!fe10_input_turbo()) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImGuiIO& io = ImGui::GetIO();
     float fs = io.DisplaySize.y * 0.03f;
     if (fs < 13.f) fs = 13.f;
-    ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, b);
-    float icon = turbo ? ts.y * 1.25f : 0.f;          /* width of the two triangles */
-    float w = icon + ts.x;                            /* turbo: ts.x is 0 (empty text) */
+    ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, "");
+    const float w = ts.y * 1.25f;   /* the two triangles */
     ImVec2 p(io.DisplaySize.x - w - fs, fs * 0.6f);
     dl->AddRectFilled(ImVec2(p.x - fs * 0.45f, p.y - fs * 0.2f), ImVec2(p.x + w + fs * 0.45f, p.y + ts.y + fs * 0.2f),
                       IM_COL32(0, 0, 0, 140), fs * 0.3f);
     const ImU32 col = IM_COL32(255, 230, 120, 255);
-    if (turbo) {
-        float h = ts.y * 0.62f, top = p.y + (ts.y - h) * 0.5f, tw = icon * 0.5f;
-        for (int i = 0; i < 2; i++) {
-            float x = p.x + i * tw;
-            dl->AddTriangleFilled(ImVec2(x, top), ImVec2(x + tw, top + h * 0.5f), ImVec2(x, top + h), col);
-        }
+    const float h = ts.y * 0.62f, top = p.y + (ts.y - h) * 0.5f, tw = w * 0.5f;
+    for (int i = 0; i < 2; i++) {
+        const float x = p.x + i * tw;
+        dl->AddTriangleFilled(ImVec2(x, top), ImVec2(x + tw, top + h * 0.5f), ImVec2(x, top + h), col);
     }
-    dl->AddText(ImGui::GetFont(), fs, ImVec2(p.x + icon, p.y), col, b);
 }
 
 /* crashreport.cpp: after the player chose "Continue" past a memory error, a notice for 10 s

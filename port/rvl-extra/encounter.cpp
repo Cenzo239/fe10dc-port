@@ -57,6 +57,7 @@ extern "C" {
 int fe10_encounter_on(void) { return gOn; }
 int fe10_encounter_fast(void) { return gFast; }
 int fe10_encounter_paused(void) { return gPaused; }
+int fe10_encounter_pause_action(void) { return pauseAction(); }
 int fe10_encounter_keep(void) { return gKept = gPaused; }
 float fe10_encounter_factor(void) { return gFast ? hold() : 1.f; }
 void fe10_encounter_click(int p) {

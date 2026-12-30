@@ -22,7 +22,7 @@ void line(float x0, float y0, float x1, float y1, float thick, uint32_t col);
 void border(float x0, float y0, float x1, float y1, uint32_t col, float round, float thick);
 void bar(float x0, float y0, float x1, float y1, uint32_t col);         /* the highlight of a chosen row */
 void window(float x0, float y0, float x1, float y1, float sc);          /* the map menu's; its line is 20 * sc inside */
-float key(int action, float x, float y, float h, bool draw);            /* the key or button bound to it, of the device used last; its width, 0 without one */
+float key(int action, float x, float y, float h, bool draw, int with = -1);   /* the key or button bound to it (a stick: both ways), of the device used last; its width, 0 without one */
 void sound(const char* name);                                           /* SFX_SYS_... */
 }  // namespace fe10ui
 
@@ -31,6 +31,7 @@ bool fe10_hud_zone(int id, float x0, float y0, float x1, float y1);
 
 extern "C" {
 void fe10_hud_frame(int drawUi);              /* hud.cpp: every frame (mods.cpp) */
+int fe10_hud_no_help(void);                   /* a help bar of the game is about to be drawn; 1: not now */
 
 /* unitmenu.cpp */
 void fe10_unitmenu_frame(void);               /* every frame */
@@ -62,6 +63,7 @@ void fe10_direct_cancel(void* unit);          /* rC2 fn_800539F8 */
 /* forecast.cpp, the weapon choice in the battle forecast */
 void fe10_forecast_draw(int over, int click); /* hud.cpp, every frame */
 void fe10_forecast_menu(void* menu);          /* rK fn_800D5448 */
+int fe10_forecast_skips(void* menu);          /* rK fn_800D5448: it acts by itself, without a sound */
 int fe10_forecast_auto(void* menu);           /* rK fn_800D4FAC: 1 choose the entry the cursor is on, 2 go back */
 void fe10_forecast_targets(void);             /* rB fn_8003F6BC, the targets are in the list */
 void fe10_forecast_foe(const void* choice, const void* proc);   /* rB fn_8004046C, before the forecast is worked out */

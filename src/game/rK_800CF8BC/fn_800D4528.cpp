@@ -305,6 +305,9 @@ void fn_800D4FAC(MenuProc* p) {
         if (p->layer != 0x7B) {
             lbl_804CB728 = r;
         }
+#if TARGET_PC
+        if (weapon) r &= ~(4 | 8);   /* nobody pressed anything there: no sound of choosing or going back */
+#endif
     }
     if (r & 4) {
         if (m->v7C()) {

@@ -1527,11 +1527,11 @@ void border(float x0, float y0, float x1, float y1, uint32_t col, float round, f
 }
 void bar(float x0, float y0, float x1, float y1, uint32_t col) { const ImVec2 a = pt(x0, y0), b = pt(x1, y1); ::bar(gDl, a.x, a.y, b.x, b.y, col); }
 void window(float x0, float y0, float x1, float y1, float sc) { const ImVec2 a = pt(x0, y0), b = pt(x1, y1); frame(gDl, a.x, a.y, b.x, b.y, sc * gBox.u); }
-float key(int action, float x, float y, float h, bool draw) {
+float key(int action, float x, float y, float h, bool draw, int with) {
     GKey k;
     if (fe10_input_by_key()) {
         k = fe10_input_key(action);
-    } else if (const std::vector<GKey> v = fe10_input_hint(action); !v.empty()) {   /* the controller's */
+    } else if (const std::vector<GKey> v = fe10_input_hint(action, with); !v.empty()) {   /* the controller's */
         k = v[0];
     }
     if (k.text.empty() && k.picture.empty()) return 0;

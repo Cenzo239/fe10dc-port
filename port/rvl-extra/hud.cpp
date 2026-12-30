@@ -39,6 +39,7 @@ struct Button {
 };
 int gOver, gClicked, gHeld;
 int gFrame, gRowAt = -1000;   /* when buttons of the map were there */
+int gHelpAt = -1000;          /* ... and a help bar of the game */
 std::vector<float> gRects;
 std::vector<int> gIds;
 
@@ -171,17 +172,50 @@ void map() {
         break;
     }
 }
-/* a fight: speed and pause, for the mouse with Skip; a controller sees them while they are in use */
+/* under the line of the game's help bar (its darkened strip goes on to the picture's edge): the port's own
+   buttons that do something now. What the game itself uses stands in its line */
+void help() {
+    if (gFrame - gHelpAt > 2) return;
+    struct Hint { int action, with; const char* label; bool on; };
+    std::vector<Hint> v;
+    const bool pad = !fe10_input_by_key();
+    if (fe10_mouse_map_free()) {
+        if (!fe10_unitmenu_moving()) v.push_back({FE10_ACT_WII_B, -1, "Danger Zone", fe10_setting_bool("map.danger_zone", 0) != 0});
+        v.push_back({FE10_ACT_CAM_MODE, -1, "Zoom", false});
+        if (pad) v.push_back({FE10_ACT_CAM_LEFT, FE10_ACT_CAM_RIGHT, "Camera", false});
+        if (!fe10_unitmenu_moving() && !fe10_proc_running(kPreparations) && fe10_rewind_enabled() && fe10_rewind_count() > 1)
+            v.push_back({FE10_ACT_REWIND, -1, "Rewind", false});
+    }
+    v.push_back({FE10_ACT_TURBO, -1, "Turbo", fe10_input_turbo() != 0});
+    v.push_back({FE10_ACT_MENU, -1, "Mod Menu", false});
+    v.erase(std::remove_if(v.begin(), v.end(), [](const Hint& h) { return key(h.action, 0, 0, 13, false, h.with) <= 0; }), v.end());
+    float k = 1, w = 0;
+    const auto measure = [&] {
+        w = -11 * k;
+        for (const Hint& h : v) w += key(h.action, 0, 0, 13 * k, false, h.with) + 3 * k + textW(h.label, 0.6f * k) + 11 * k;
+    };
+    measure();
+    if (w > width() - 12) k = (width() - 12) / w, measure();
+    float x = (width() - w) * 0.5f;
+    const float mid = 438;
+    for (const Hint& h : v) {
+        x += key(h.action, x, mid - 6.5f * k, 13 * k, true, h.with) + 3 * k;
+        text(x, mid - lineH(0.6f * k) * 0.5f, 0.6f * k, h.label, h.on ? kGold : kWhite);
+        x += textW(h.label, 0.6f * k) + 11 * k;
+    }
+}
+/* a fight: speed and pause, with the mouse also Skip, with a controller the port's other buttons */
 void battle(bool mouse) {
     if (!fe10_encounter_on() || !fe10_setting_bool("speed.display", 1)) return;
     const float f = (float)atof(fe10_setting("speed.hold", "3"));
-    const bool fast = fe10_encounter_fast(), paused = fe10_encounter_paused();
+    const bool fast = fe10_encounter_fast(), paused = fe10_encounter_paused(), pad = !fe10_input_by_key(), all = mouse || pad;
     std::vector<Button> v;
     char t[24];
     snprintf(t, sizeof t, "Speed %gx", fast ? f : 1.f);
-    if (f > 1.f && (mouse || fast)) v.push_back({kSpeed, t, mouse ? FE10_ACT_CONFIRM : -1, fast});
-    if (mouse ? fe10_setting_bool("speed.pause", 1) != 0 : paused) v.push_back({kPause, !mouse ? "Paused" : paused ? "Resume" : "Pause", mouse ? FE10_ACT_WII_A : -1, paused});
+    if (f > 1.f && (all || fast)) v.push_back({kSpeed, t, all ? FE10_ACT_CONFIRM : -1, fast});
+    if (all ? fe10_setting_bool("speed.pause", 1) != 0 : paused) v.push_back({kPause, !all ? "Paused" : paused ? "Resume" : "Pause", all ? fe10_encounter_pause_action() : -1, paused});
     if (mouse) v.push_back({kSkip, "Skip", FE10_ACT_PLUS});
+    if (pad) v.push_back({kTurbo, "Turbo", FE10_ACT_TURBO, fe10_input_turbo() != 0}), v.push_back({kMods, "Mod Menu", FE10_ACT_MENU});
     switch (row(v, width() - kEdge, kH - kEdge - kPlate)) {
     case kSpeed: fe10_encounter_click(0); sound("SFX_SYS_SELECT1"); break;
     case kPause: fe10_encounter_click(1); break;
@@ -199,7 +233,11 @@ bool fe10_hud_zone(int id, float x0, float y0, float x1, float y1) {
 
 /* the game's help bars (fn_801C6D9C, fn_801D5BB0) stay away while buttons, which show the same keys, stand
    in their place */
-extern "C" int fe10_hud_no_help(void) { return fe10_input_by_key() && gFrame - gRowAt <= 3; }
+extern "C" int fe10_hud_no_help(void) {
+    if (fe10_input_by_key() && gFrame - gRowAt <= 3) return 1;
+    gHelpAt = gFrame;
+    return 0;
+}
 
 extern "C" void fe10_hud_frame(int drawUi) {
     gFrame += drawUi != 0;   /* pictures left out (turbo) do not count */
@@ -212,6 +250,7 @@ extern "C" void fe10_hud_frame(int drawUi) {
             fe10_unitmenu_draw(gOver, gClicked);
             if (fe10_setting_bool("input.buttons", 1)) map();
         }
+        help();
         fe10_forecast_draw(gOver, gClicked);
         battle(mouse && fe10_setting_bool("input.buttons", 1));
     }

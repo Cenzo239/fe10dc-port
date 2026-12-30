@@ -14,6 +14,7 @@ void fe10_encounter_wait(void);                  /* right after a picture (VIFlu
 int fe10_encounter_on(void);                     /* a fight or a staff the buttons work in */
 int fe10_encounter_fast(void);
 int fe10_encounter_paused(void);
+int fe10_encounter_pause_action(void);           /* FE10_ACT_* of the pause button, of the device used last */
 int fe10_encounter_keep(void);                   /* frame boundary: does the next frame start with this picture? */
 void fe10_encounter_click(int pause);            /* the mouse: 0 faster until clicked again, 1 pause */
 float fe10_encounter_factor(void);               /* clock factor asked for, 1 = none */
