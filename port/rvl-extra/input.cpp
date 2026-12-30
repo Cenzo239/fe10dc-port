@@ -1819,6 +1819,9 @@ void fe10_rows_controls(GRows& r) {
     r.push_back(cameraKeysRow());
     r.push_back(grow_choice("Camera speed", "input.camera_speed", {"slow", "normal", "fast"}, {"Slow", "Normal", "Fast"},
                             "How fast the camera keys and the edges of the window move the map.", "fast"));
+    r.push_back(grow_toggle("Direct movement", "input.direct_move",
+                            "With a controller or the keys, a selected unit walks at once where you steer it. Off: you point at "
+                            "a square with the cursor, as in the original.", 1));
     r.push_back(reloading(grow_toggle("Custom bindings", "input.layer",
                                       "On: the bindings of this menu. Off: Aurora's own default mapping.", 1)));
     {

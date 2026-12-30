@@ -48,6 +48,16 @@ void fe10_menu_opened(void* menu);            /* rK fn_800D5448 */
 void fe10_menu_drawn(void* menu);             /* rK fn_800D45A8, before it is drawn */
 int fe10_menu_auto(void* menu);               /* rK fn_800D4FAC: 1 choose the entry the cursor is on, 2 go back */
 void* fe10_unit_target(void* list, void* first); /* rK fn_800D042C: the entry the target choice starts on */
+int fe10_unit_command(int x, int y, int tx, int ty, int enemy);   /* the menu entry that works on (tx, ty) for the selected unit on (x, y): Attack, or one for things; -1 none */
+void fe10_unit_aim(int entry, int tx, int ty);   /* the next unit menu chooses it, the target choice starts there */
+
+/* directmove.cpp, the unit walks at once */
+int fe10_direct_follow(void);                 /* rC2 fn_80052834: 0 the game's cursor and arrow, 1 neither, 2 the cursor only */
+int fe10_direct_input(void);                  /* rC2 fn_80052FC8: 0 the game's, 1 done, 2 go on as after Confirm */
+int fe10_direct_walked(const void* unit);     /* rC2 fn_8005386C */
+int fe10_direct_arrive(void* unit, void* proc);
+void fe10_direct_cancel(void* unit);          /* rC2 fn_800539F8 */
+
 /* forecast.cpp, the weapon choice in the battle forecast */
 void fe10_forecast_draw(int over, int click); /* hud.cpp, every frame */
 void fe10_forecast_menu(void* menu);          /* rK fn_800D5448 */

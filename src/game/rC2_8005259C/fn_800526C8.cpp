@@ -97,6 +97,17 @@ extern "C" void fn_800527F8(void) {
 extern "C" void fn_80052834(void) {
     s8 y;
     s8 x;
+#if TARGET_PC   /* the unit itself walks (port/rvl-extra/directmove.cpp): no arrow, the cursor only on a target */
+    extern int fe10_direct_follow(void);
+    const int direct = fe10_direct_follow();
+    if (direct) {
+        if (direct == 2) fn_80133034();
+        y = lbl_803CAB38.f938;
+        x = lbl_803CAB38.f934;
+        fn_80140864(x, y);
+        return;
+    }
+#endif
     fn_80131DE4();
     fn_80133034();
     y = lbl_803CAB38.f938;
