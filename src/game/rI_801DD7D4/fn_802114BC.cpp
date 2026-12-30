@@ -72,6 +72,16 @@ static inline int kind6(int i) {
     default: return 0xb;
     }
 }
+#if TARGET_PC   /* a click on a kind (port/rvl-extra/mouse.cpp), while the strip's list is the one in use */
+void fe10_mouse_tabs(const void* o, int n, int sel, const float* m60);
+f32* fn_8007E4C4(f32*);
+static inline void mouseTabs(Wd* o, KB* a, int n) {
+    if (a->x2d == 0 && a->x2e == 0 && o->x3c != NULL && (a->l.size != 0 ? (void*)a->l.prev->val : NULL) == (void*)o->x3c) fe10_mouse_tabs(o, n, o->x40, fn_8007E4C4(0));
+}
+#define MOUSE_TABS(n) mouseTabs(o, a, n);
+#else
+#define MOUSE_TABS(n)
+#endif
 #define TAB_LOOP(n, kind)     for (i = 0; i < n; i++) {         fn_8007E154();         fn_8007E720(0.01f);         fn_8007E164();         {             int k = kind(i);             int sel = 0;             BOOL ok = 0;             if (a->x2d == 0 && a->x2e == 0 && o->x3c != NULL) ok = 1;             if (ok) {                 void* c = o->x3c;                 if ((a->l.size != 0 ? (void*)a->l.prev->val : NULL) == c) sel = 1;             }             fn_801D820C(x, y, k, i == o->x40, sel, 0x10);         }         x += st;     }
 #define TAB_TITLE     {         int t;         w = (int)((s16)(o->xe - o->xa) - x);         t = (s16)(o->x18 - o->x14);         t = (t - fn_800CB0FC(-1, 1.0f)) >> 1;         fn_8007E154();         fn_8007E174(0, o->x38 | 3);         fn_8007E164();         TITLE_SWITCH         {             int d = ((s16)w - fn_800CA3DC(s, -1, 0.8f)) >> 1;             fn_800CB3A8((int)(x + d), y + t - 1.0f, 1, 1, 0, s, 0.8f, 0.0f);         }         fn_801D855C(x, y, w, 0x10);     }
 void fn_802114BC(Wd* o, KB* a) {
@@ -82,6 +92,7 @@ void fn_802114BC(Wd* o, KB* a) {
     o->v18(a);
     x = 0.0f;
     y = x; f32 st=20.0f;
+    MOUSE_TABS(3)
     TAB_LOOP(3, kind3)
 #define TITLE_SWITCH         switch (o->x40) {         case 0: s = fn_800D0864(lbl_804CAA28); break;         case 1: s = fn_800D0864(lbl_804CAA20); break;         case 2: s = fn_800D0864(lbl_8038F4B0); break;         default: s = lbl_804CAA18; break;         }
     TAB_TITLE
@@ -95,6 +106,7 @@ void fn_802117F8(Wd* o, KB* a) {
     o->v18(a);
     x = 0.0f;
     y = x; f32 st=20.0f;
+    MOUSE_TABS(6)
     TAB_LOOP(6, kind6)
 #define TITLE_SWITCH         switch (o->x40) {         case 0: s = fn_800D0864(lbl_804CAA5C); break;         case 1: s = fn_800D0864(lbl_804CAA54); break;         case 2: s = fn_800D0864(lbl_804CAA4C); break;         case 3: s = fn_800D0864(lbl_804CAA44); break;         case 4: s = fn_800D0864(lbl_804CAA3C); break;         case 5: s = fn_800D0864(lbl_804CAA34); break;         default: s = lbl_804CAA30; break;         }
     TAB_TITLE
@@ -105,6 +117,7 @@ void fn_80211B98(Wd* o, KB* a) {
     o->v18(a);
     x = 0.0f;
     y = x; f32 st=20.0f;
+    MOUSE_TABS(3)
     TAB_LOOP(3, kind3)
 }
 void fn_80211EB4(Wd* o, KB* a) {
@@ -113,6 +126,7 @@ void fn_80211EB4(Wd* o, KB* a) {
     o->v18(a);
     x = 0.0f;
     y = x; f32 st=20.0f;
+    MOUSE_TABS(6)
     TAB_LOOP(6, kind6)
 }
 }
