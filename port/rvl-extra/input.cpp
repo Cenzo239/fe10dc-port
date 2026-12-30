@@ -615,6 +615,7 @@ void setTurbo(bool on) {
 void updatePause() {
     bool game = gMousePressed;
     for (int a = 0; a < FE10_ACT_COUNT; a++) game |= gHeld[a] && (a < FE10_ACT_TURBO || isPan(a));
+    if (gCube) game |= gHeld[FE10_ACT_NEXT_UNIT] || gHeld[FE10_ACT_STATUS] || gHeld[FE10_ACT_CAM_MODE];   /* X, Y, L */
     static int enc;   /* a fight made faster or paused */
     const int e = fe10_encounter_fast() | fe10_encounter_paused() << 1;
     if (game != gTurboPaused || e != enc) {
@@ -1125,23 +1126,24 @@ void fe10_input_event(const void* ev) {
 static std::string gSimKey;   /* the test driver's "key" command (bot.cpp, the same thread) */
 static int gSimFrames;
 void fe10_input_sim_key(const char* name, int frames) { gSimKey = name, gSimFrames = frames; }
-static void simulateBot(void) {
-    static In in;
-    static int left;
+static void simulateBot(void) {   /* inputs that overlap are held together (a trigger while the stick is held) */
+    static std::vector<std::pair<In, int>> held;
     bool changed = false;
-    auto set = [&](bool on) {
+    auto set = [&](const In& in, bool on) {
         changed = true;
+        const bool pad = in.kind == In::PadBtn || in.kind == In::PadAxis;
         if (in.kind == In::Key) gKey[in.code] = on;
         else if (in.kind == In::MouseBtn) gMouse[in.code] = on;
         else if (in.kind == In::PadBtn) gPads[0x7FFF].btn[in.code] = on;
-        if (on) gLastDev = in.kind == In::PadBtn ? DEV_PAD : DEV_KEYS, gLastPad = 0x7FFF;
+        else if (in.kind == In::PadAxis) gPads[0x7FFF].axis[in.code] = on ? (in.dir < 0 ? -1.f : 1.f) : 0.f;
+        if (on) gLastDev = pad ? DEV_PAD : DEV_KEYS, gLastPad = 0x7FFF;
     };
-    if (left > 0 && --left == 0) set(false);
-    if (!gSimKey.empty()) {
-        if (left > 0) set(false), left = 0;
-        if (parseIn(gSimKey, in)) set(true), left = gSimFrames;
-        gSimKey.clear();
-    }
+    In in;
+    const bool more = !gSimKey.empty() && parseIn(gSimKey, in);
+    gSimKey.clear();
+    for (size_t i = 0; i < held.size(); i++)
+        if (--held[i].second <= 0 || (more && held[i].first == in)) set(held[i].first, false), held.erase(held.begin() + (long)i--);
+    if (more) set(in, true), held.push_back({in, gSimFrames});
     if (changed) evaluate();
 }
 static void simulate(int frame) {
