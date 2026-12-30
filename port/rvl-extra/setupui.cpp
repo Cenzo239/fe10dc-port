@@ -148,6 +148,7 @@ Look::Look() {
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
     const float d = displayScale();
     gFit = std::clamp(std::min(ds.x / ((kPanelW + kMargin) * d), ds.y / ((kPanelH + kMargin) * d)), 0.6f, 1.f);
+    fe10ui::keys(true);
     oldFontScale = ImGui::GetIO().FontGlobalScale;
     ImGui::GetIO().FontGlobalScale = gFit;
     const float s = scale();
@@ -183,6 +184,15 @@ Look::~Look() {
     ImGui::GetStyle() = *(ImGuiStyle*)old;
     delete (ImGuiStyle*)old;
 }
+
+/* arrow keys, Return, Space, Tab and the controller choose and press the buttons of these pages. Read at the
+   start of the next picture, so it stays on until the window is closed (modbuild.cpp) */
+void keys(bool on) {
+    ImGuiIO& io = ImGui::GetIO();
+    if (on) io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad, io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    else io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+}
+bool backKey() { return ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false); }
 
 void beginPanel(const char* title, bool wholeWindow) {
     const float s = scale();
@@ -553,7 +563,7 @@ bool gDonePage;
 void drawPage() {
     if (!ImGui::GetCurrentContext() || !GImGui->WithinFrameScope) return;
     fe10ui::Look look;
-    if (!gDonePage) gDonePage = gPage();
+    if (!gDonePage && (gDonePage = gPage())) fe10ui::keys(false);
 }
 void runPage(bool (*page)(void)) {
     gPage = page;

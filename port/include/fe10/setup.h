@@ -102,6 +102,8 @@ enum ButtonKind { Primary, Secondary, Blue, Found };   /* Blue: Primary without 
 bool button(const char* label, ButtonKind kind);       /* at the cursor */
 /* footer buttons, placed from the right edge inwards (first call = rightmost) */
 bool footerButton(const char* label, ButtonKind kind);
+void keys(bool on);     /* keyboard and controller work the buttons (Look switches it on) */
+bool backKey();         /* Escape, B: what the Close button does */
 bool footerLeft(const char* label);
 
 /* test hook (no mouse needed): FE10_SETUP_AUTO=word[,word...] presses the button `what` once

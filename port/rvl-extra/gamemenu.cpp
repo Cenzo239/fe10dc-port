@@ -1486,7 +1486,10 @@ void fe10_gamemenu_frame(int drawUi) {
         else if (shown < 300) fe10_gamemenu_message(note, shown++);   /* 5 s: it covers an entry */
     }
     if (!open || gClassic) return;
-    if (fe10_modbuild_open()) return;   /* its window covers the menu and has the input */
+    if (fe10_modbuild_open()) {   /* its window covers the menu and has the input; the key that closes it is no press in here */
+        gPrev = ~0u, gRepeatAct = -1;
+        return;
+    }
     if (drawUi && (!gArt.loaded || gArt.sig != texSignature())) loadArt();
     if (!gArt.loaded) return;   /* no ImGui frame yet */
     gDrawn = false;

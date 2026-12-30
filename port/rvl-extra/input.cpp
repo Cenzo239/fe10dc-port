@@ -105,7 +105,7 @@ const ActionInfo kActs[FE10_ACT_COUNT] = {
     {"wii_b", "Danger zone", "V", "leftshoulder", "E", "V",
      "Shows on the map where enemies can attack.", "north"},
     {"plus", "Start / skip", "P", "start", "P", "P", "Skips scenes and movies; on the map it shows the conditions."},
-    {"minus", "Minus / GameCube R", "3", "", "M", "3",
+    {"minus", "Minus / GC R", "3", "", "M", "3",
      "The game has no use for it on the map. In the file menu it opens this menu.", "back"},
     {"turbo", "Turbo", "F", "righttrigger", "Tab", "Tab",
      "Speeds the game up (page Speed).", "rightshoulder"},

@@ -754,7 +754,7 @@ bool drawWindow() {
         if (fe10ui::footerButton("Start", fe10ui::Primary) || (!busy && fe10ui::autoPress("start")))
             leave = !fe10_modbuild_start();   /* nothing to convert: the folder is set */
         ImGui::EndDisabled();
-        if (fe10ui::footerButton("Close", fe10ui::Secondary)) leave = true;
+        if (fe10ui::footerButton("Close", fe10ui::Secondary) || (fe10ui::backKey() && !gChoosing.load())) leave = true;
         fe10ui::endPanel();
         return leave;
     }
@@ -782,7 +782,7 @@ bool drawWindow() {
         if (fe10ui::footerButton("Cancel", fe10ui::Secondary) || fe10ui::autoPress("cancel")) fe10_modbuild_cancel();
     } else {
         if (newPack && (fe10ui::footerButton("Restart Now", fe10ui::Primary) || fe10ui::autoPress("again"))) fe10_restart_game();
-        if (fe10ui::footerButton(newPack ? "Later" : "Close", fe10ui::Secondary)) leave = true;
+        if (fe10ui::footerButton(newPack ? "Later" : "Close", fe10ui::Secondary) || fe10ui::backKey()) leave = true;
     }
     fe10ui::endPanel();
     if (leave) fe10_modbuild_done();
@@ -979,7 +979,7 @@ std::string fe10_modbuilder_python(void) { return findBuilder().py; }
 void fe10_modbuild_frame(void) {
     if (!gOpen.load()) return;
     fe10ui::Look look;
-    if (drawWindow()) gOpen = false;
+    if (drawWindow()) gOpen = false, fe10ui::keys(false);
 }
 int fe10_modbuild_movies(void) {
     int n = 0;
