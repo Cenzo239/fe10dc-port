@@ -105,6 +105,11 @@ void fn_801D5BB0(HelpWin* w, int a) {
 done:
 #if TARGET_PC   /* the mouse's buttons are there instead (port/rvl-extra/hud.cpp) */
     if (fe10_hud_no_help()) return;
+    extern int fe10_help_bar;   /* its text gets the port's buttons too (fn_801D5914) */
+    fe10_help_bar = 1;
 #endif
     fn_801D5914(w, a);
+#if TARGET_PC
+    fe10_help_bar = 0;
+#endif
 }

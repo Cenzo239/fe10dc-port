@@ -9,6 +9,7 @@
    else "" */
 void fe10_keyicons_frame(const std::string& folder);
 bool fe10_keyicons_shown(void);
+std::string fe10_keyicons_code(int action, const std::string& picture);   /* for the game's help texts */
 
 /* the same pictures for the port's own menus and hints. mod: the button-icons mod's folder ("" = none or
    switched off), style: the controller's variant. name: "pad/<role>" (styles.tsv) or an input ("Space").

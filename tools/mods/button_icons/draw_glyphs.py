@@ -194,7 +194,7 @@ DRAW.update(dict.fromkeys(("lb", "rb", "lt", "rt"), shoulder))
 
 @functools.lru_cache(None)
 def render(style, role):
-    if role[:2] in ("ls", "rs") or role[:4] == "dpad" and style == "Switch":
+    if role[:2] in ("ls", "rs") and role[3:] != "press" or role[:4] == "dpad" and style == "Switch":
         style = "Xbox"       # drawn the same
     p = Button()
     (DRAW.get(role) or (dpad if role.startswith("dpad") else stick))(p, style, role)

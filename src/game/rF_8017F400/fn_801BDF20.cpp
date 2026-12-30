@@ -95,12 +95,23 @@ extern const char* fn_800CEB4C(void);
 
 void fn_801BDF20(const char* s, int col, int a, int top) {
     if (s != 0) {
+#if TARGET_PC   /* the port's buttons too: hud.cpp */
+        extern const char* fe10_hud_help(const char*, const char**, f32*, int);
+        const char* second = 0;
+        f32 scale = 0.75f;
+        s = fe10_hud_help(s, &second, &scale, 0x250);
+        const f32 up = second ? 21.0f : 0.0f;
+#endif
         if (a != 0) {
             fn_8007E154();
             fn_8007E174(0, 0x12);
             fn_8007E164();
             fn_800800D4(3);
+#if TARGET_PC
+            fn_80080348(0.0f, 390.0f - up, 0.0f, 0.0f);
+#else
             fn_80080348(0.0f, 390.0f, 0.0f, 0.0f);
+#endif
             fn_80080368(608.0f, 420.0f, 0.0f, 0.0f);
             fn_80080940(C5(0), C5(0), C5(0, a), C5(0, a));
             fn_80080578(0);
@@ -114,6 +125,20 @@ void fn_801BDF20(const char* s, int col, int a, int top) {
         }
         SetScale(-1.0f);
         FontReset();
+#if TARGET_PC
+        for (int i = 0; i < 2; i++) {
+            const char* t = i ? second : s;
+            if (t == 0) continue;
+            s16 x = top != 0 ? 0x18 : 0x130 - fn_800CA3DC(t, -1, scale) / 2;
+            fn_800800D4(5);
+            fn_80080330(x, 412.0f + (i ? 3.0f : 3.0f * (up != 0.0f) - up) + (0.75f - scale) * 12.0f);
+            fn_80080508(*(GXColor2*)fn_800CD204(1));
+            fn_800804F4(col);
+            fn_80080A94(scale);
+            fn_80080C24(t);
+            fn_80080308();
+        }
+#else
         {
         s16 x;
         if (top != 0) x = 0x18;
@@ -126,6 +151,7 @@ void fn_801BDF20(const char* s, int col, int a, int top) {
         fn_80080C24(s);
         fn_80080308();
         }
+#endif
         SetScale(1.0f);
     }
 }

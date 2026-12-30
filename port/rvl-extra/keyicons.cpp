@@ -137,7 +137,13 @@ struct Content {
 };
 /* the game sees a sideways Wii Remote (row 3 of the sheet); mapping.tsv names its buttons by the
    controller's: south = Wii 2 = Confirm, east = Wii 1 = Back ... */
-Content content(const std::string& role) {
+Content content(const std::string& role, int row) {
+    if (row == 2) {   /* no game line shows it: the port's own buttons in the help bars (fe10_keyicons_code) */
+        static const std::map<std::string, int> kPort = {
+            {"lb", FE10_ACT_WII_B}, {"rt", FE10_ACT_TURBO}, {"back", FE10_ACT_MENU}, {"rs_press", FE10_ACT_REWIND}};
+        if (auto it = kPort.find(role); it != kPort.end()) return {Content::One, {fe10_input_prompt(it->second)}};
+        if (role == "rs_h") return {Content::Row, {fe10_input_prompt(FE10_ACT_CAM_LEFT), fe10_input_prompt(FE10_ACT_CAM_RIGHT)}};
+    }
     static const std::map<std::string, int> kAct = {
         {"south", FE10_ACT_CONFIRM}, {"east", FE10_ACT_CANCEL}, {"west", FE10_ACT_WII_A}, {"north", FE10_ACT_WII_B},
         {"start", FE10_ACT_PLUS}, {"back", FE10_ACT_MINUS}, {"lt", FE10_ACT_STATUS}, {"guide", FE10_ACT_MENU}};
@@ -294,6 +300,29 @@ bool fe10_keyicons_picture(const std::string& name, float h, unsigned long long*
     return true;
 }
 
+/* the help text code (cells of window/icon.cms; a wide one is two) of a button the port has for itself;
+   picture: "pad/<role>" for a controller. "" without a cell for it */
+std::string fe10_keyicons_code(int action, const std::string& picture) {
+    static const std::map<std::string, const char*> kCode = {
+        {"south", "#P040"}, {"east", "#P041"}, {"west", "#P042"}, {"north", "#P043"}, {"lb", "#P044#P045"}, {"rb", "#P046#P047"},
+        {"lt", "#P024#P025"}, {"rt", "#P026#P027"}, {"start", "#P04A"}, {"dpad", "#P04B"}, {"rs_v", "#P051"}, {"rs_h", "#P052"},
+        {"back", "#P053"}, {"guide", "#P054"}, {"rs_press", "#P055"}};
+    if (fe10_keyicons_shown()) {   /* its key stands there (content) */
+        const char* role = action == FE10_ACT_WII_B ? "lb" : action == FE10_ACT_TURBO ? "rt" : action == FE10_ACT_MENU ? "back"
+                         : action == FE10_ACT_REWIND ? "rs_press" : action == FE10_ACT_CAM_LEFT ? "rs_h"
+                         : action == FE10_ACT_CAM_MODE && fe10_input_cube() ? "lt" : nullptr;
+        if (!role || fe10_input_prompt(action).empty()) return "";
+        for (const Sheet& sh : gKit.sheets)
+            for (const Cell& c : sh.cells)
+                if (c.role == role && c.y / c.h == (action == FE10_ACT_CAM_MODE ? 1 : 2)) return !strcmp(role, "rt") ? "#P049" : kCode.at(role);
+        return "";
+    }
+    if (picture.compare(0, 4, "pad/") != 0 || !gSource.sheet) return "";
+    const std::string role = picture.substr(4);
+    const auto it = kCode.find(role);
+    return it != kCode.end() && gSource.cells.count(role) ? it->second : "";
+}
+
 bool fe10_keyicons_shown(void) { return !gShown.empty(); }
 
 void fe10_keyicons_frame(const std::string& folder) {
@@ -315,7 +344,7 @@ void fe10_keyicons_frame(const std::string& folder) {
     for (const Sheet& sh : gKit.sheets) {
         all.emplace_back();
         for (const Cell& c : sh.cells) {
-            all.back().push_back(content(c.role));
+            all.back().push_back(content(c.role, c.h ? c.y / c.h : 0));
             for (const std::string& s : all.back().back().in) now += s + "\t";
         }
     }

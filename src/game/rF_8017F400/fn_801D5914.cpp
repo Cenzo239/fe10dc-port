@@ -245,6 +245,10 @@ int fn_801D489C();
 extern "C" {
 extern "C" {
 static inline int textW(const char* s, int i, f32 f) { return fn_800CA3DC(s, i, f); }
+#if TARGET_PC
+extern const char* fe10_hud_help(const char*, const char**, f32*, int);   /* port/rvl-extra/hud.cpp */
+int fe10_help_bar;   /* it is a help bar (fn_801D5BB0) */
+#endif
 void fn_801D5914(Widget* w, void* a) {
     int ww;
     int y;
@@ -264,30 +268,40 @@ void fn_801D5914(Widget* w, void* a) {
 #else
     int sh = !(F(w, u32, 0x40) >> 31);
 #endif
+#if TARGET_PC
+    f32 scale = F(w, f32, 0x54);
+    const char* text = WIDSEL(w, sh);
+    if (fe10_help_bar) text = fe10_hud_help(text, 0, &scale, room);
+#define TEXT text
+#define TEXT_SCALE scale
+#else
+#define TEXT WIDSEL(w, sh)
+#define TEXT_SCALE F(w, f32, 0x54)
+#endif
     if (WIDSEL(w, sh) != NULL) {
         switch (F(w, int, 0x4C)) {
         case 0:
             x = (s16)x;
             break;
         case 1:
-            x = (s16)(x + ((room - textW(WIDSEL(w, sh), -1, F(w, f32, 0x54))) >> 1));
+            x = (s16)(x + ((room - textW(TEXT, -1, TEXT_SCALE)) >> 1));
             break;
         case 2:
-            x = (s16)((s16)ww - (pad + textW(WIDSEL(w, sh), -1, F(w, f32, 0x54))));
+            x = (s16)((s16)ww - (pad + textW(TEXT, -1, TEXT_SCALE)));
             break;
         default:
             break;
         }
         int h = (s16)(F(w, s16, 0x10) - F(w, s16, 0xC));
-        f32 sc = F(w, f32, 0x54);
+        f32 sc = TEXT_SCALE;
         y = F(w, s16, 0x5A);
         y = (y + (h - fn_800CB0FC(sc, -1))) >> 1;
         fn_800800D4(5);
         fn_80080330((s16)x, y);
-        fn_80080A94(F(w, f32, 0x54));
+        fn_80080A94(TEXT_SCALE);
         fn_80080508(*(Color*)fn_800CD204(F(w, u8, 0x50)));
 #if TARGET_PC
-        fn_80080C24((F(w, be32, 0x40) >> 31) == 0 ? (char*)w + 0x41 : (char*)F(w, char*, 0x48));
+        fn_80080C24(TEXT);
 #else
         fn_80080C24((F(w, u32, 0x40) >> 31) == 0 ? (char*)w + 0x41 : F(w, char*, 0x48));
 #endif

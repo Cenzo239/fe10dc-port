@@ -1775,6 +1775,7 @@ std::string padPicture(const In& in, const PadState& p) {
         case SDL_GAMEPAD_BUTTON_GUIDE: return "pad/guide";
         case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return "pad/lb";
         case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return "pad/rb";
+        case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return "pad/rs_press";
         default: return "";
         }
     }

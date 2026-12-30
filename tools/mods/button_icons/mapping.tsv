@@ -27,7 +27,7 @@ icon	3	20	1	guide	Wii Home	no default pad binding (guide opens the mod menu)
 icon	3	21	1	dpad_v	Wii D-pad up/down
 icon	3	22	1	dpad_h	Wii D-pad left/right
 icon	3	23	1	dpad_all	Wii D-pad all
-# --- row 2: Classic Controller (only shown if the game saw one; port layer off) ---
+# --- row 2: Classic Controller (the game never sees one; the port's own buttons in the help bars, hud.cpp) ---
 icon	2	0	1	south	Classic a
 icon	2	1	1	east	Classic b
 icon	2	2	1	west	Classic x
@@ -47,6 +47,7 @@ icon	2	17	1	rs_v	Classic R stick up/down
 icon	2	18	1	rs_h	Classic R stick left/right
 icon	2	19	1	back	Classic -
 icon	2	20	1	guide	Classic Home
+icon	2	21	1	rs_press	-	an empty cell of the sheet: Rewind in the port's help bar
 # --- row 1: GameCube controller (what the game sees by default: input.game_pad = gamecube) ---
 icon	1	0	1	south	GC A
 icon	1	1	1	east	GC B

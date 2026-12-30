@@ -32,6 +32,7 @@ bool fe10_hud_zone(int id, float x0, float y0, float x1, float y1);
 extern "C" {
 void fe10_hud_frame(int drawUi);              /* hud.cpp: every frame (mods.cpp) */
 int fe10_hud_no_help(void);                   /* a help bar of the game is about to be drawn; 1: not now */
+const char* fe10_hud_help(const char* s, const char** second, float* scale, int room);   /* its text, with the port's buttons */
 
 /* unitmenu.cpp */
 void fe10_unitmenu_frame(void);               /* every frame */
