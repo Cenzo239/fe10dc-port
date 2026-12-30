@@ -1222,6 +1222,8 @@ static void rowsPort(GRows& r) {
                             "Units with battle models cast a soft shadow in their own shape instead of a round spot.", 1));
     r.push_back(grow_toggle("Unit lighting", "map.battle_models_light",
                             "Light from the side gives the battle models on the map more form.", 1));
+    r.push_back(grow_toggle("Dark outline", "map.battle_models_outline",
+                            "The original game's dark edge around the units. It does not suit the finer battle models.", 0));
     fe10_rows_bmgen(r, have);
 }
 

@@ -867,6 +867,14 @@ extern "C" int fe10_battle_weapon_of(const char* iid, char* model, int mn, int* 
 }
 
 /* rE fn_800F629C: 1 if this unit is drawn with a battle model */
+/* map.battle_models_outline: the game darkens a band round every unit on the map and in the menus
+   (rE fn_800F3984, rG fn_800AA360: the units' alpha compared with itself, moved by half a pixel of the
+   608 x 448 picture). In a sharp picture it is several pixels wide and looks like a dirty shadow beside
+   the battle models' thin parts, so it is off with them. Without the mod it is always drawn. */
+extern "C" int fe10_bm_outline(void) {
+    std::lock_guard<std::mutex> g(gPlanMutex);
+    return gPlans.empty() || fe10_setting_bool("map.battle_models_outline", 0);
+}
 extern "C" int fe10_battle_model_active(const void* charData) {
     std::lock_guard<std::mutex> g(gPlanMutex);
     return mapModelName(charData) != nullptr;
