@@ -22,7 +22,7 @@ void line(float x0, float y0, float x1, float y1, float thick, uint32_t col);
 void border(float x0, float y0, float x1, float y1, uint32_t col, float round, float thick);
 void bar(float x0, float y0, float x1, float y1, uint32_t col);         /* the highlight of a chosen row */
 void window(float x0, float y0, float x1, float y1, float sc);          /* the map menu's; its line is 20 * sc inside */
-float key(int action, float x, float y, float h, bool draw);            /* the first key bound to it; its width, 0 without one */
+float key(int action, float x, float y, float h, bool draw);            /* the key or button bound to it, of the device used last; its width, 0 without one */
 void sound(const char* name);                                           /* SFX_SYS_... */
 }  // namespace fe10ui
 

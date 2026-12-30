@@ -14,8 +14,11 @@
 #include <dolphin/gx.h>
 #include <aurora/texture.hpp>
 #include <SDL3/SDL_surface.h>
+#include <imgui.h>
+#include <aurora/imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -201,7 +204,85 @@ void hide() {
     for (auto& r : gReg) aurora::texture::unregister_replacement(r);
     gReg.clear(), gShown.clear();
 }
+
+/* ---- single pictures for the port's own menus ---- */
+struct Source {
+    std::string mod, style;
+    std::map<std::string, fs::path> keys;     /* input -> its picture, the wide one where there is one */
+    std::map<std::string, Cell> cells;        /* role -> its cell in icon.png's sheet, at 4x */
+    ImgPtr sheet;                             /* the style's finished sheet */
+    std::map<std::string, ImgPtr> art;        /* what was asked for; null: there is none */
+};
+Source gSource;
+struct Up { ImTextureID id; float aspect; };
+std::map<std::string, Up> gUp;   /* by mod, style, name and height; kept, Aurora has no way to give one back */
+
+/* the cells of the sheets (mapping.tsv, a copy lies in the mod), and the texture key of icon.png */
+void loadSource() {
+    const fs::path mod(gSource.mod);
+    std::ifstream keys(mod / "Keyboard" / "keys" / "keys.tsv"), sheets(mod / "Keyboard" / "cells.tsv"), map(mod / "mapping.tsv");
+    for (std::string l; std::getline(keys, l);)
+        if (auto v = split(l); v.size() >= 2 && l.compare(0, 2, "# ") != 0)
+            gSource.keys[v[0]] = mod / "Keyboard" / "keys" / (v.size() > 2 && !v[2].empty() ? v[2] : v[1]);
+    std::string key;
+    for (std::string l; key.empty() && std::getline(sheets, l);)
+        if (auto v = split(l); v.size() == 2 && v[0] == "icon.png") key = v[1];
+    if (!key.empty()) gSource.sheet = png(mod / gSource.style / "textures" / "other" / (key + ".png"));
+    constexpr int k = 24 * 4;
+    for (std::string l; std::getline(map, l);)
+        if (auto v = split(l); v.size() >= 5 && v[0] == "icon" && !v[4].empty())
+        {
+            const Cell c{atoi(v[2].c_str()) * k, atoi(v[1].c_str()) * k, atoi(v[3].c_str()) * k, k, 0, v[4]};
+            Cell& have = gSource.cells.try_emplace(v[4], c).first->second;
+            if (c.w > have.w) have = c;   /* a shoulder button has a wide cell too */
+        }
+}
+/* the cell without the empty columns at its sides */
+ImgPtr cut(const Img& sheet, const Cell& c) {
+    if (c.x < 0 || c.y < 0 || c.x + c.w > sheet.w || c.y + c.h > sheet.h) return nullptr;
+    int a = c.w, b = -1;
+    for (int y = 0; y < c.h; y++)
+        for (int x = 0; x < c.w; x++)
+            if (sheet.px[((size_t)(c.y + y) * sheet.w + c.x + x) * 4 + 3] > 8) a = std::min(a, x), b = std::max(b, x);
+    if (b < a) return nullptr;
+    auto im = std::make_shared<Img>();
+    im->w = b - a + 1, im->h = c.h, im->px.resize((size_t)im->w * im->h * 4);
+    for (int y = 0; y < c.h; y++) memcpy(&im->px[(size_t)y * im->w * 4], &sheet.px[((size_t)(c.y + y) * sheet.w + c.x + a) * 4], (size_t)im->w * 4);
+    return im;
+}
 }  // namespace
+
+void fe10_keyicons_source(const std::string& mod, const std::string& style) {
+    if (mod == gSource.mod && style == gSource.style) return;
+    gSource = {};
+    gSource.mod = mod, gSource.style = style;
+    if (!mod.empty()) loadSource();
+}
+
+bool fe10_keyicons_picture(const std::string& name, float h, unsigned long long* id, float* aspect) {
+    if (gSource.mod.empty() || name.empty()) return false;
+    auto [it, fresh] = gSource.art.try_emplace(name);
+    if (fresh) {
+        if (name.compare(0, 4, "pad/") == 0) {
+            auto c = gSource.cells.find(name.substr(4));
+            if (gSource.sheet && c != gSource.cells.end()) it->second = cut(*gSource.sheet, c->second);
+        } else if (auto f = gSource.keys.find(name); f != gSource.keys.end()) {
+            it->second = png(f->second);
+        }
+    }
+    const ImgPtr im = it->second;
+    if (!im || im->w <= 0 || im->h <= 0) return false;
+    /* a few sizes only: a window that is resized asks for every height */
+    const int size = std::clamp(((int)std::ceil(h) + 7) / 8 * 8, 16, std::max(16, im->h));
+    auto [up, made] = gUp.try_emplace(gSource.mod + "|" + gSource.style + "|" + name + "|" + std::to_string(size), Up{0, 1.f});
+    if (made) {
+        const Img s = scaled(*im, std::max(1, (int)((float)im->w * size / im->h + 0.5f)), size);
+        up->second = {(ImTextureID)aurora_imgui_add_texture((uint32_t)s.w, (uint32_t)s.h, s.px.data()), (float)im->w / im->h};
+    }
+    if (!up->second.id) return false;
+    *id = (unsigned long long)up->second.id, *aspect = up->second.aspect;
+    return true;
+}
 
 bool fe10_keyicons_shown(void) { return !gShown.empty(); }
 

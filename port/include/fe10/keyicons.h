@@ -10,4 +10,10 @@
 void fe10_keyicons_frame(const std::string& folder);
 bool fe10_keyicons_shown(void);
 
+/* the same pictures for the port's own menus and hints. mod: the button-icons mod's folder ("" = none or
+   switched off), style: the controller's variant. name: "pad/<role>" (styles.tsv) or an input ("Space").
+   false: there is none. id for ImGui (ImTextureID), aspect = width / height; h: the height it is drawn at */
+void fe10_keyicons_source(const std::string& mod, const std::string& style);
+bool fe10_keyicons_picture(const std::string& name, float h, unsigned long long* id, float* aspect);
+
 #endif

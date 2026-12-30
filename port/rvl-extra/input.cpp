@@ -1664,9 +1664,33 @@ char faceLabel(const PadState& p, int code) {
         if (faceButton(p, b) == code) return p.label[b];
     return 0;
 }
+/* the button-icons mod's name for it (styles.tsv), by what is printed on it; "" without a picture */
+std::string padPicture(const In& in, const PadState& p) {
+    if (in.kind == In::PadBtn) {
+        switch (faceLabel(p, in.code)) {
+        case 'A': case 'c': return "pad/south";
+        case 'B': case 'o': return "pad/east";
+        case 'X': case 's': return "pad/west";
+        case 'Y': case 't': return "pad/north";
+        default: break;
+        }
+        switch (in.code) {
+        case SDL_GAMEPAD_BUTTON_BACK: return "pad/back";
+        case SDL_GAMEPAD_BUTTON_START: return "pad/start";
+        case SDL_GAMEPAD_BUTTON_GUIDE: return "pad/guide";
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return "pad/lb";
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return "pad/rb";
+        default: return "";
+        }
+    }
+    if (in.kind == In::PadAxis && in.code == SDL_GAMEPAD_AXIS_LEFT_TRIGGER) return "pad/lt";
+    if (in.kind == In::PadAxis && in.code == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) return "pad/rt";
+    return "";
+}
 GKey padKey(const Chord& c, const PadState& p) {
     GKey k;
     k.shape = GKey::Pill;
+    if (c.size() == 1) k.picture = padPicture(c[0], p);
     for (const In& in : c) {
         const char l = in.kind == In::PadBtn ? faceLabel(p, in.code) : 0;
         if (l && c.size() == 1) {
@@ -1679,6 +1703,12 @@ GKey padKey(const Chord& c, const PadState& p) {
                             : l == 't' ? "Triangle" : std::string(1, l);
         k.text += (k.text.empty() ? "" : "+") + t;
     }
+    return k;
+}
+GKey keyOf(const Chord& c) {
+    GKey k;
+    k.text = chordName(c, true);
+    if (c.size() == 1) k.picture = k.text;
     return k;
 }
 } // namespace
@@ -1706,8 +1736,13 @@ std::vector<GKey> fe10_input_hint(int a, int b) {
         k.shape = GKey::Pill;
         if (is(SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) k.shape = GKey::DpadV;
         else if (is(SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) k.shape = GKey::DpadH;
-        else if (x.kind == In::PadAxis && y.kind == In::PadAxis && x.code == y.code && x.code <= SDL_GAMEPAD_AXIS_RIGHTY)
+        else if (x.kind == In::PadAxis && y.kind == In::PadAxis && x.code == y.code && x.code <= SDL_GAMEPAD_AXIS_RIGHTY) {
             k.text = x.code <= SDL_GAMEPAD_AXIS_LEFTY ? "L-Stick" : "R-Stick";
+            k.picture = std::string(x.code <= SDL_GAMEPAD_AXIS_LEFTY ? "pad/ls" : "pad/rs") +
+                        (x.code == SDL_GAMEPAD_AXIS_LEFTY || x.code == SDL_GAMEPAD_AXIS_RIGHTY ? "_v" : "_h");
+        }
+        if (k.shape == GKey::DpadV) k.picture = "pad/dpad_v";
+        if (k.shape == GKey::DpadH) k.picture = "pad/dpad_h";
         if (k.shape != GKey::Pill || !k.text.empty()) return {k};
     }
     for (int i = 0; i < 2; i++) {
@@ -1715,7 +1750,7 @@ std::vector<GKey> fe10_input_hint(int a, int b) {
         GKey k;
         k.text = "-";
         if (first[i] && pad) k = padKey(*first[i], p);
-        else if (first[i]) k.text = chordName(*first[i], true);
+        else if (first[i]) k = keyOf(*first[i]);
         out.push_back(k);
     }
     return out;
@@ -1734,6 +1769,13 @@ std::string fe10_input_key_name(int a) {
     for (const Chord& c : gBind[a][0])
         if (isKey(c)) return chordName(c, true);
     return "";
+}
+
+GKey fe10_input_key(int a) {
+    std::lock_guard lk{gMtx};
+    for (const Chord& c : gBind[a][0])
+        if (isKey(c)) return keyOf(c);
+    return {};
 }
 
 /* what a prompt for an action shows on keyboard and mouse */

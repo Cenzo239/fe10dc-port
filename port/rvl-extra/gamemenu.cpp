@@ -20,6 +20,7 @@
 #include "fe10/gamemenu.h"
 #include "fe10/ui.h"
 #include "fe10/input.h"
+#include "fe10/keyicons.h"
 #include "fe10/encounter.h"
 #include "fe10/mods.h"
 #include "fe10/rewind.h"
@@ -541,17 +542,23 @@ float icon(ImDrawList* dl, int col, float x, float y, float sz) {
     return sz;
 }
 
-/* ---- the hint line at the bottom: the keys or buttons of the device used last (input.cpp), drawn
-   here, so that they are right without the button-icons mod and with changed bindings ---- */
+/* ---- the hint line at the bottom: the keys or buttons of the device used last (input.cpp). With the
+   button-icons mod its pictures, the same as in the game's help bars (keyicons.cpp); else drawn here ---- */
 enum { H_SELECT, H_CHANGE, H_BACK, H_CONFIRM };
 struct Hint { int what; std::string text; };   /* text in game codes */
 
 float keyW(const GKey& k, float h) {
+    unsigned long long id;
+    float aspect;
+    if (fe10_keyicons_picture(k.picture, h, &id, &aspect)) return h * aspect;
     if (k.shape != GKey::Cap && k.shape != GKey::Pill) return h;
     return std::max(h, textW(toGame(k.text), h * 0.72f / gFont.lineH) + h * 0.55f);
 }
 void drawKey(ImDrawList* dl, const GKey& k, float x, float y, float h) {
     const float w = keyW(k, h), cx = x + w * 0.5f, cy = y + h * 0.5f, line = std::max(1.f, h * 0.06f);
+    unsigned long long id;
+    float aspect;
+    if (fe10_keyicons_picture(k.picture, h, &id, &aspect)) return dl->AddImage((ImTextureID)id, ImVec2(x, y), ImVec2(x + w, y + h));
     const ImU32 kDark = IM_COL32(38, 36, 34, 255), kLight = IM_COL32(238, 234, 224, 255), kEdge = IM_COL32(170, 164, 150, 255);
     auto label = [&](ImU32 col, float up) {
         const std::string g = toGame(k.text);
@@ -1522,8 +1529,12 @@ void bar(float x0, float y0, float x1, float y1, uint32_t col) { const ImVec2 a 
 void window(float x0, float y0, float x1, float y1, float sc) { const ImVec2 a = pt(x0, y0), b = pt(x1, y1); frame(gDl, a.x, a.y, b.x, b.y, sc * gBox.u); }
 float key(int action, float x, float y, float h, bool draw) {
     GKey k;
-    k.text = fe10_input_key_name(action);
-    if (k.text.empty()) return 0;
+    if (fe10_input_by_key()) {
+        k = fe10_input_key(action);
+    } else if (const std::vector<GKey> v = fe10_input_hint(action); !v.empty()) {   /* the controller's */
+        k = v[0];
+    }
+    if (k.text.empty() && k.picture.empty()) return 0;
     const ImVec2 p = pt(x, y);
     if (draw) drawKey(gDl, k, p.x, p.y, h * gBox.u);
     return keyW(k, h * gBox.u) / gBox.u;

@@ -991,6 +991,8 @@ void fe10_mods_frame(void) {
         static std::string was;
         if (v != was) was = v, gDirty = true;
         fe10_keyicons_frame(v == "Keyboard" ? gModsDir + "/" + kButtonIcons + "/Keyboard" : "");
+        /* the port's own hints: a controller chosen in the menu, else the one in use */
+        fe10_keyicons_source(v.empty() ? "" : gModsDir + "/" + kButtonIcons, v.empty() ? "" : v == "Keyboard" ? fe10_input_pad_style() : v);
     }
     fe10_hud_frame(ui);
     fe10_gamemenu_frame(ui);

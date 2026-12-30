@@ -55,6 +55,7 @@ struct GKey {
     Shape shape = Cap;   /* Cap: key of the keyboard; Pill: shoulder button, stick ...; Face: round, one letter */
     std::string text;
     int color = 0;       /* Face: 0 white, 1 green, 2 red, 3 blue, 4 yellow */
+    std::string picture; /* the button-icons mod's (fe10/keyicons.h), drawn instead when it is there */
 };
 /* what the player presses for action a (and b: a pair of directions), for the device used last:
    keyboard and mouse (also at the start) or the controller. Empty: the touch overlay */
@@ -112,6 +113,7 @@ void fe10_rows_control_edit(GRows& r);   /* the inputs of the control chosen the
 std::string fe10_input_prompt(int action);     /* its key, or its mouse button while the mouse is used; "" without one */
 const char* fe10_input_pad_style(void);        /* the controller in use: "Xbox", "PlayStation" or "Switch" */
 std::string fe10_input_key_name(int action);   /* its first key, "" without one */
+GKey fe10_input_key(int action);               /* the same to draw; no text without one */
 void fe10_rows_touch(GRows& r);       /* touch.cpp */
 void fe10_rows_rewind(GRows& r);      /* rewind_ui.cpp */
 void fe10_rows_checkpoints(GRows& r); /* checkpointmenu.cpp: part of the same page */

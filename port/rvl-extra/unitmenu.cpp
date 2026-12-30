@@ -68,10 +68,7 @@ constexpr int kMove = 99;                         /* Entry::index of Move: not o
 constexpr int kMap = 0x26240, kList = 0x1208, kCtx = 0x130, kX = 0x102, kY = 0x103;   /* sizes; the unit's square */
 const bool gTrace = getenv("FE10_TRACE_MOUSE") != nullptr;
 
-/* Where the window stands beside the unit: the side, how far from it (in widths of the unit) and whether
-   level with it, below or above. Kept from one frame to the next, so it stays with the unit. */
-struct Spot { bool left = false; int away = 0, level = 0; };
-Spot gSpot;   /* the game's menu's */
+bool gLeft;   /* the game's menu stands to the left of the unit */
 
 struct Entry { int index; bool on; std::string name; };
 std::vector<Entry> gList;
@@ -174,72 +171,17 @@ bool unitBox(const uint8_t* unit, float W, Box& b) {
     }
     return true;
 }
-bool spotAt(const Box& b, float W, float w, float h, const Spot& s, float& X, float& Y) {
-    const float gap = 8, lo = 8, hi = W - 8 - w, end = std::max(8.f, kBottom - h);
-    const float step = std::max(12.f, (b.x1 - b.x0) * 0.8f) * (float)s.away;
-    X = s.left ? b.x0 - gap - w - step : b.x1 + gap + step;
-    Y = s.level == 0 ? (b.y0 + b.y1 - h) * 0.5f : s.level == 1 ? b.y1 + gap : b.y0 - gap - h;
-    const bool fits = X >= lo && X <= hi && (!s.level || (Y >= 8 && Y <= end));
-    X = std::clamp(X, lo, std::max(lo, hi)), Y = std::clamp(Y, 8.f, end);
-    return fits;
-}
-/* what it would hide: units that a click can mean count most (with the game's menu open: enemies), then
-   reachable squares */
-struct Seen { float x, y; bool unit; };
-void around(const uint8_t* unit, float W, bool units, std::vector<Seen>& v) {
-    const int ux = at(unit, kX), uy = at(unit, kY);
-    int32_t mw, mh;
-    memcpy(&mw, lbl_803EC898, 4), memcpy(&mh, lbl_803EC898 + 4, 4);
-    for (int y = std::max(0, uy - 9); y <= std::min({63, mh - 1, uy + 9}); y++)
-        for (int x = std::max(0, ux - 9); x <= std::min({63, mw - 1, ux + 9}); x++) {
-            const uint8_t id = lbl_803EC898[0xD + x + 64 * y];
-            uint8_t* other = id && lbl_804CB810 && !(x == ux && y == uy) ? lbl_804CB810 + (size_t)(id - 1) * 0x3F0 : nullptr;
-            const int kind = other && !unseen(other) ? fn_80044FEC(other) : 0;
-            const bool counts = kind == 2 || (units && kind == 6);
-            if (!counts && !fn_80067D74((signed char)x, (signed char)y)) continue;
-            const float z = fn_801146A8(lbl_803EC898, x, y, 0);
-            float u, t;
-            if (fe10_mouse_project(x + 0.5f, y + 0.5f, z, &u, &t)) v.push_back({u * W, t * fe10ui::kH, counts});
-            if (counts && fe10_mouse_project(x + 0.5f, y + 0.5f, z + 1.f, &u, &t)) v.push_back({u * W, t * fe10ui::kH, true});
-        }
-}
-int hidden(const std::vector<Seen>& v, float X, float Y, float w, float h, float W) {
-    int n = 0;
-    /* the game's windows: the terrain, below it the goal and the turn; what is being done, top right */
-    if ((X < W * 0.34f && Y < 88) || (X < W * 0.2f && Y < 176) || (X + w > W * 0.7f && Y < 76)) n += 300;
-    for (const Seen& s : v) {
-        const float m = s.unit ? 6.f : 0.f;   /* a unit is wider than its middle */
-        if (s.x >= X - m && s.x < X + w + m && s.y >= Y - m && s.y < Y + h + m) n += s.unit ? 1000 : 4;
-    }
-    return n;
-}
-/* beside the unit, where it hides no unit to click and few reachable squares. false: the unit is not on
-   the picture */
-bool place(const uint8_t* unit, float W, float w, float h, bool units, bool choose, Spot& spot, float& X, float& Y) {
+/* Always the same place: to the right of the unit, level with it, whatever it hides (Move puts it away), so
+   that the hand finds it without looking. Only where the picture ends there, to the left. The side is kept
+   as long as the list is open. false: the unit is not on the picture */
+bool place(const uint8_t* unit, float W, float w, float h, bool choose, bool& left, float& X, float& Y) {
+    constexpr float gap = 8, edge = 8;
     Box b;
     if (!unitBox(unit, W, b)) return false;
     if (b.x1 < 0 || b.x0 > W || b.y1 < 0 || b.y0 > fe10ui::kH) return false;
-    std::vector<Seen> v;
-    around(unit, W, units, v);
-    int now = 1 << 30;
-    if (!choose) {
-        const bool fits = spotAt(b, W, w, h, spot, X, Y);
-        if (fits && hidden(v, X, Y, w, h, W) < 1000) return true;
-        now = hidden(v, X, Y, w, h, W) / 1000 + (fits ? 0 : 1);   /* the camera moved: only for something better */
-    }
-    int best = 1 << 30;
-    Spot found = spot;
-    float bx = X, by = Y;
-    for (int level = 0; level < 3; level++)
-        for (int away = 0; away < 6; away++)
-            for (int left = 0; left < 2; left++) {
-                const Spot s{left != 0, away, level};
-                float x, y;
-                const bool fits = spotAt(b, W, w, h, s, x, y);
-                const int n = hidden(v, x, y, w, h, W) + (fits ? 0 : 1000) + away * 7 + (level ? 9 : 0) + left * 5;
-                if (n < best) best = n, found = s, bx = x, by = y;
-            }
-    if (choose || best / 1000 < now) spot = found, X = bx, Y = by;
+    if (choose) left = b.x1 + gap + w > W - edge;
+    X = std::clamp(left ? b.x0 - gap - w : b.x1 + gap, edge, std::max(edge, W - edge - w));
+    Y = std::clamp((b.y0 + b.y1 - h) * 0.5f, edge, std::max(edge, kBottom - h));
     return true;
 }
 /* the game's menu there. The 2D of the game is 608 wide, whatever the picture is */
@@ -249,7 +191,7 @@ void placeMenu(bool choose) {
     int16_t r[4];
     memcpy(r, gMenu + 0x30, 8);
     float x, y;
-    if (!place(unit, 608, r[2], r[3], false, choose, gSpot, x, y)) return;
+    if (!place(unit, 608, r[2], r[3], choose, gLeft, x, y)) return;
     r[0] = (int16_t)std::lround(x), r[1] = (int16_t)std::lround(y);
     memcpy(gMenu + 0x30, r, 4);
     gPlaced = true;
@@ -316,14 +258,14 @@ void fe10_unitmenu_paint(void) {
     if (!fe10_unitmenu_shown()) return;
     const int n = (int)gList.size();
     const float h = (float)n * kRow + kTop;
-    static Spot spot;
+    static bool left;
     static const uint8_t* unit;
     static int since, opened;
     const bool fresh = unit != gUnit || gNow - since > 2;
     unit = gUnit, since = gNow;
     if (fresh) opened = gNow;
     float x, y;
-    if (!place(gUnit, 608, kW, h, true, fresh, spot, x, y)) return;
+    if (!place(gUnit, 608, kW, h, fresh, left, x, y)) return;
     gShownX = x, gShownY = y, gShownAt = gNow;
     std::vector<const char*> names;
     std::vector<void*> items;
