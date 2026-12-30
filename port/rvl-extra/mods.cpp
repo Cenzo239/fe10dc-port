@@ -1194,9 +1194,9 @@ static void rowBluray(GRows& r) {
 static void rowsPort(GRows& r) {
     fe10_rows_info(r);
     r.push_back(grow_choice("Weapon in the forecast", "battle.forecast_weapons", {"off", "direct", "menu"},
-                            {"Off", "Skip weapon menu", "After weapon menu"},
+                            {"Off", "Direct", "After menu"},
                             "Attack: change the weapon in the battle forecast with " + fe10_input_name(FE10_ACT_WII_A) + " (next) and " +
-                                fe10_input_name(FE10_ACT_WII_B) + " (previous). Every enemy that one of your weapons reaches can be chosen.", "direct"));
+                                fe10_input_name(FE10_ACT_WII_B) + " (previous). Direct: without the weapon menu before it.", "direct"));
     r.push_back(grow_toggle("Hidden items", "map.hidden_items",
                             "Marks tiles with buried treasure with a soft golden glow. Spoiler: shows every hidden item.", 1));
     r.push_back(grow_toggle("Always find treasure", "map.treasure_sure",

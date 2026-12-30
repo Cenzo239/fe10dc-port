@@ -1852,8 +1852,8 @@ void fe10_rows_controls(GRows& r) {
                              "their keys. A controller hides them.", 1);
         b.enabled = m.cur != 0;
         r.push_back(b);
-        GRow c = grow_choice("Unit commands", "input.unit_menu", {"beside", "game"}, {"Beside the unit", "After the move"},
-                             "Beside the unit: with the mouse its commands are there as soon as you select it. After the move: "
+        GRow c = grow_choice("Unit commands", "input.unit_menu", {"beside", "game"}, {"At once", "After move"},
+                             "At once: with the mouse a unit's commands are beside it as soon as you select it. After move: "
                              "as in the original.", "beside");
         c.enabled = m.cur != 0;
         r.push_back(c);
