@@ -547,6 +547,10 @@ bool demo() {
     return true;
 }
 
+/* an action of the unit is being made. The battle preparations and the base keep their own command in the
+   same byte (0x80..0x87) and leave it there when the chapter starts, until the first menu clears it */
+bool action() { return lbl_803CA870[0xC] && lbl_803CA870[0xC] < 0x80; }
+
 uint32_t cycBtn(int dir) {   /* 0 up 1 down 2 left 3 right (screen) -> sideways remote */
     static const uint32_t b[4] = {FE10_BTN_RIGHT, FE10_BTN_LEFT, FE10_BTN_UP, FE10_BTN_DOWN};
     return b[dir & 3];
@@ -554,7 +558,7 @@ uint32_t cycBtn(int dir) {   /* 0 up 1 down 2 left 3 right (screen) -> sideways 
 extern "C" uint8_t lbl_80413510[];   /* map cursor work: +0x6D5 cursor model shown */
 uint32_t cycle() {
     int tx, ty;
-    if (!lbl_80413510[0x6D5] || !lbl_803CA870[0xC]) {   /* no map cursor or no action picked (talk, scenes): plain clicks */
+    if (!lbl_80413510[0x6D5] || !action()) {   /* no map cursor or no action picked (talk, scenes): plain clicks */
         if (gClick == kPending) gClick = kReady;
         gCyc.on = gCyc.ok = false;
         return 0;
@@ -1041,7 +1045,7 @@ int fe10_mouse_cursor(float cx, float cy, float* x, float* y) {
        centring the cursor in its cell) */
     const bool cell = (int)cx != (int)gLastX || (int)cy != (int)gLastY;
     if (gPanned || !gOwn ? cell : cx != gLastX || cy != gLastY) gByMouse = gOwn = gPanned = false;
-    const bool target = gSelect || ((lbl_804CB700 & 0x400) && lbl_803CA870[0xC]);
+    const bool target = gSelect || ((lbl_804CB700 & 0x400) && action());
     const bool script = demo();
     if (!target && !script) gFreeFrame = gFrame;
     static float camWas[3];
@@ -1077,7 +1081,7 @@ int fe10_mouse_cursor(float cx, float cy, float* x, float* y) {
     }
     /* choosing a target (an action picked, UnitCmdState +0x0C; range shown, flag 0x400): only
        tiles with a unit (map unit layer +0x0D), the game's d-pad jumps between those too */
-    if (!gSelect && (lbl_804CB700 & 0x400) && lbl_803CA870[0xC] && !lbl_803EC898[0x0D + tx + ty * 64]) {
+    if (!gSelect && (lbl_804CB700 & 0x400) && action() && !lbl_803EC898[0x0D + tx + ty * 64]) {
         if (gTrace) fprintf(stderr, "fe10: mouse target mode: no unit on %d,%d (frame %d)\n", tx, ty, gFrame);
         if (gClick == kReady && gClickFrame == gFrame) gClick = kIdle;   /* a click there does nothing */
         return 0;
