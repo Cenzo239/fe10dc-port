@@ -460,11 +460,8 @@ void tempoMenu(bool& changed) {
     changed |= radioRow("EXP and level-up animation", "speed.windows", kF3V, kF3N, 3);
 }
 void dangerMenu(bool& changed) {
-    std::string tip = "Shows every tile any enemy can attack on its next turn (like marking single enemies in the "
-                      "game, but for all of them). In game: press " + dangerButton() + " on the map.";
-    changed |= onOff("Danger zone", "map.danger_zone", tip.c_str());
     ImGui::PushTextWrapPos();
-    ImGui::TextDisabled("In game: %s on the map switches it on or off.", dangerButton().c_str());
+    ImGui::TextDisabled("Danger zone: %s on the map switches it on or off.", dangerButton().c_str());
     ImGui::PopTextWrapPos();
     static const char* kDcV[] = {"yellow", "green", "pink", "white", "original"};
     static const char* kDcN[] = {"Yellow", "Green", "Pink", "White", "Orange (game)"};
@@ -1185,7 +1182,7 @@ static void rowBluray(GRows& r) {
             : "Converts the movies of your own Blu-ray \"Fire Emblem HD Movie Collection\" for the game."));
 }
 
-/* the port's own switches: first rows of the Mods page (the danger zone is at its end) */
+/* the port's own switches: first rows of the Mods page (the danger zone's colour is at its end) */
 static void rowsPort(GRows& r) {
     fe10_rows_info(r);
     r.push_back(grow_choice("Weapon in the forecast", "battle.forecast_weapons", {"off", "direct", "menu"},
@@ -1311,13 +1308,10 @@ void fe10_rows_mods(GRows& r) {
         rescanMods();
         fe10_menu_sound("SFX_SYS_SELECT1");
     }, "Looks for new or removed mods in the mods folder."));
-    r.push_back(grow_toggle("Danger zone", "map.danger_zone",
-                            "Shows every tile any enemy can attack on its next turn. In game: press " + dangerButton() +
-                                " on the map to switch it on or off."));
     r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"yellow", "green", "pink", "white", "original"},
                             {"Yellow", "Green", "Pink", "White", "Orange"},
-                            "The colour of the zone. Enemies you mark one by one stay orange, the game's own colour, and lie "
-                            "on top of it."));
+                            "The danger zone, every tile an enemy can attack on its next turn, is switched on the map with " +
+                                dangerButton() + ". Enemies you mark one by one stay orange, on top of it."));
 }
 
 void fe10_rows_tempo(GRows& r) {

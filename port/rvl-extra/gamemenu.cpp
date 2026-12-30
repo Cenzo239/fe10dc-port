@@ -726,7 +726,7 @@ void rowsMain(GRows& r) {
     };
     sec(1, "Resolution, aspect ratio, anti-aliasing, texture filter, fullscreen and VSync.");
     sec(2, "The texture categories, sharp fonts and button icons.");
-    sec(3, "Hidden items, portraits, battle models, HD movies, other installed mods and the danger zone.");
+    sec(3, "Hidden items, portraits, battle models, HD movies, other installed mods and the danger zone's colour.");
     if (!fe10_modbuild_rebuild(nullptr).empty()) r.back().names = {"Rebuild"};
     sec(4, "Turbo, the speed of battles, enemy phases and level-ups, instant text and auto-advance.");
     sec(5, "Undo your last actions on the map, or save any moment of your turn and load it again later.");
