@@ -998,7 +998,7 @@ void fe10_input_event(const void* ev) {
             const uint64_t now = nowMs();
             if (now - gPointer.since > 400) gPointer.since = now, gPointer.travel = 0;
             gPointer.travel += std::fabs(e->motion.x - gPointer.x) + std::fabs(e->motion.y - gPointer.y);
-            if (gPointer.travel > 24) gMouseLeads = true;
+            if (gPointer.travel > 24) gMouseLeads = true, gLastDev = DEV_KEYS;
         }
         gPointer.x = e->motion.x, gPointer.y = e->motion.y, gPointer.w = (float)ww, gPointer.h = (float)wh, gPointer.in = true;
         if (SDL_Window* w = SDL_GetWindowFromID(e->motion.windowID)) gPointer.full = (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) != 0;
@@ -1016,7 +1016,7 @@ void fe10_input_event(const void* ev) {
             if (gCapAction >= 0 && gCapArmed) assign(gCapAction, In{In::Wheel, d}), captureDone();
             return;
         }
-        gMouseLeads = true;
+        gMouseLeads = true, gLastDev = DEV_KEYS;
         for (; std::fabs(gWheelRest) >= 1.f; gWheelRest -= (float)d) wheelNotch(d);
         break;
     }

@@ -26,7 +26,6 @@ extern const char* fn_800D0864(const char*);
 extern int fn_80290DDC(char*, const char*, ...);
 #if TARGET_PC
 const char* fe10_input_status_glyph(void);
-int fe10_hud_no_help(void);
 void fe10_unitmenu_paint(void);
 #endif
 extern void* fn_80083B84(void*);
@@ -102,11 +101,7 @@ void fn_801912E0(CI* d) {
     } else {
         d->wait--;
     }
-#if TARGET_PC
-    if (d->a > 0 && !fe10_hud_no_help()) {   /* the mouse's buttons are there instead (hud.cpp) */
-#else
     if (d->a > 0) {
-#endif
         fn_8007E154();
         fn_8007E4E4(0.0f, 0.0f, 300.0f, 1.0f);
         fn_8007E7DC((u8)d->a);

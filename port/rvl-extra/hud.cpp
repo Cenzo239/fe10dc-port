@@ -38,6 +38,7 @@ struct Button {
     bool on = false, enabled = true;
 };
 int gOver, gClicked, gHeld;
+int gFrame, gRowAt = -1000;   /* when buttons of the map were there */
 std::vector<float> gRects;
 std::vector<int> gIds;
 
@@ -66,6 +67,7 @@ bool plaque(const Button& b, float x, float y, float w) {
 /* a row that ends at x1; the id clicked, or 0 */
 int row(const std::vector<Button>& v, float x1, float y, float* x0 = nullptr) {
     int hit = 0;
+    gRowAt = gFrame;
     float x = x1;
     for (size_t i = v.size(); i-- > 0;) {
         const float w = std::max(40.f, inner(v[i], 0, 0, false) + 2 * kPad);
@@ -195,10 +197,12 @@ bool fe10_hud_zone(int id, float x0, float y0, float x1, float y1) {
     return gClicked == id;
 }
 
-/* the map's help bar (rF fn_801912E0) stays away while the buttons, which show the same keys, stand in its place */
-extern "C" int fe10_hud_no_help(void) { return allowed() && fe10_mouse_enabled() && fe10_input_by_key() && fe10_setting_bool("input.buttons", 1); }
+/* the game's help bars (fn_801C6D9C, fn_801D5BB0) stay away while buttons, which show the same keys, stand
+   in their place */
+extern "C" int fe10_hud_no_help(void) { return fe10_input_by_key() && gFrame - gRowAt <= 3; }
 
 extern "C" void fe10_hud_frame(int drawUi) {
+    gFrame += drawUi != 0;   /* pictures left out (turbo) do not count */
     fe10_unitmenu_frame();
     gRects.clear(), gIds.clear();
     gClicked = fe10_mouse_zone_click(), gOver = fe10_mouse_zone_at(), gHeld = fe10_mouse_zone_held();

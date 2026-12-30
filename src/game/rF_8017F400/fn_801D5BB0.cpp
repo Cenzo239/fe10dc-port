@@ -72,6 +72,9 @@ FE10_PROTO void fn_801D5914(HelpWin*, p32arg);
 void fn_801D5914(HelpWin*, int);
 #endif
 void fn_801D5BB0(HelpWin* w, int a);
+#if TARGET_PC
+int fe10_hud_no_help(void);
+#endif
 }
 
 static inline bool Small(const Str* s) { return !(s->w >> 31); }
@@ -100,5 +103,8 @@ void fn_801D5BB0(HelpWin* w, int a) {
         Assign(&w->text, buf);
     }
 done:
+#if TARGET_PC   /* the mouse's buttons are there instead (port/rvl-extra/hud.cpp) */
+    if (fe10_hud_no_help()) return;
+#endif
     fn_801D5914(w, a);
 }
