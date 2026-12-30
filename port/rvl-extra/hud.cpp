@@ -116,7 +116,7 @@ void map() {
     if (free && !moving && prep) {
         v.push_back({kStatus, "Status", FE10_ACT_STATUS, false, fn_800677E4() != nullptr});
         v.push_back({kDanger, "Danger Zone", FE10_ACT_WII_B, danger});
-        v.push_back({kBack, "Back", FE10_ACT_CANCEL});
+        v.push_back({kMap, "Menu", FE10_ACT_WII_A});   /* back to the menu; Cancel does nothing here */
     } else if (free && !moving) {
         v.push_back({kNext, "Next Unit", FE10_ACT_NEXT_UNIT});
         v.push_back({kStatus, "Status", FE10_ACT_STATUS, false, fn_800677E4() != nullptr});
