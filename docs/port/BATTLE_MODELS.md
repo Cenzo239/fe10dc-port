@@ -505,3 +505,15 @@ blows is `bat_ready_<w>.ga`, the battle idle.
 - **Cloth**: `CLOTH_OFF` and `CLOTH_REST` (Micaiah, Light Sage: the collar covers her right shoulder and the side lock; the
   second table fades out while the arm lifts the collar; `cloth_view.py` draws such spots without the game) and `CLOTH_TILT` (Sothe, Rogue: the scarf
   hangs away from the back in the map's fight motions) in battle_stances.py.
+
+## Shadows and light (2026-12-30)
+
+After the Path of Radiance port; code and method: `port/rvl-extra/bmlight.cpp`.
+
+* `map.battle_models_shadow` (default on, "Unit shadows"): a soft shadow on the ground in the figure's
+  own shape, with weapon and arrow, instead of the game's round spot (`fn_800FA264`). Every unit is drawn
+  twice this way. Units without a battle model keep the spot. `FE10_BM_SHADOW="x,y,dark,blur,lift"`,
+  `FE10_TRACE_BMSHADOW=1`.
+* `map.battle_models_light` (default on, "Unit lighting"): less base light, the scene's light more from
+  the side and a light from the camera (`fn_80013CF0`). `FE10_BM_LIGHT="base,key,camera,side"`; the
+  base value is PoR's 0.42 times 1.5, because RD does not brighten the base light for units.

@@ -1213,6 +1213,10 @@ static void rowsPort(GRows& r) {
         };
     }
     r.push_back(row);
+    r.push_back(grow_toggle("Unit shadows", "map.battle_models_shadow",
+                            "Units with battle models cast a soft shadow in their own shape instead of a round spot.", 1));
+    r.push_back(grow_toggle("Unit lighting", "map.battle_models_light",
+                            "Light from the side gives the battle models on the map more form.", 1));
     fe10_rows_bmgen(r, have);
 }
 

@@ -37,6 +37,11 @@ extern void fn_800218A8(int, GXColor);
 extern int fn_80117A0C(void*, int, int);
 extern void fn_800FA590(MapUnit*, int);
 
+#if TARGET_PC
+extern int fe10_bm_casts_shadow(const void* unit, f32 x, f32 y, int alpha);
+extern void fe10_bm_shadows(void);
+#endif
+
 static inline MapUnit* UnitAt(u8 id) {
     return id ? (MapUnit*)(lbl_804CB810 + (id - 1) * 0x3F0) : 0;
 }
@@ -84,10 +89,16 @@ void fn_800FA264(void) {
     for (int i = 1; i <= 254; i++) {
         MapUnit* m = UnitAt(i);
         if (m->tbl && seen[m->unkF4->unk8] && Vis(m) && (m->flags & 0x200)) {
+#if TARGET_PC   /* mod: a battle model casts its own shadow (port/rvl-extra/bmlight.cpp) */
+            if (fe10_bm_casts_shadow(m, m->x, m->y, m->unk33)) continue;
+#endif
             fn_800F98E4(m, m->joints[10], m->joints[11], v);
             if (m->joints[12] >= 0 && m->joints[13] >= 0) fn_800F98E4(m, m->joints[12], m->joints[13], v);
         }
     }
+#if TARGET_PC
+    fe10_bm_shadows();
+#endif
     fn_80011838(-1);
 }
 }

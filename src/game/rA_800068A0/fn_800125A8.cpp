@@ -555,6 +555,9 @@ void fn_8001393C(u32* a, void* b, void* c, GMaterial* m, void* e) {
 static const GXC k0 = {0,0,0,0xFF};
 static const GXC k1 = {0,0,0,0xFF};
 static const GXC k2 = {0xFF,0xFF,0xFF,0xFF};
+#if TARGET_PC
+extern void fe10_bm_light(const void* actor, const void* set, u8* amb, u8* mask);
+#endif
 void fn_80013CF0(GObj* a, u8* b, GMaterial* m) {
     BOOL t0, t1, lit, y;
     u32 v;
@@ -608,6 +611,9 @@ void fn_80013CF0(GObj* a, u8* b, GMaterial* m) {
             }
         }
         fn_80021B2C(1);
+#if TARGET_PC   /* mod: light of the battle models on the map (port/rvl-extra/bmlight.cpp) */
+        if (!y) fe10_bm_light(a, s, &c.r, &x);
+#endif
         fn_80021A08(0, 1, 0, t0, x, 2, 1);
         fn_80021A08(2, 0, 0, t1, 0, 0, 2);
         fn_800218A8(4, c);
