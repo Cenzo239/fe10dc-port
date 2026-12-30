@@ -31,9 +31,8 @@
 #include <string>
 #include <vector>
 
-bool fe10_mouse_project(float x, float y, float z, float* u, float* v);   /* mouse.cpp */
-
 extern "C" {
+bool fe10_mouse_project(float x, float y, float z, float* u, float* v);   /* mouse.cpp */
 extern uint8_t lbl_803CA870[];    /* the action being made: +0 unit, +0xC command, +0xF/+0x10 from, +0x15 movement, +0x16 second move */
 extern uint8_t lbl_803E7320[];    /* target list: count, current, entries of 0x24 bytes from +8 (x, y) */
 extern uint8_t lbl_803EC898[];    /* map: w, h, +0xD unit ids, +0x710E move costs (s16), 64 per row, and work layers */

@@ -28,8 +28,8 @@ extern "C" {
 int fe10_proc_running(uint32_t script);   /* leave.cpp */
 void fe10_vi_wait(void);                  /* os_rvl.cpp */
 uint32_t fe10_input_port_buttons(void);
+void fe10_gfx_frame(void);               /* gx_aurora.cpp */
 }
-void fe10_gfx_frame(void);
 
 namespace {
 constexpr auto kHold = std::chrono::milliseconds(150);
