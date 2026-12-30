@@ -22,7 +22,7 @@
 #   that can be shared. Refuses a build with embedded data (FE10_DATA_EMBED=1, no fe10_dol_ops),
 #   --mods and --icon; bundles the mod builder under usr/share/radiant-dawn/modbuilder (python-
 #   build-standalone CPython 3.11 + Pillow + numpy, the builder scripts, a prebuilt libxxh64,
-#   pre-rendered button glyphs with Kenney's CC0 license, the vector fonts for the sharp font with
+#   the vector fonts for the sharp font with
 #   their licenses), runs tools/port/check_release.py and check_paths.py over the AppDir and
 #   writes OUTPUT_DIR/ferd-linux-x86_64.AppImage (implies --appimage). Inputs (environment):
 #     FE10_RELEASE_PYTHON  python-build-standalone "install_only" CPython 3.11 x86_64-unknown-
@@ -32,7 +32,6 @@
 #                          fonts below are downloaded and checked (TeX Gyre Pagella, Noto Sans JP)
 #     FE10_RELEASE_FFMPEG  folder made by tools/ffmpeg/build.sh (ffmpeg, LICENSE.txt); unset:
 #                          build/ffmpeg-linux, built when it is missing (needs nasm)
-#     FE10_GLYPH_PYTHON    a Python with cairosvg for the glyph pre-render (default python3)
 #     FE10_HOST_HOME       the home folder check_paths.py looks for (the build container sets it)
 #
 # A package without --release holds fe10_host as built: a build with FE10_DATA_EMBED=1 has
@@ -172,14 +171,8 @@ if (( RELEASE )); then
   # scripts: everything build_all.py runs (tools/mods, its button_icons and the format readers)
   # and the updater (app_update.py)
   cp "$ROOT"/tools/mods/*.py "$ROOT"/tools/mods/*.json "$ROOT/tools/mods/mod_versions.tsv" "$MB/tools/mods/"
-  cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,draw_keys.py,draw_shapes.py,mapping.tsv,styles.tsv,LICENSE.txt,README.md} "$MB/tools/mods/button_icons/"
-  cp -a "$ROOT/tools/mods/button_icons/glyphs" "$MB/tools/mods/button_icons/glyphs"
+  cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,draw_glyphs.py,draw_keys.py,draw_shapes.py,mapping.tsv,styles.tsv,LICENSE.txt,README.md} "$MB/tools/mods/button_icons/"
   cp "$ROOT"/tools/formats/*.py "$MB/tools/formats/"
-  # button glyphs (Kenney Input Prompts, CC0) pre-rendered to PNG: no SVG renderer on the player's PC
-  cp -a "$ROOT/tools/mods/button_icons/kenney" "$MB/glyphs"
-  GPY="${FE10_GLYPH_PYTHON:-python3}"
-  PYTHONDONTWRITEBYTECODE=1 "$GPY" "$ROOT/tools/mods/button_icons/prerender.py" "$MB/glyphs" "$MB/tools/mods/button_icons/glyphs" ||
-    { echo "error: glyphs not pre-rendered (FE10_GLYPH_PYTHON: a Python with cairosvg)" >&2; exit 1; }
   # texkeys.py's XXH64 helper, prebuilt (the player needs no compiler)
   XXH="$(find "$(dirname "$EXE")/_deps" -maxdepth 3 -name xxhash.h 2>/dev/null | head -1)"
   [[ -n "$XXH" ]] || { echo "error: xxhash.h not found (the Aurora build's _deps)" >&2; exit 1; }

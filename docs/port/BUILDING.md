@@ -18,10 +18,9 @@ and do not share game files or mods made from them.
 - Xcode Command Line Tools (`xcode-select --install`) and [Homebrew](https://brew.sh):
 
   ```sh
-  brew install cmake ninja pkg-config python sdl3 libpng freetype zstd abseil cairo
+  brew install cmake ninja pkg-config python sdl3 libpng freetype zstd abseil
   ```
 
-  (`cairo` is only needed for the optional controller button icons.)
 - About 6 GB of free disk space (extracted disc in the checkout, the build, and the game files
   the app extracts on its first start).
 - An internet connection for the first build: it downloads
@@ -181,7 +180,7 @@ Python 3 in the background (all CPU cores, up to 5 minutes on slower computers; 
 afterwards). If the game was moved away from its source folder, set `[mods] source_dir = <checkout>`
 in `settings.ini`.
 
-The script installs Pillow, numpy and cairosvg (Windows: Pillow, numpy, xxhash, resvg_py) into
+The script installs Pillow and numpy (Windows: xxhash too) into
 `build/venv`.
 
 **Font.** The sharp font is drawn from **Palatino as installed with macOS**

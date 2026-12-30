@@ -106,8 +106,6 @@ The mod builder is found next to the program: `Contents/Resources/modbuilder` (M
 folder) or a checkout's `tools/mods/build_all.py` (developer builds; `FE10_MODBUILDER`,
 `FE10_MODBUILDER_PY` override). Its layout: `python/` (python-build-standalone CPython 3.11 with
 Pillow and numpy in site-packages), `tools/mods`, `tools/mods/button_icons`, `tools/formats`,
-`glyphs/` (Kenney input prompts, CC0, pre-rendered to PNG by
-`tools/mods/button_icons/prerender.py`: no SVG renderer is needed on the player's machine),
 the prebuilt XXH64 helper next to `texkeys.py` (`libxxh64.dylib` / `.so` / `xxh64.dll`) and the C functions of
 `lz10.py` and `mathfast.py` in `tools/formats` (`libfast.dylib` / `.so` / `fast.dll`; without them the scripts
 make the same files, only much slower). The
@@ -133,5 +131,4 @@ SHA-256, Pillow 13.0.0, numpy 2.4.6; or `FE10_RELEASE_PYTHON` / `FE10_RELEASE_SI
 `__pycache__`, pip and console scripts, signs every Mach-O ad hoc, runs `check_release.py`
 (Frameworks dylibs, the bundled Python counted as third party) and
 `check_paths.py` (no folder of the build machine, its home or the CMake dependency folders in
-any file) and makes the DMG (app + Applications link). The glyph pre-render needs a Python with
-cairosvg on the build machine (`build/venv`, `brew install cairo`).
+any file) and makes the DMG (app + Applications link).

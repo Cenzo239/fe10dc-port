@@ -147,14 +147,14 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
   [xbret/xenoblade](https://github.com/xbret/xenoblade),
   [Nikman800/wiiplay-pc](https://github.com/Nikman800/wiiplay-pc) and
   [TeamOrre/xd-decomp](https://github.com/TeamOrre/xd-decomp).
-- [KronoFox](https://github.com/KronoFox): the mouse and keyboard controls (zoom, scrolling at the edges, dragging the map, unit commands beside the unit, attack by click, buttons on the map), faster battles and the pause, the help with the unit's own numbers, the separate danger zone layer and "Unlock extras", first made for
+- [KronoFox](https://github.com/KronoFox): the mouse and keyboard controls (zoom, scrolling at the edges, dragging the map, unit commands beside the unit, attack by click, buttons on the map), the button icons, faster battles and the pause, the help with the unit's own numbers, the separate danger zone layer and "Unlock extras", first made for
   the [Path of Radiance port](https://github.com/Cenzo239/fe9-port).
 - EagleEye: the quality-of-life patches behind "Biorhythm bonus".
 - [Aurora](https://github.com/encounter/aurora) by encounter, with Dawn, SDL3 and Dear ImGui,
   and FFmpeg, libvpx and Opus for the HD movies (licenses in [tools/macos/THIRD_PARTY.txt](tools/macos/THIRD_PARTY.txt),
   [tools/windows/THIRD_PARTY.txt](tools/windows/THIRD_PARTY.txt) and
   [tools/linux/THIRD_PARTY.txt](tools/linux/THIRD_PARTY.txt)).
-- Button icons from Kenney's Input Prompts (CC0); the keys are drawn for this port.
+- Button icons drawn for these ports (CC0); earlier versions used Kenney's Input Prompts (CC0).
 - The Windows port was contributed by [MisterPxl](https://github.com/MisterPxl)
   ([pull request #1](https://github.com/Cenzo239/fe10dc-port/pull/1)).
 - A lot of this was written together with AI coding agents and checked against the real game
