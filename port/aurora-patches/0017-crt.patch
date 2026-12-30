@@ -10,22 +10,23 @@ index a4adc13..f79ef71 100644
          lib/gfx/encoding.cpp
          lib/gfx/frame.cpp
 diff --git a/include/aurora/aurora.h b/include/aurora/aurora.h
-index 6928cd8..427351f 100644
+index 6928cd8..1e17e91 100644
 --- a/include/aurora/aurora.h
 +++ b/include/aurora/aurora.h
-@@ -199,6 +199,10 @@ bool aurora_begin_frame();
- void aurora_end_frame();
- /* true: the next frames begin with the last picture instead of the clear color, for a paused game */
- void aurora_keep_picture(bool keep);
+@@ -218,6 +218,11 @@ AuroraBackend aurora_get_backend();
+ const AuroraBackend* aurora_get_available_backends(size_t* count);
+ float aurora_get_timescale();
+ 
 +/* the presented picture as on a CRT: 0 off, 1 flat monitor, 2 curved TV. Overlays stay as they are */
 +void aurora_set_crt(int look);
 +/* from a point of the picture in the window to the point of the game's picture it shows (0..1) */
 +void aurora_crt_point(float* u, float* v);
- 
- void aurora_set_log_level(AuroraLogLevel level);
- void aurora_set_pause_on_focus_lost(bool value);
++
+ #ifdef __cplusplus
+ }
+ #endif
 diff --git a/lib/aurora.cpp b/lib/aurora.cpp
-index 9197afe..72de3f3 100644
+index 9197afe..868f0b1 100644
 --- a/lib/aurora.cpp
 +++ b/lib/aurora.cpp
 @@ -5,6 +5,7 @@
@@ -36,15 +37,16 @@ index 9197afe..72de3f3 100644
  #include "gfx/present_target.hpp"
  #include "gfx/recording.hpp"
  #include "gfx/render_worker.hpp"
-@@ -362,6 +363,8 @@ const AuroraEvent* aurora_update() { return aurora::update(); }
- bool aurora_begin_frame() { return aurora::begin_frame(); }
- void aurora_end_frame() { aurora::end_frame(); }
- void aurora_keep_picture(bool keep) { aurora::gfx::detail::g_keepPicture = keep; }
+@@ -379,6 +380,9 @@ void aurora_set_surface_size(uint32_t width, uint32_t height, float scale) {
+ #endif
+ }
+ 
 +void aurora_set_crt(int look) { aurora::gfx::crt::set_look(look); }
 +void aurora_crt_point(float* u, float* v) { aurora::gfx::crt::map_point(*u, *v); }
- SDL_Window* aurora_get_window() { return aurora::window::get_sdl_window(); }
- AuroraWindowSize aurora_get_window_size() { return aurora::window::get_window_size(); }
- 
++
+ bool aurora_set_surface(const AuroraSurfaceDesc* desc) {
+ #ifdef AURORA_ENABLE_GX
+   std::lock_guard lock{aurora::g_surfaceChangeMutex};
 diff --git a/lib/gfx/crt.cpp b/lib/gfx/crt.cpp
 new file mode 100644
 index 0000000..0947783
