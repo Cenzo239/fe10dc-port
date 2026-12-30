@@ -18,8 +18,7 @@
  *   FE10_MODBUILDER_PY  its Python                             Contents/Resources/modbuilder/,
  *     AppImage $APPDIR/usr/share/radiant-dawn/modbuilder/, Windows / Linux modbuilder/ next to
  *     fe10_host, else the checkout the program was built in (a parent folder of the program)
- *   with python/ (python-build-standalone or the embeddable Python), glyphs/ (pre-rendered
- *   button glyphs, Kenney Input Prompts, CC0) and, outside macOS, fonts/ (latin.otf, jp.otf).
+ *   with python/ (python-build-standalone or the embeddable Python) and, outside macOS, fonts/ (latin.otf, jp.otf).
  *   and ffmpeg/ (tools/ffmpeg/build.sh), which converts the movies.
  * The scripts run without -I: Python's -I drops the script's own folder from sys.path, and
  * the builder scripts import their siblings (the Path of Radiance port lost its battle model

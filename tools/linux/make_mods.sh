@@ -17,12 +17,12 @@
 #                  <mods>/fonts/, an installed TeX Gyre Pagella or URW P052 (Palatino-like),
 #                  else TeX Gyre Pagella (GUST Font License) downloaded from CTAN (~0.4 MB).
 #                  Japanese glyphs: Noto Sans CJK JP when installed.
-#   button-icons   Xbox / PlayStation / Switch button glyphs (Kenney "Input Prompts", CC0,
-#                  included in tools/mods/button_icons/kenney). Needs the cairo library.
+#   button-icons   Xbox / PlayStation / Switch buttons and the keys, drawn by the
+#                  scripts in tools/mods/button_icons
 #   refined-props  round barrels, wheels and columns on the maps (pure Python, ~10 minutes)
 #   battle-models  map animations for the "Battle models on the map" option (pure Python,
 #                  about an hour for all models)
-# Python packages (Pillow, numpy, cairosvg) are installed into build/venv (pip, ~30 MB).
+# Python packages (Pillow, numpy) are installed into build/venv (pip, ~30 MB).
 # The output is game data: it stays in the mods folder and must never be shared or committed.
 set -euo pipefail
 
@@ -55,10 +55,10 @@ want() { [[ ",$ONLY," == *",$1,"* ]]; }
 PY="${FE10_MODS_PYTHON:-}"
 if [[ -z "$PY" ]]; then
   PY="$ROOT/build/venv/bin/python3"
-  if ! "$PY" -c "import PIL, numpy, cairosvg" >/dev/null 2>&1; then
+  if ! "$PY" -c "import PIL, numpy" >/dev/null 2>&1; then
     echo "== Python packages -> build/venv"
     python3 -m venv "$ROOT/build/venv"
-    "$PY" -m pip install -q --disable-pip-version-check pillow numpy cairosvg
+    "$PY" -m pip install -q --disable-pip-version-check pillow numpy
   fi
 fi
 (( VENV_ONLY )) && { echo "venv ready: $PY"; exit 0; }
@@ -126,7 +126,7 @@ if want icons; then
   "$PY" tools/mods/extract_textures.py --files "$FILES" "$WORK/src" window/icon window/ctrlinfo >/dev/null
   T="$WORK/button-icons"
   rm -rf "$T"
-  "$PY" tools/mods/button_icons/build_button_icons.py --kenney tools/mods/button_icons/kenney \
+  "$PY" tools/mods/button_icons/build_button_icons.py \
       --keys "$WORK/texkeys_window.tsv" --src "$WORK/src" --out "$T"
   "$PY" -B tools/mods/mod_versions.py stamp "$T"
   rm -rf "$OUT/button-icons"; mv "$T" "$OUT/button-icons"

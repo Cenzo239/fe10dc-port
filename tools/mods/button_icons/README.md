@@ -60,6 +60,6 @@ power icon (row 3, column 4) and the small grey button in `ctrlinfo.tpl` image 7
 The switch is independent of the texture categories and F2 (mod.ini `categories = ignore`);
 the other icons on the sheet stay HD then.
 
-Built with `tools/mods/button_icons/build.sh` from the repository; artwork: Kenney, CC0 (see
+Built with `tools/mods/button_icons/build_button_icons.py`; artwork: our own drawings, CC0 (see
 LICENSE.txt). Mapping in detail: `mapping.tsv` (Wii button → position) and `styles.tsv`
 (position → icon per style).

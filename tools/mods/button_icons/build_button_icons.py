@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Build the "button-icons" mod: the game's Wii/Classic/GameCube button glyphs redrawn as Xbox,
-PlayStation or Nintendo Switch glyphs (Kenney "Input Prompts", CC0), 4x the original size, or as
-the keys of the keyboard. One mod with four variants (subfolders Xbox/, PlayStation/, Switch/,
+PlayStation or Nintendo Switch buttons (draw_glyphs.py), 4x the original size, or as the keys of the
+keyboard. One mod with four variants (subfolders Xbox/, PlayStation/, Switch/,
 Keyboard/), switched live by the mod menu ("Button icons").
 
 Keyboard/ is a kit, not finished textures: keys/ (draw_keys.py), icon.png and icon_wide.png (the
 sheets without their buttons) and cells.tsv (where they go). The game puts the keys the player has
 bound into it (port/rvl-extra/keyicons.cpp).
 
-    build_button_icons.py --kenney DIR --keys texkeys.tsv --src DIR [--hd DIR] --out MODDIR
+    build_button_icons.py [--kenney DIR] --keys texkeys.tsv --src DIR [--hd DIR] --out MODDIR
 
---kenney  the unpacked Kenney "Input Prompts" folder (contains "<set>/Vector/*.svg")
+--kenney  the buttons from the unpacked Kenney "Input Prompts" folder (contains "<set>/Vector/*.svg")
+          instead of our own drawings
 --keys    tools/mods/texkeys.py output (source, index, w, h, fmt, key, png)
 --src     decoded original textures, named like the "png" column (upscale/work/src/all)
 --hd      optional 4x upscales with the same names (upscale/work/pt/all); the button cells are
@@ -23,7 +24,7 @@ and Aurora replaces whole textures, so the mod ships the whole sheet. icon_wide.
 layout squeezed to 18x24 cells for the game's 16:9 mode. Mapping: mapping.tsv (Wii button ->
 controller position) and styles.tsv (position -> glyph per style) next to this file.
 
-Needs Pillow and cairosvg (cairo from Homebrew: DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib).
+Needs Pillow and numpy, and with --kenney cairosvg (cairo from Homebrew: DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib).
 Where cairo is not available (Windows), the resvg_py package (pip, wraps resvg, MPL-2.0) is used instead.
 No game data is stored in the repo; everything game-derived is written to --out only.
 """
@@ -103,9 +104,12 @@ def render_svg(path, size):
 
 
 def render_glyph(kenney, glyph, size):
-    """glyph = (style, names) at size x size; "a+b" = union (first wins colour);
-    "own:NAME" = glyphs/NAME.svg next to this script."""
-    style, names = glyph
+    """glyph = (style, names, role) at size x size; "a+b" = union (first wins colour);
+    "own:NAME" = glyphs/NAME.svg next to this script. Without kenney: our own drawing of its role."""
+    style, names, role = glyph
+    if not kenney:
+        import draw_glyphs   # numpy: only here
+        return draw_glyphs.render(style, role).resize((size, size), Image.LANCZOS)
     vec = os.path.join(kenney, KENNEY_SET[style], "Vector")
     out = None
     for name in names.split("+"):
@@ -175,7 +179,7 @@ def find(dirpath, png):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kenney", required=True)
+    ap.add_argument("--kenney")
     ap.add_argument("--keys", required=True)
     ap.add_argument("--src", required=True)
     ap.add_argument("--hd")
@@ -232,7 +236,7 @@ def main():
     if args.style == KEYBOARD:
         return
     for style in [args.style] if args.style else STYLES:
-        glyph = lambda role: (style, styles[role][style])  # noqa: E731
+        glyph = lambda role: (style, styles[role][style], role)  # noqa: E731
         tex = os.path.join(args.out, style, "textures", "other")
         if os.path.isdir(tex):
             shutil.rmtree(tex)
@@ -289,8 +293,8 @@ def main():
         return
     with open(os.path.join(args.out, "mod.ini"), "w", encoding="utf-8") as f:
         f.write("[mod]\nname = Button Icons\n"
-                "description = Wii button icons shown as Xbox, PlayStation or Switch icons "
-                "(Kenney Input Prompts, CC0) or as your keys, 4x\n"
+                "description = Wii button icons shown as Xbox, PlayStation or Switch buttons "
+                "or as your keys, 4x\n"
                 "priority = 10\ndefault = on\ncategories = ignore\n"
                 "variants = " + ", ".join(STYLES + (KEYBOARD,)) + "\n")
     # copies carry a provenance line (the repo's game-data guard refuses files identical to

@@ -112,15 +112,8 @@ if (( RELEASE )); then
   # scripts: everything build_all.py runs (tools/mods, its button_icons and the format readers)
   # and the updater (app_update.py)
   cp "$ROOT"/tools/mods/*.py "$ROOT"/tools/mods/*.json "$ROOT/tools/mods/mod_versions.tsv" "$MB/tools/mods/"
-  cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,draw_keys.py,draw_shapes.py,mapping.tsv,styles.tsv,LICENSE.txt,README.md} "$MB/tools/mods/button_icons/"
-  ditto "$ROOT/tools/mods/button_icons/glyphs" "$MB/tools/mods/button_icons/glyphs"
+  cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,draw_glyphs.py,draw_keys.py,draw_shapes.py,mapping.tsv,styles.tsv,LICENSE.txt,README.md} "$MB/tools/mods/button_icons/"
   cp "$ROOT"/tools/formats/*.py "$MB/tools/formats/"
-  # button glyphs (Kenney Input Prompts, CC0) pre-rendered to PNG: no SVG renderer on the player's Mac
-  ditto "$ROOT/tools/mods/button_icons/kenney" "$MB/glyphs"
-  GPY="${FE10_GLYPH_PYTHON:-$ROOT/build/venv/bin/python3}"
-  DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib:/usr/local/lib PYTHONDONTWRITEBYTECODE=1 \
-    "$GPY" "$ROOT/tools/mods/button_icons/prerender.py" "$MB/glyphs" "$MB/tools/mods/button_icons/glyphs" ||
-    { echo "error: glyphs not pre-rendered (needs a Python with cairosvg: tools/macos/make_mods.sh --venv-only, brew install cairo)" >&2; exit 1; }
   # texkeys.py's XXH64 helper, prebuilt (no compiler on the player's Mac); no folder of this
   # machine in it (-S, @loader_path install name)
   XXH="$(sed -n 's/^FETCHCONTENT_SOURCE_DIR_XXHASH:PATH=//p' "${BIN:h}/CMakeCache.txt" 2>/dev/null)/xxhash.h"

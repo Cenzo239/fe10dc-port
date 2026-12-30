@@ -1,7 +1,11 @@
 Button Icons (mod "button-icons")
 
-The button icons come from "Input Prompts" (version 1.5A) by Kenney (www.kenney.nl),
-folders "Xbox Series/Vector", "PlayStation Series/Vector" and "Nintendo Switch/Vector".
+The buttons of the controllers are drawn by draw_glyphs.py, the keys and mouse buttons by
+draw_keys.py: both made for these ports, CC0. The letters are set in a font of your own system
+(draw_shapes.py). No artwork by Microsoft, Sony or Nintendo.
+
+With --kenney (not in the release packages) the buttons of the controllers come from "Input
+Prompts" (version 1.5A) by Kenney (www.kenney.nl), folders "Xbox Series/Vector", "PlayStation Series/Vector" and "Nintendo Switch/Vector".
 
   License: Creative Commons Zero, CC0
   http://creativecommons.org/publicdomain/zero/1.0/
@@ -10,10 +14,7 @@ folders "Xbox Series/Vector", "PlayStation Series/Vector" and "Nintendo Switch/V
   Credit: Kenney / www.kenney.nl (not required, given here with thanks).
 
 Three PlayStation icons (Options, Create, PS button: glyphs/ps_*.svg) were drawn for this mod
-and are CC0 as well. No artwork by Microsoft, Sony or Nintendo.
-
-The keys and mouse buttons are drawn by draw_keys.py for this mod, CC0 as well. The letters are
-set in a font of your own system (draw_shapes.py).
+and are CC0 as well.
 
 The other icons on the texture sheets (weapons, items, crests) belong to the game and are only
 generated locally from your own copy of the game; they are not covered by this license and are

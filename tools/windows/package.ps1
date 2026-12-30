@@ -15,14 +15,12 @@ The folder holds fe10_host.exe, its DLLs, LICENSE, THIRD_PARTY.txt and README.tx
                         user's own game files and must not be shared; leave this off for anything you distribute.
 .PARAMETER Release      a package that can be shared (docs/port/RELEASE.md): refuses a build with embedded game
                         data and -IncludeMods; bundles the mod builder in modbuilder\ (pinned python-build-standalone
-                        CPython 3.11 with Pillow and numpy, the builder scripts, pre-rendered button glyphs, xxh64.dll,
+                        CPython 3.11 with Pillow and numpy, the builder scripts, xxh64.dll,
                         free fonts for the sharp font); runs check_release.py and check_paths.py over the folder and
                         writes dist\ferd-windows-x86_64.zip. Downloads (pinned, SHA-256 checked) stay in build\release-dl.
 .PARAMETER Ffmpeg       folder with the small ffmpeg.exe and LICENSE.txt for the Blu-ray movies (default build\ffmpeg-windows;
                         cross-built on Linux: tools/ffmpeg/build.sh --windows -o build/ffmpeg-windows)
-.PARAMETER Python       Python for check_release.py, check_paths.py and the glyph pre-render (default: python)
-.PARAMETER GlyphPython  Python with cairosvg or resvg_py for prerender.py (default: -Python with resvg_py installed
-                        into build\release-dl\glyph-site by pip)
+.PARAMETER Python       Python for check_release.py, check_paths.py (default: python)
 #>
 param(
     [string]$BuildDir = "build\port-gfx",
@@ -32,8 +30,7 @@ param(
     [switch]$NoVcRuntime,
     [switch]$Release,
     [string]$Ffmpeg = "build\ffmpeg-windows",
-    [string]$Python = "python",
-    [string]$GlyphPython = ""
+    [string]$Python = "python"
 )
 $ErrorActionPreference = "Stop"
 
@@ -199,29 +196,10 @@ if ($Release) {
     $tm = Join-Path $mb "tools\mods"; $tb = Join-Path $tm "button_icons"; $tf = Join-Path $mb "tools\formats"
     New-Item -ItemType Directory -Force -Path $tb, $tf, (Join-Path $mb "fonts") | Out-Null
     Copy-Item -Path (Join-Path $Root "tools\mods\*.py"), (Join-Path $Root "tools\mods\*.json"), (Join-Path $Root "tools\mods\mod_versions.tsv") -Destination $tm
-    foreach ($n in "build_button_icons.py", "draw_keys.py", "draw_shapes.py", "mapping.tsv", "styles.tsv", "LICENSE.txt", "README.md") {
+    foreach ($n in "build_button_icons.py", "draw_glyphs.py", "draw_keys.py", "draw_shapes.py", "mapping.tsv", "styles.tsv", "LICENSE.txt", "README.md") {
         Copy-Item -LiteralPath (Join-Path $Root "tools\mods\button_icons\$n") -Destination $tb
     }
-    Copy-Item -LiteralPath (Join-Path $Root "tools\mods\button_icons\glyphs") -Destination (Join-Path $tb "glyphs") -Recurse
     Copy-Item -Path (Join-Path $Root "tools\formats\*.py") -Destination $tf
-    # button glyphs (Kenney Input Prompts, CC0) pre-rendered to PNG: no SVG renderer on the player's PC
-    Copy-Item -LiteralPath (Join-Path $Root "tools\mods\button_icons\kenney") -Destination (Join-Path $mb "glyphs") -Recurse
-    $gpy = $GlyphPython
-    $oldPP = $env:PYTHONPATH
-    if (-not $gpy) {
-        $gsite = Join-Path $DlDir "glyph-site"
-        if (-not (Test-Path -LiteralPath (Join-Path $gsite "resvg_py"))) {
-            & $Python -m pip install -q --disable-pip-version-check --target $gsite resvg_py pillow
-            if ($LASTEXITCODE) { throw "pip install resvg_py failed (or pass -GlyphPython)" }
-        }
-        $gpy = $Python
-        $env:PYTHONPATH = $gsite
-    }
-    & $gpy (Join-Path $Root "tools\mods\button_icons\prerender.py") (Join-Path $mb "glyphs") (Join-Path $tb "glyphs")
-    $rc = $LASTEXITCODE
-    $env:PYTHONPATH = $oldPP
-    if ($rc) { throw "glyphs not pre-rendered (needs a Python with cairosvg or resvg_py)" }
-
     # texkeys.py's XXH64 helper, prebuilt (the player needs no compiler)
     $llvmDir = if ($LlvmBin) { $LlvmBin } else { Split-Path $strip -Parent }
     $clang = Join-Path $llvmDir "clang.exe"
