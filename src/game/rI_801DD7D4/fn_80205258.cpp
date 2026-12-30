@@ -44,10 +44,17 @@ struct T5 { u8 p[0x3c]; FE10_P32(void) x3c; u32 x40; };
 #else
 struct T5 { u8 p[0x3c]; void* x3c; u32 x40; };
 #endif
+#if TARGET_PC
+void fe10_mouse_tabs(const void* o, int n, int sel, const float* m60);
+f32* fn_8007E4C4(f32*);
+#endif
 void fn_80205258(T5* o, Ctx* a) {
     int i;
     f32 x, step, y;
     ((VD*)o)->v18(a);
+#if TARGET_PC   /* a click on a kind (port/rvl-extra/mouse.cpp) */
+    if (!a->x2d && !a->x2e && o->x3c && a->x34 && (void*)a->x38->x8 == (void*)o->x3c) fe10_mouse_tabs(o, 8, (int)o->x40, fn_8007E4C4(0));
+#endif
     x = 0.0f;
     y = x;
     step = 20.0f;

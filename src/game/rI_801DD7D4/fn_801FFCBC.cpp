@@ -93,6 +93,10 @@ struct KB2 { u8 p[0x2d]; u8 x2d, x2e; u8 p2f[5]; int x34; struct { u8 p[8]; void
 #endif
 static inline BOOL idle(OW* o, KB2* c) { BOOL r = 0; if (c->x2d == 0 && c->x2e == 0 && o->x3c != 0) r = 1; return r; }
 static inline void* top(KB2* c) { return c->x34 != 0 ? c->x38->x8 : 0; }
+#if TARGET_PC
+extern "C" void fe10_mouse_tabs(const void* o, int n, int sel, const float* m60);
+extern "C" f32* fn_8007E4C4(f32*);
+#endif
 extern "C" void fn_801FFCBC(OW* o, KB2* c) {
     /*P*/
     u32 i;
@@ -101,6 +105,9 @@ extern "C" void fn_801FFCBC(OW* o, KB2* c) {
     f32 st;
     /*E*/
     o->v18(c);
+#if TARGET_PC   /* a click on a kind (port/rvl-extra/mouse.cpp) */
+    if (idle(o, c) && top(c) == (void*)o->x3c) fe10_mouse_tabs(o, 12, (int)o->x40, fn_8007E4C4(0));
+#endif
     x = 0.0f;
     y = x;
     st = 20.0f;

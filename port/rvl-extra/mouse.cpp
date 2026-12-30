@@ -649,7 +649,7 @@ int fe10_mouse_click_at(int x0, int y0, int x1, int y1) {
     return 1;
 }
 
-/* The strips of kinds over the item lists (rI fn_802114BC, fn_80204EB4): n icons, 20 wide, from the origin
+/* The strips of kinds over the item lists (rI fn_802114BC, fn_80204EB4, fn_80205258, fn_801FFCBC): n icons, 20 wide, from the origin
    of their 2D space; left / right change the kind. The list's draw can come first and would drop a click
    beside its rows, so it asks the strip of the last frame. A click walks there, one press at a time. */
 static struct { const void* o; float m[12]; int n, sel, frame = -1000, target = -1, left; } gTabs;
@@ -659,12 +659,12 @@ static bool tabClick() {
     const int i = (int)std::floor(X / 20.f);
     if (Y < -2 || Y >= 20 || i < 0 || i >= gTabs.n) return false;
     if (gTrace) fprintf(stderr, "fe10: mouse kind %d -> %d of %d (frame %d)\n", gTabs.sel, i, gTabs.n, gFrame);
-    gTabs.target = i, gTabs.left = gTabs.n, gClick = kIdle;
+    gTabs.target = i, gTabs.left = 2 * gTabs.n, gClick = kIdle;
     return true;
 }
 void fe10_mouse_tabs(const void* o, int n, int sel, const float* m) {
     std::lock_guard lk{gM};
-    if (gTabs.o != o || gFrame - gTabs.frame > 1) gTabs.target = -1;
+    if (gTabs.o != o || gFrame - gTabs.frame > 40) gTabs.target = -1;   /* the next kind's list slides in without the strip */
     gTabs.o = o, gTabs.n = n, gTabs.sel = sel, gTabs.frame = gFrame;
     memcpy(gTabs.m, m, sizeof gTabs.m);
     tabClick();
