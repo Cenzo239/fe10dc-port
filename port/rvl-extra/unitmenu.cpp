@@ -44,6 +44,8 @@ extern uint32_t lbl_804CB700;     /* 0x80 input locked, 0x820 a tutorial demonst
 extern uint8_t* lbl_804CB810;     /* units, 0x3F0 bytes each, from id 1 */
 extern void* lbl_804CB5B8;        /* pad object: vtable +0x48 the new presses */
 int fn_80050248(void);            /* the state function of Attack */
+int fe10_mouse_hand_off;          /* rO fn_800712E8: a hand the mouse does not lead */
+void fe10_unitlist_paint(int x, int y, int w, int h, float z, float t, int n, const char* const* names, void* const* items, const uint8_t* states, int over);   /* rO fn_80068EC4.cpp */
 void* fn_80085EF8(uint8_t id);    /* menu item process */
 void* fn_800677E4(void);          /* the unit under the cursor */
 uint8_t fn_80044FEC(void* unit);  /* 6: own, can act; 2: an enemy */
@@ -60,8 +62,7 @@ float fn_801146A8(void* map, int x, int y, int corner);
 }
 
 namespace {
-constexpr float kSc = 0.75f;
-constexpr float kW = 118, kRow = 19, kTop = 17;   /* our window: width, rows, the first one's place */
+constexpr float kW = 120, kRow = 32, kTop = 20;   /* the list: width, rows, the first one's place, as fn_80069220 */
 constexpr float kBottom = 392;                    /* below it stand hud.cpp's buttons, or the game's help bar */
 constexpr int kMove = 99;                         /* Entry::index of Move: not one of the definition's */
 constexpr int kMap = 0x26240, kList = 0x1208, kCtx = 0x130, kX = 0x102, kY = 0x103;   /* sizes; the unit's square */
@@ -74,6 +75,8 @@ Spot gSpot;   /* the game's menu's */
 
 struct Entry { int index; bool on; std::string name; };
 std::vector<Entry> gList;
+float gShownX, gShownY;         /* the list's window, 608 wide picture */
+int gShownAt = -1000, gOverId;
 uint8_t* gUnit;                /* the one the list is for */
 int gNow, gTick = -1000;       /* frames; the last with the squares shown */
 int gPick = -1;                /* clicked entry (index in the definition) */
@@ -180,7 +183,7 @@ bool spotAt(const Box& b, float W, float w, float h, const Spot& s, float& X, fl
     X = std::clamp(X, lo, std::max(lo, hi)), Y = std::clamp(Y, 8.f, end);
     return fits;
 }
-/* what it would hide: units that a click can mean count most (with the game's menu open: none), then
+/* what it would hide: units that a click can mean count most (with the game's menu open: enemies), then
    reachable squares */
 struct Seen { float x, y; bool unit; };
 void around(const uint8_t* unit, float W, bool units, std::vector<Seen>& v) {
@@ -192,7 +195,7 @@ void around(const uint8_t* unit, float W, bool units, std::vector<Seen>& v) {
             const uint8_t id = lbl_803EC898[0xD + x + 64 * y];
             uint8_t* other = id && lbl_804CB810 && !(x == ux && y == uy) ? lbl_804CB810 + (size_t)(id - 1) * 0x3F0 : nullptr;
             const int kind = other && !unseen(other) ? fn_80044FEC(other) : 0;
-            const bool counts = units && (kind == 2 || kind == 6);
+            const bool counts = kind == 2 || (units && kind == 6);
             if (!counts && !fn_80067D74((signed char)x, (signed char)y)) continue;
             const float z = fn_801146A8(lbl_803EC898, x, y, 0);
             float u, t;
@@ -202,8 +205,8 @@ void around(const uint8_t* unit, float W, bool units, std::vector<Seen>& v) {
 }
 int hidden(const std::vector<Seen>& v, float X, float Y, float w, float h, float W) {
     int n = 0;
-    /* the game's windows top left: the terrain, below it the goal and the turn */
-    if ((X < W * 0.34f && Y < 88) || (X < W * 0.2f && Y < 176)) n += 300;
+    /* the game's windows: the terrain, below it the goal and the turn; what is being done, top right */
+    if ((X < W * 0.34f && Y < 88) || (X < W * 0.2f && Y < 176) || (X + w > W * 0.7f && Y < 76)) n += 300;
     for (const Seen& s : v) {
         const float m = s.unit ? 6.f : 0.f;   /* a unit is wider than its middle */
         if (s.x >= X - m && s.x < X + w + m && s.y >= Y - m && s.y < Y + h + m) n += s.unit ? 1000 : 4;
@@ -308,31 +311,51 @@ void fe10_unitmenu_look(void) {
 }
 void fe10_unitmenu_frame(void) { gNow++; }
 
-void fe10_unitmenu_draw(int over, int click) {
+/* the list, drawn by the game's own code, in its picture (608 wide) */
+void fe10_unitmenu_paint(void) {
     if (!fe10_unitmenu_shown()) return;
-    using namespace fe10ui;
-    const float h = (float)gList.size() * kRow + 2 * kTop;
-    float x, y;
+    const int n = (int)gList.size();
+    const float h = (float)n * kRow + kTop;
     static Spot spot;
     static const uint8_t* unit;
-    static int since;
+    static int since, opened;
     const bool fresh = unit != gUnit || gNow - since > 2;
     unit = gUnit, since = gNow;
-    if (!place(gUnit, width(), kW, h, true, fresh, spot, x, y)) return;
-    window(x, y, x + kW, y + h, 0.6f);
-    fe10_hud_zone(1000, x, y, x + kW, y + h);   /* the window's edge: not the map below it */
-    float ry = y + kTop;
-    for (const Entry& e : gList) {
+    if (fresh) opened = gNow;
+    float x, y;
+    if (!place(gUnit, 608, kW, h, true, fresh, spot, x, y)) return;
+    gShownX = x, gShownY = y, gShownAt = gNow;
+    std::vector<const char*> names;
+    std::vector<void*> items;
+    std::vector<uint8_t> states;
+    int over = -1;
+    for (int i = 0; i < n; i++) {
+        const Entry& e = gList[i];
+        names.push_back(e.name.c_str());
+        items.push_back(e.index == kMove ? nullptr : entryAt(e.index));
+        states.push_back(e.on ? 0 : 2);
+        if (gOverId == 1001 + e.index) over = i;
+    }
+    const uint32_t vt = word(lbl_803CAA20, 4);
+    const int d = fe10_vcall_vt<int>(lbl_803CAA20, vt, 0x68) + 1;   /* frames the game's takes to open */
+    fe10_unitlist_paint((int)std::lround(x), (int)std::lround(y), (int)kW, (int)h, fe10_vcall_vt<float>(lbl_803CAA20, vt, 0x70),
+                        std::min(1.f, (float)(gNow - opened + 1) / (float)d), n, names.data(), items.data(), states.data(), over);
+}
+
+void fe10_unitmenu_draw(int over, int click) {
+    using namespace fe10ui;
+    gOverId = over;
+    if (!fe10_unitmenu_shown() || gNow - gShownAt > 2) return;
+    const float k = width() / 608, x0 = gShownX * k, x1 = (gShownX + kW) * k, top = gShownY + kTop - 4;   /* the letters stand high in their row */
+    fe10_hud_zone(1000, x0, gShownY, x1, gShownY + (float)gList.size() * kRow + 32);   /* the window's edge: not the map below it */
+    for (size_t i = 0; i < gList.size(); i++) {
+        const Entry& e = gList[i];
         const int id = 1001 + e.index;
-        fe10_hud_zone(id, x, ry, x + kW, ry + kRow);
-        if (over == id && e.on) bar(x + 6, ry, x + kW - 6, ry + kRow, rgba(200, 40, 30, 200));
-        text(x + (kW - textW(e.name, kSc)) * 0.5f, ry + (kRow - lineH(kSc)) * 0.5f, kSc, e.name, e.on ? kWhite : kGrey);
-        if (click == id) {
-            if (e.index == kMove) gMove = true, gMoveSecond = (int8_t)lbl_803CA870[0x16], sound("SFX_SYS_SELECT1");
-            else if (e.on) gPick = e.index;
-            else sound("SFX_SYS_ERROR1");
-        }
-        ry += kRow;
+        fe10_hud_zone(id, x0, top + (float)i * kRow, x1, top + (float)(i + 1) * kRow);
+        if (click != id) continue;
+        if (e.index == kMove) gMove = true, gMoveSecond = (int8_t)lbl_803CA870[0x16], sound("SFX_SYS_SELECT1");
+        else if (e.on) gPick = e.index;
+        else sound("SFX_SYS_ERROR1");
     }
 }
 

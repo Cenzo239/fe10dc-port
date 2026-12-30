@@ -295,7 +295,8 @@ void fn_800712E8(int x, int y, int f) {
     {
         extern f32* fn_8007E4C4(f32*);
         extern void fe10_mouse_hand(int x, int y, const float* m60);
-        fe10_mouse_hand(x, y, fn_8007E4C4(0));
+        extern int fe10_mouse_hand_off;
+        if (!fe10_mouse_hand_off) fe10_mouse_hand(x, y, fn_8007E4C4(0));
     }
 #endif
     /*P*/

@@ -35,6 +35,7 @@ void fe10_hud_frame(int drawUi);              /* hud.cpp: every frame (mods.cpp)
 /* unitmenu.cpp */
 void fe10_unitmenu_frame(void);               /* every frame */
 void fe10_unitmenu_draw(int over, int click); /* the button (id) under the pointer / clicked */
+void fe10_unitmenu_paint(void);               /* rF fn_801912E0: the list, drawn by the game */
 int fe10_unitmenu_shown(void);
 int fe10_unitmenu_window(void);               /* a menu window of the game is there */
 int fe10_unitmenu_moving(void);               /* a unit chooses where to go */
