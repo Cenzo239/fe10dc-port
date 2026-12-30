@@ -968,6 +968,7 @@ void fe10_input_event(const void* ev) {
             break;
         }
         if (down && imguiWantsMouse()) return;
+        if (down) gMouseLeads = true;   /* also for a click where the pointer rests */
         if (b == SDL_BUTTON_LEFT && !menu) {   /* mouse.cpp: point at a tile or menu entry first */
             int ww = 0, wh = 0;
             if (SDL_Window* w = SDL_GetWindowFromID(e->button.windowID)) SDL_GetWindowSize(w, &ww, &wh);
@@ -976,7 +977,6 @@ void fe10_input_event(const void* ev) {
                 return;
             }
         }
-        if (down) gMouseLeads = true;
         if (b == SDL_BUTTON_MIDDLE && !menu) {   /* on the map: a drag, or the binding's when it is let go */
             int ww = 0, wh = 0;
             if (SDL_Window* w = SDL_GetWindowFromID(e->button.windowID)) SDL_GetWindowSize(w, &ww, &wh);
