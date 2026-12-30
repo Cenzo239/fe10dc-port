@@ -54,6 +54,10 @@ static inline BOOL lit(Tab* o, Ctx* c) {
     }
     return r;
 }
+#if TARGET_PC
+extern "C" void fe10_mouse_tabs(const void* o, int n, int sel, const float* m60);
+extern "C" f32* fn_8007E4C4(f32*);
+#endif
 extern "C" void fn_80204EB4(Tab* o, Ctx* c) {
     f32 x, y;
     int i;
@@ -63,6 +67,9 @@ extern "C" void fn_80204EB4(Tab* o, Ctx* c) {
     int ty;
     const char* s;
     o->v18(c);
+#if TARGET_PC   /* a click on a kind (port/rvl-extra/mouse.cpp) */
+    if (lit(o, c)) fe10_mouse_tabs(o, 8, o->sel, fn_8007E4C4(0));
+#endif
     x = 0.0f;
     y = x;
     for (i = 0; i < 8; i++) {
