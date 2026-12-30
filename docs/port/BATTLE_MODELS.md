@@ -541,3 +541,8 @@ After the Path of Radiance port; code and method: `port/rvl-extra/bmlight.cpp`.
   got before ("even", x0.8 to x1.1): on six maps the figures now have 89 to 109 % of their brightness
   without this option (97 to 122 % before). Costs about 0.6 ms of a frame with 100 units and MSAA 4x
   together with the shadows (6.9 -> 7.5 ms on an Apple Silicon Mac).
+* `map.battle_models_outline` (default off, "Dark outline"): the game darkens a band round every unit, map
+  models too (`fn_800F3984` on the map, `fn_800AA360` in menus: the units' alpha compared with itself,
+  moved by half a pixel of the 608 x 448 picture). In a sharp picture the band is several pixels wide and
+  looks like a dirty shadow beside the figure. Without the battle models it is always drawn, as in the
+  original game.

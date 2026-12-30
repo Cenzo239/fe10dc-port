@@ -428,6 +428,10 @@ void fn_800F3900(void) {
 }
 
 void fn_800F3984(void) {
+#if TARGET_PC /* mods: no dark outline round the battle models (port/rvl-extra/battlemodels.cpp) */
+    int fe10_bm_outline(void);
+    if (!fe10_bm_outline()) return;
+#endif
     fn_801764F8(0, 0, 0x260, 0x1C0, lbl_804CB734);
     fn_8017659C(0.0f, 0, 0, 0x260, 0x1C0, lbl_804CB743, &lbl_804CB744, lbl_804CB734);
 }

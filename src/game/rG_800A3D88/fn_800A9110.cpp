@@ -41,6 +41,7 @@ FE10_PROTO p32ret fn_80020E74(void);
 int fn_80020E74();
 #endif
 #if TARGET_PC
+int fe10_bm_outline(void);
 FE10_PROTO void fn_801764F8(int, int, int, int, p32arg);
 #else
 void fn_801764F8(int, int, int, int, int);
@@ -279,6 +280,9 @@ void fn_800AA2BC(Duo* d, Chan* c) {
 
 void fn_800AA360(u8 a) {
     u8 col[4];
+#if TARGET_PC /* mods: no dark outline round the battle models (port/rvl-extra/battlemodels.cpp) */
+    if (!fe10_bm_outline()) return;
+#endif
     if (fn_8017DA30(0, 0x80) == 0) {
         col[0] = a;
         col[1] = a;
