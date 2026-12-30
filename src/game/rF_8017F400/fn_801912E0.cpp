@@ -27,6 +27,7 @@ extern int fn_80290DDC(char*, const char*, ...);
 #if TARGET_PC
 const char* fe10_input_status_glyph(void);
 int fe10_hud_no_help(void);
+void fe10_unitmenu_paint(void);
 #endif
 extern void* fn_80083B84(void*);
 extern void* fn_80085708(const char*);
@@ -42,6 +43,9 @@ static inline const char* N(int i) {
 }
 #pragma pool_strings on
 void fn_801912E0(CI* d) {
+#if TARGET_PC
+    fe10_unitmenu_paint();   /* the unit's commands beside it (port/rvl-extra/unitmenu.cpp) */
+#endif
     u32* st = fn_80060728(lbl_803CAB38);
     const char* a = fn_800CEB4C();
     const char* b = fn_800CEC24();

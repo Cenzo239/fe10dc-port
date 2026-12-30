@@ -272,6 +272,57 @@ void fn_80069B0C(void) {
     fn_8007E174(0, 0x13);
     fn_8007E164();
 }
+#if TARGET_PC   /* port/rvl-extra/unitmenu.cpp: a list that looks like the unit menu (fn_80069838, fn_80069140, fn_800699DC),
+                   n rows of 32 from y 20, over: the row under the mouse or -1, t: how far it is open */
+extern f32 fn_8007E734(void);
+extern void fn_8007E740(f32);
+extern void fn_8007E7F4(void);
+extern int fe10_mouse_hand_off;
+void fe10_unitlist_paint(int x, int y, int w, int h, f32 z, f32 t, int n, const char* const* names, void* const* items, const u8* states, int over) {
+    static int barY = -1;
+    const f32 s = fn_8017F68C(5, 0.0f, 1.0f, t, 1.0f);
+    fn_8007E154();
+    fn_8007E5C0(x, y, z, w / 2, h / 2, s, s, 0.0f);
+    fn_8007E7DC(255.99f * t);
+    fn_8007E164();
+    fn_8006E610(0, 0, w, h + 0xC, 0, 0);
+    const int to = over * 32 + 20;
+    barY = over < 0 ? -1 : barY < 0 ? to : (barY + to) / 2;
+    if (barY >= 0) {
+        fn_8007E154();
+        fn_8007E720(-0.1f);
+        fn_8007E164();
+        fn_80072ACC(w >> 1, barY + (fn_800CB0FC(-1, 1.0f) >> 1), (int)(0.9f * w), 0x18, 0x19, 0x4B, 1);
+        fn_8007E154();
+        fn_8007E720(0.1f);
+        fn_8007E164();
+    }
+    const f32 z0 = fn_8007E734();
+    for (int i = 0; i < n; i++) {
+        fn_80069B0C();
+        fn_800800D4(5);
+        fn_80080330((w - fn_800CA3DC((char*)names[i], -1, 1.0f)) / 2, i * 32 + 20);
+        WItem it = {};
+        it.st = states[i];
+        if (items[i]) ((DrawA*)items[i])->v54((Widget*)&it);   /* grey, or the entry's own colour */
+        fn_80080C24((char*)names[i]);
+        fn_80080308();
+        fn_8007E740(z0);
+    }
+    if (barY >= 0) {
+        fn_8007E154();
+        fn_8007E720(-2.0f);
+        fn_8007E164();
+        fe10_mouse_hand_off = 1;   /* not one the mouse leads */
+        fn_800712E8(0, barY, 1);
+        fe10_mouse_hand_off = 0;
+    }
+    fn_8007E7F4();
+    fn_8007E154();
+    fn_8007E7DC(0xFF);
+    fn_8007E164();
+}
+#endif
 
 void fn_80069B44(void) {
     lbl_803CAB38[0x92C] = 0xF;
