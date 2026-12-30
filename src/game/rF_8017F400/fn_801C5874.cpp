@@ -446,6 +446,9 @@ static inline u8 RngQ(void** ls, void* bs) { if (*(u32*)ls != 0) return fn_80110
 static inline u8 RngP(void** ls, void* bs) { if (*ls != 0) return fn_801107C0(*ls, bs); return 0; }
 static inline u8 RngQ(void** ls, void* bs) { if (*ls != 0) return fn_801107A0(*ls, bs); return 0; }
 #endif
+#if TARGET_PC   /* port/rvl-extra/stathelp.cpp */
+extern void fe10_biorhythm_line(void* unit, f32 x, f32 y);
+#endif
 void fn_801C5874(u8* d) {
 static int cnt;
 /*P*/
@@ -499,6 +502,9 @@ if (cnt == 30) cnt = 0; else cnt++;
     else { col = 1; strcpy(buf, "MD_BIO_NORMAL"); }
     m = fn_800D0864(buf);
     fn_800CB3A8(1.0f, 0.0f, 45.0f + bx - 0.5f * fn_800CA3DC(fn_800D0864(buf), -1, 1.0f), by, col, 1, 0, m);
+#if TARGET_PC   /* what it gives, between the state and the curve */
+    fe10_biorhythm_line(u, 441.0f + x, 24.0f + by);
+#endif
     SetScale(1.0f);
     gx = 321.0f + x;
     k = 40.0f;

@@ -208,6 +208,9 @@ void fn_801BD2EC(int col, u8 alpha, int tile, u32 fl, f32 x, f32 y, f32 w, f32 h
 
 /* ---- from rF_8017F400/wip/fn_801BCB08.cpp ---- */
 extern "C" {
+#if TARGET_PC   /* port/rvl-extra/stathelp.cpp: the help is about this unit */
+void fe10_stathelp_unit(void* unit);
+#endif
 
 
 void fn_801C63F0(BData* d, BLink* e) {
@@ -240,7 +243,13 @@ void fn_801C63F0(BData* d, BLink* e) {
         fn_801A1DCC(lbl_8041EB20, fn_80118F68(*(void**)(d->unit + 0xF0)), e2->x, e2->y);
 #endif
     } else {
+#if TARGET_PC
+        fe10_stathelp_unit(d->unit);
+#endif
         fn_801A1DCC(lbl_8041EB20, e->help, e->x, e->y);
+#if TARGET_PC
+        fe10_stathelp_unit(0);
+#endif
     }
 }
 }

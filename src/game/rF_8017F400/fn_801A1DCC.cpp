@@ -20,6 +20,9 @@ struct Sys { u8 pad[0x1BC8]; s8 lang; };
 extern Sys* fn_8024BC94(void);
 struct U4 { u8 p[4]; u32 x4; };
 extern U4* fn_801116B8(TEnt*);
+#if TARGET_PC   /* port/rvl-extra/stathelp.cpp: the status screen's help in the unit's own numbers, null = the game's */
+extern const char* fe10_stathelp_text(const char* id);
+#endif
 
 void fn_801A1DCC(TIp* p, const char* s, f32 x, f32 y) {
     f32 xx, yy, w, h;
@@ -29,6 +32,11 @@ void fn_801A1DCC(TIp* p, const char* s, f32 x, f32 y) {
     p->xEC = x;
     p->xF0 = y;
     p->xC8 = 0;
+#if TARGET_PC
+    const char* own = fe10_stathelp_text(s);
+    if (own) fn_801A2268(p, own);
+    else
+#endif
     if (s) fn_801A2268(p, fn_800D0864(s));
     else p->x4 = 0;
     w = (f32)(p->xD4 + 0x1E);

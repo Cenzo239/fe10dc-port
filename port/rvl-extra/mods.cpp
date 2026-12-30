@@ -37,6 +37,7 @@
    hd and original (A/B comparison). */
 #include "fe10/hdmovie.h"
 #include "fe10/mods.h"
+#include "fe10/stathelp.h"
 #include "fe10/setup.h"
 #include "fe10/update.h"
 #include "fe10/input.h"
@@ -1184,6 +1185,7 @@ static void rowBluray(GRows& r) {
 
 /* the port's own switches: first rows of the Mods page (the danger zone is at its end) */
 static void rowsPort(GRows& r) {
+    fe10_rows_info(r);
     r.push_back(grow_toggle("Hidden items", "map.hidden_items",
                             "Marks tiles with buried treasure with a soft golden glow. Spoiler: shows every hidden item.", 1));
     r.push_back(grow_toggle("Always find treasure", "map.treasure_sure",
