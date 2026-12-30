@@ -168,6 +168,10 @@ void fn_8004046C(Win* self, Ctx* c)
     if (t == 0) return;
     if (fn_800CFB0C(t) == 0) return;
     fn_8010301C(fn_800CFB0C(t), lbl_803CA870.unit, 8, 0, 0);
+#if TARGET_PC   /* the weapon in hand does not reach it: another (port/rvl-extra/forecast.cpp) */
+    extern void fe10_forecast_foe(const void* choice, const void* proc);
+    fe10_forecast_foe(self, c);
+#endif
     u = lbl_803CA870.unit;
     fn_80026C44(&lbl_803C8E80, u, fn_800CFB0C(t));
     fn_80026E64(&lbl_803C8E80, self->item());

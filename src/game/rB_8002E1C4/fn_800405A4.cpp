@@ -52,6 +52,10 @@ void fn_800405A4(Win* self, Ctx* c)
     if (c->x40 == 0) return;
     if (fn_800CFB0C(c->x40) == 0) return;
     self->getPos(&x, &y, &col);
+#if TARGET_PC   /* port/rvl-extra/forecast.cpp */
+    extern void fe10_forecast_shown(const void* proc, int x, int y, int alpha);
+    fe10_forecast_shown(c, x, y, col);
+#endif
     fn_8003DD6C(lbl_803CA7C0, fn_800CFB0C(c->x40), x, y, col);
 }
 }

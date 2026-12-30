@@ -58,6 +58,10 @@ extern "C" int fn_80050248(void) {
 #if TARGET_PC
 /* port/rvl-extra/unitmenu.cpp: is there a weapon for the enemy on (x, y) where the unit stands? The items are tried
    as above; the list of targets is left changed */
+extern "C" int fe10_weapon_can(void* unit, int i) {   /* port/rvl-extra/forecast.cpp */
+    ItemSlot* s = cmdItem(i);
+    return s && s->data && (fn_801116B8(s)->flags4 & 1) && !(fn_801116B8(s)->flags4 & 0x10) && fn_8012BA20(lbl_803CA870.unit, s->data);
+}
 extern "C" int fe10_unit_reaches(int x, int y) {
     for (int i = 0; i < 7; i++) {
         ItemSlot* s = cmdItem(i);

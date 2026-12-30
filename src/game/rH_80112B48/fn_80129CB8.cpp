@@ -89,6 +89,9 @@ static inline BOOL ItemB(Unit* u, Item* it) {
     return fn_8012ADC8(u, it) != 0;
 }
 
+#if TARGET_PC   /* port/rvl-extra/forecast.cpp */
+int fe10_weapon_fixed(void* u) { return fn_8011B77C(((Unit*)u)->skills, lbl_804CA4E8) != 0; }
+#endif
 Inv* fn_80129CB8(Unit* u, int idx) {
         Inv* it;
     Inv* base;

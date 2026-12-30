@@ -289,7 +289,9 @@ void fn_800D4FAC(MenuProc* p) {
 #endif
 #if TARGET_PC   /* a command clicked beside the unit (port/rvl-extra/unitmenu.cpp) */
         extern int fe10_menu_auto(void* menu);
-        const int chosen = fe10_menu_auto(p);
+        extern int fe10_forecast_auto(void* menu);   /* the weapon menu that is skipped (forecast.cpp) */
+        const int weapon = fe10_forecast_auto(p);
+        const int chosen = weapon ? weapon : fe10_menu_auto(p);
         if (chosen == 1) r = Cur(p)->item->v30(p, Cur(p));
         else if (chosen == 2) r = p->def->v20(p, Cur(p));
         else {
