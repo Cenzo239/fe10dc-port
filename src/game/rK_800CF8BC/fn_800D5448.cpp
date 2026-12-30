@@ -102,6 +102,8 @@ p->h = MenuH(m, p->n);
     {
         extern void fe10_menu_opened(void* menu);
         fe10_menu_opened(p);
+        extern void fe10_forecast_menu(void* menu);   /* the weapon menu: port/rvl-extra/forecast.cpp */
+        fe10_forecast_menu(p);
     }
 #endif
 #if TARGET_PC   /* FE10_BOT (port/rvl-extra/bot.cpp) reads the entries of the menu just opened */

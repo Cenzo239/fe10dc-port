@@ -48,6 +48,15 @@ void fe10_menu_opened(void* menu);            /* rK fn_800D5448 */
 void fe10_menu_drawn(void* menu);             /* rK fn_800D45A8, before it is drawn */
 int fe10_menu_auto(void* menu);               /* rK fn_800D4FAC: 1 choose the entry the cursor is on, 2 go back */
 void* fe10_unit_target(void* list, void* first); /* rK fn_800D042C: the entry the target choice starts on */
+/* forecast.cpp, the weapon choice in the battle forecast */
+void fe10_forecast_draw(int over, int click); /* hud.cpp, every frame */
+void fe10_forecast_menu(void* menu);          /* rK fn_800D5448 */
+int fe10_forecast_auto(void* menu);           /* rK fn_800D4FAC: 1 choose the entry the cursor is on, 2 go back */
+void fe10_forecast_targets(void);             /* rB fn_8003F6BC, the targets are in the list */
+void fe10_forecast_foe(const void* choice, const void* proc);   /* rB fn_8004046C, before the forecast is worked out */
+int fe10_forecast_input(const void* choice, const void* proc);  /* rK fn_800D025C; 1: work it out again */
+void fe10_forecast_end(const void* choice, int result);         /* ... 5 chosen, 9 back */
+void fe10_forecast_shown(const void* proc, int x, int y, int alpha);   /* rB fn_800405A4 */
 int fe10_unit_reaches(int x, int y);          /* rC fn_8004FFF8.cpp: the selected unit has a weapon for the enemy there */
 }
 #endif

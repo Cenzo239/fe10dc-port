@@ -198,6 +198,7 @@ extern "C" void fe10_hud_frame(int drawUi) {
             fe10_unitmenu_draw(gOver, gClicked);
             if (fe10_setting_bool("input.buttons", 1)) map();
         }
+        fe10_forecast_draw(gOver, gClicked);
         battle(mouse && fe10_setting_bool("input.buttons", 1));
     }
     fe10_mouse_zones(gRects.data(), gIds.data(), (int)gIds.size());

@@ -411,12 +411,22 @@ void fn_800D025C(MapSelProc* p) {
         p->menu->v28(p);
     } else {
         p->menu->v24(p);
+#if TARGET_PC   /* another weapon in the forecast (port/rvl-extra/forecast.cpp) */
+        {
+            extern int fe10_forecast_input(const void* choice, const void* proc);
+            if (fe10_forecast_input(p->menu, p)) p->menu->v1C(p);
+        }
+#endif
         p->menu->v28(p);
         if (lbl_804CB5B8->v48() & 0x400) {
             r = p->menu->v14(p);
         } else if (lbl_804CB5B8->v48() & 0x800) {
             r = p->menu->v18(p);
         }
+#if TARGET_PC
+        extern void fe10_forecast_end(const void* choice, int result);
+        fe10_forecast_end(p->menu, r);
+#endif
     }
     lbl_804CB728 = r;
     if (r & 4) {
