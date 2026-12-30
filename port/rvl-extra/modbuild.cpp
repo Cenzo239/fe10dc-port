@@ -561,6 +561,9 @@ void start() {
         files = discDir().string();
         for (auto& s : gSteps) {
             if (!s.want) continue;
+            if (!strcmp(s.id, "font"))   /* the phase banners: text_labels/labels.json names its files */
+                what.insert(what.end(), {"yme/EID_PHASEENEMY_E.cmp", "yme/EID_PHASEOTHER_E.cmp",
+                                         "yme/EID_PHASEPARTNER_E.cmp", "yme/EID_PHASEPLAYER_E.cmp"});
             if (!strcmp(s.id, "props")) what.insert(what.end(), {"zmap", "zbg"});
             if (!strcmp(s.id, "models")) what.insert(what.end(), {"ymu", "zu", "FE10Anim.cms", "FE10Battle.cms", "FE10Data.cms"});
             if (!strcmp(s.id, "movies")) what.push_back("Movie");
