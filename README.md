@@ -86,7 +86,7 @@ for the port's own controls.
 | Right stick | Right stick | turn and tilt the camera |
 | Menu | Options | conditions, skip |
 | View (Select) | Create / Share | **mod menu** |
-| LB / RT / R3 | L1 / R2 / R3 | turbo / danger zone / rewind |
+| LB / RT / R3 | L1 / R2 / R3 | danger zone / turbo / rewind |
 
 In the battle forecast LB and RB (L1 and R1) change the weapon. Nintendo controllers work the same by their
 labels. **Controls > Controller layout** brings back the Wii Remote's layout; if you had changed controller

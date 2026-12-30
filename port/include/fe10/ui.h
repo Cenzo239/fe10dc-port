@@ -66,7 +66,6 @@ int fe10_forecast_auto(void* menu);           /* rK fn_800D4FAC: 1 choose the en
 void fe10_forecast_targets(void);             /* rB fn_8003F6BC, the targets are in the list */
 void fe10_forecast_foe(const void* choice, const void* proc);   /* rB fn_8004046C, before the forecast is worked out */
 int fe10_forecast_action(int next);     /* FE10_ACT_*: the control for the next or the previous weapon */
-int fe10_forecast_offers(void);         /* any thread: another weapon can be chosen now */
 int fe10_forecast_input(const void* choice, const void* proc);  /* rK fn_800D025C; 1: work it out again */
 void fe10_forecast_end(const void* choice, int result);         /* ... 5 chosen, 9 back */
 void fe10_forecast_shown(const void* proc, int x, int y, int alpha);   /* rB fn_800405A4 */

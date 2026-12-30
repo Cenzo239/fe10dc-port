@@ -149,8 +149,8 @@ help bars (row 1 of `window/icon.cms`, `#P020`...), its own texts of tutorials a
 | L | cam_mode | LT | L2 | R3 |
 | Start | plus | Menu | Options | the same |
 | - | menu | View | Create | View + Menu held |
-| - | turbo; previous weapon in the forecast | LB | L1 | RB; Y |
-| - | wii_b (danger zone) | RT | R2 | Y |
+| - | wii_b (danger zone); previous weapon in the forecast | LB | L1 | Y |
+| - | turbo | RT | R2 | RB |
 | - | rewind | R3 | R3 | LB |
 
 Settings from before (no `pad_layout = 2`): controller lines that are all the old defaults become the new

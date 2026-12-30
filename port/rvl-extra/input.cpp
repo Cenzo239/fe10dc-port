@@ -72,7 +72,6 @@
 #include <vector>
 
 extern "C" void fe10_os_set_turbo(float factor);   /* os_rvl.cpp */
-extern "C" int fe10_forecast_offers(void);         /* forecast.cpp: another weapon can be chosen now */
 extern "C" int fe10_filemenu_active(void);         /* rF fn_801945C0.cpp: title file menu shown */
 
 namespace {
@@ -103,12 +102,12 @@ const ActionInfo kActs[FE10_ACT_COUNT] = {
      "Closes menus and goes back. Held on the map: the cursor moves faster."},
     {"wii_a", "Map menu", "M, Mouse X2", "rightshoulder", "Q", "M",
      "Opens the map menu.", "west"},
-    {"wii_b", "Danger zone", "V", "righttrigger", "E", "V",
+    {"wii_b", "Danger zone", "V", "leftshoulder", "E", "V",
      "Shows on the map where enemies can attack.", "north"},
     {"plus", "Start / skip", "P", "start", "P", "P", "Skips scenes and movies; on the map it shows the conditions."},
     {"minus", "Minus / GameCube R", "3", "", "M", "3",
      "The game has no use for it on the map. In the file menu it opens this menu.", "back"},
-    {"turbo", "Turbo", "F", "leftshoulder", "Tab", "Tab",
+    {"turbo", "Turbo", "F", "righttrigger", "Tab", "Tab",
      "Speeds the game up (page Speed).", "rightshoulder"},
     {"menu", "Mod menu", "F1", "back, guide", "F1", "F1",
      "Opens and closes this menu.", "guide, back+start"},
@@ -681,16 +680,14 @@ void evaluate() {
         case FE10_ACT_NEXT_UNIT:
             if (rise && !menu && !fe10_rewind_overlay_open() && !gCube) gNextUnitReq++;   /* else the game's own X */
             break;
-        case FE10_ACT_TURBO: {
-            const bool other = gCube && gLastDev == DEV_PAD && fe10_forecast_offers();   /* the weapon in the forecast */
+        case FE10_ACT_TURBO:
             if (gTurboToggleMode) {
-                if (rise && !menu && !other) gTurboToggled = !gTurboToggled;
+                if (rise && !menu) gTurboToggled = !gTurboToggled;
             } else {
-                gTurboToggled = h && !other;
+                gTurboToggled = h;
             }
             (void)fall;
             break;
-        }
         default: break;
         }
     }
