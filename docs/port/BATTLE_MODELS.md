@@ -457,6 +457,21 @@ either the map motion on the battle model or the battle motion. `tools/mods/batt
   ones, `weap.py` other weapon types (115 form/weapon pairs), `play.sh` real map (1-6: walk, attack, enemy phase, unequip).
 - Before a release: run `mod_versions.py write` with the Python of the release package (models version 3).
 
+## Scenes without a weapon (2026-12-30)
+
+The map models carry their weapons as nodes (`_sw_`, `_ax_`, ..); `fn_800F5090` hides those that are not in use. The mod
+hangs a weapon model into the hand instead, which has to disappear when the original shows none:
+
+- script command `UnitSetHand` (unit flag 0x800): 2-3, 3-10, 4-E-1 (Ike lifts Micaiah);
+- script command `UnitSetAnim` with a motion set whose weapon the map model lacks, bare hands (0) above all: 3-E, 4-E-2,
+  4-E-4;
+- motions that hide the node themselves (type 0 block), mostly the scenes' own `evt<n>`. `hiddenWeapons` reads this from
+  the original motion and keeps it in two unused header bytes of the replacement (+0xA/+0xB, zero in every file).
+  Tomes are no part of the map models: hidden in `evt<n>` only.
+
+In the first two cases the unit also takes its unarmed stance (`bat_stand_no`, `bat_move_no`). Fights keep their weapon.
+Most scenes show the weapons in the original as well (for example the talk at the start of 1-1): nothing changes there.
+
 ## Attacks on the map (2026-12-26)
 
 Every form was filmed walking to an enemy and attacking it in the running game, original and mod (see

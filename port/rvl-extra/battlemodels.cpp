@@ -272,6 +272,59 @@ bool readHost(const std::string& path, Bytes& out) {
     return ok;
 }
 
+/* The map models carry their weapons as nodes (_sw_, _ax_, ...). Scenes hide them: by the motion set, by the script
+   command UnitSetHand, or inside the motion itself (type 0 block = node visibility). A battle model has none of
+   these nodes; the weapon in its hand has to follow. Motion sets: 1 sword .. 8 fangs (rE fn_800F5090). */
+const char* const kWeaponNodes[] = {"", "_sw_", "_sp_", "_ja_", "_ax_", "_ha_", "_bw_", "_rd_", "_bg_"};
+struct WeaponNodes { int node[9]; unsigned mask; };   /* index in the map skeleton, -1 none; bit per set */
+std::map<std::string, unsigned> gWeaponMask;   /* map model folder (plan key) -> mask */
+WeaponNodes weaponNodes(const std::vector<PackFile>& pack) {
+    WeaponNodes r;
+    r.mask = 0;
+    for (int& n : r.node) n = -1;
+    for (const PackFile& f : pack) {
+        if (f.name != "skeleton.g" || f.data.size() < 16) continue;
+        const Bytes& d = f.data;
+        uint32_t str = be32(&d[4]), n = be32(&d[8]), at = be32(&d[12]);
+        for (uint32_t i = 0; i < n && at + (size_t)(i + 1) * 0xF4 <= d.size(); i++) {
+            size_t s = str + (size_t)be32(&d[at + i * 0xF4 + 0xF0]);
+            for (int w = 1; w < 9; w++)
+                if (s + 5 <= d.size() && r.node[w] < 0 && !memcmp(&d[s], kWeaponNodes[w], 5)) r.node[w] = (int)i, r.mask |= 1u << w;
+        }
+    }
+    return r;
+}
+/* weapon nodes this map motion hides from start to end (rA fn_8000DB10); bit 0: a scene's own motion (evt<n>) */
+unsigned hiddenWeapons(const WeaponNodes& wn, const std::string& name, const Bytes& b) {
+    /* fights keep their weapon: a unit without a motion of its own for the weapon falls back to the unarmed one */
+    unsigned out = !name.compare(0, 3, "evt") ? 1 : 0;
+    if (!out && name.compare(0, 5, "wait_") && name.compare(0, 5, "move_") && name.compare(0, 6, "twait_") &&
+        name.compare(0, 5, "walk_") && name.compare(0, 6, "guard_")) return 0;
+    if (b.size() < 0x30 || !b[8]) return out;
+    auto be16 = [&](size_t o) { return o + 2 <= b.size() ? (unsigned)(b[o] << 8 | b[o + 1]) : 0; };
+    size_t node = be32(&b[0]);
+    for (int guard = 0; node && node + 12 <= b.size() && guard < 64; guard++, node = be32(&b[node + 8])) {
+        if (be32(&b[node]) != 0) continue;
+        size_t blk = be32(&b[node + 4]);
+        for (unsigned i = 0, n = be16(blk); i < n; i++) {
+            unsigned rel = be16(blk + 8 + 2 * i);
+            if (rel == 0xFFFF) continue;
+            size_t o = blk + rel;   /* u16 count, u16 node, {u16 frame, s16 visible}[count] */
+            unsigned keys = be16(o), id = be16(o + 2);
+            bool gone = keys > 0;
+            for (unsigned k = 0; k < keys; k++) gone &= be16(o + 6 + 4 * k) == 0;
+            for (int w = 1; gone && w < 9; w++)
+                if (wn.node[w] == (int)id) out |= 1u << w;
+        }
+        break;
+    }
+    return out;
+}
+/* kept in the motion's header: +9..+0xB are zero in every file and unused by the game */
+void markHidden(Bytes& ga, unsigned mask) {
+    if (ga.size() >= 0x30) ga[0xA] = (uint8_t)(mask >> 8), ga[0xB] = (uint8_t)mask;
+}
+
 /* replacement for one file of the map model folder (the same name inside a pack) */
 bool replaceData(const Battle& b, const std::string& name, Bytes& out) {
     if (name == "body.gs") out = b.body;
@@ -284,12 +337,14 @@ bool replaceData(const Battle& b, const std::string& name, Bytes& out) {
     } else return false;
     return true;
 }
-bool rebuildPack(const Battle& b, const Bytes& in, Bytes& out) {
+bool rebuildPack(const Battle& b, const WeaponNodes& wn, const Bytes& in, Bytes& out) {
     std::vector<PackFile> files;
     if (!packRead(in, files)) return false;
     for (PackFile& f : files) {
         Bytes r;
-        if (replaceData(b, f.name, r)) f.data = std::move(r);
+        if (!replaceData(b, f.name, r)) continue;
+        if (endsWith(f.name, ".ga")) markHidden(r, hiddenWeapons(wn, f.name, f.data));
+        f.data = std::move(r);
     }
     out = packWrite(files);
     return true;
@@ -416,6 +471,15 @@ void buildPlan(const std::string& key, Plan& pl) {
     }
     std::string dir = "/ymu/" + mapId;
     int n = 0, nm = 0;
+    WeaponNodes wn = weaponNodes({});
+    {
+        Bytes raw, pk;
+        std::vector<PackFile> files;
+        if (fe10_dvd_read_disc(dir + "/pack.cmp", raw) && lzDecode(raw, pk) && packRead(pk, files)) {
+            wn = weaponNodes(files);
+            gWeaponMask[key] = wn.mask;
+        }
+    }
     for (const std::string& name : fe10_dvd_list(dir)) {
         Bytes probe;
         if (endsWith(name, ".ga") && !gMotionDir.empty() && readHost(gMotionDir + "/" + key + "/" + name, probe)) nm++;
@@ -423,13 +487,15 @@ void buildPlan(const std::string& key, Plan& pl) {
         Bytes out;
         if (name == "pack.cmp" || endsWith(name, ".cmp")) {
             Bytes raw, pk, np;
-            if (!fe10_dvd_read_disc(path, raw) || !lzDecode(raw, pk) || !rebuildPack(b, pk, np)) continue;
+            if (!fe10_dvd_read_disc(path, raw) || !lzDecode(raw, pk) || !rebuildPack(b, wn, pk, np)) continue;
             out = lzStore(np);
         } else if (endsWith(name, ".pak")) {
             Bytes raw;
-            if (!fe10_dvd_read_disc(path, raw) || !rebuildPack(b, raw, out)) continue;
+            if (!fe10_dvd_read_disc(path, raw) || !rebuildPack(b, wn, raw, out)) continue;
         } else if (!replaceData(b, name, out)) {
             continue;
+        } else if (Bytes raw; endsWith(name, ".ga") && fe10_dvd_read_disc(path, raw)) {
+            markHidden(out, hiddenWeapons(wn, name, raw));
         }
         if (pl.only) fe10_dvd_add_virtual("/ymu/" + key + "/" + name, std::move(out));
         else fe10_dvd_replace(path, std::move(out));
@@ -561,13 +627,44 @@ extern "C" void fe10_bm_weapon_held(const void* m) {
     if (it != gHeld.end()) gHandKind = it->second.first, gHandRanged = it->second.second, gInFight = true;
     else gHandKind = -1;
 }
+/* A scene can take the weapon away: the script command UnitSetHand (hand = unit flag 0x800) or UnitSetAnim with a
+   motion set (set >= 0) whose weapon the map model does not have, bare hands above all. Asked right after the two
+   above: the unit then stands and walks like without a weapon. */
+static int gHandSet = -1;
+static bool gHandHidden;
+extern "C" void fe10_bm_weapon_hidden(int set, int hand) { gHandSet = gHandKind >= 0 ? -1 : set, gHandHidden = hand != 0; }
+/* the same for the weapon in the hand, as of the last rE fn_800F5090 (the original hides its nodes there) */
+struct Hand { int8_t set; bool hidden; };
+static std::map<const void*, Hand> gHands;
+extern "C" void fe10_bm_hand(const void* m, int set, int hand) { gHands[m] = Hand{(int8_t)set, hand != 0}; }
+static const char* mapModelName(const void* charData);
+static bool noWeaponOfSet(const char* name, int set) {   /* (gPlanMutex held) */
+    if (set <= 0) return true;
+    auto it = name ? gWeaponMask.find(name) : gWeaponMask.end();
+    return it != gWeaponMask.end() && !(it->second >> set & 1);
+}
+extern "C" int fe10_bm_hand_empty(const void* m, const void* charData, int forced, const void* anim) {
+    auto it = gHands.find(m);
+    if (it == gHands.end()) return 0;
+    const Hand h = it->second;
+    if (h.hidden) return 1;
+    if (forced && !gHeld.count(m)) {
+        std::lock_guard<std::mutex> g(gPlanMutex);
+        if (noWeaponOfSet(mapModelName(charData), h.set)) return 1;
+    }
+    /* the motion hides it (hiddenWeapons). Tomes are no part of the map models (set 0): not in a scene's own motions */
+    const uint8_t* ga = (const uint8_t*)anim;
+    return ga && h.set >= 0 && h.set < 9 && ((ga[0xA] << 8 | ga[0xB]) >> h.set & 1);
+}
 
 /* rE fn_800F0CBC, path of a motion file of a unit: standing and running of a unit with battle
    stances -> ymu/<key>/bat_stand_<w>.ga / bat_move_<w>.ga of the weapon in hand */
 extern "C" void fe10_bm_motion(char* path, const void* charData) {
-    int kind = gHandKind;
-    gHandKind = -1;   /* a forced motion set (event scenes) looks up no weapon: the map motion stays */
-    if (kind < 0 || gPlans.empty() || !path || strncmp(path, "ymu/", 4)) return;
+    int kind = gHandKind, set = gHandSet;
+    bool hidden = gHandHidden;
+    gHandKind = gHandSet = -1, gHandHidden = false;   /* a forced motion set (event scenes) looks up no weapon: the map motion stays */
+    if (hidden) kind = 0x13;
+    if ((kind < 0 && set < 0) || gPlans.empty() || !path || strncmp(path, "ymu/", 4)) return;
     const char* file = strrchr(path, '/') + 1;
     const char* what = !strncmp(file, "wait_", 5) ? "bat_stand_" : !strncmp(file, "move_", 5) ? "bat_move_"
         : !strncmp(file, "atk2", 4) || !strncmp(file, "mag2", 4) ? "bat_att2_"
@@ -577,6 +674,10 @@ extern "C" void fe10_bm_motion(char* path, const void* charData) {
     std::lock_guard<std::mutex> g(gPlanMutex);
     const char* name = mapModelName(charData);
     if (!name || !gScaled.count(name)) return;
+    if (kind < 0) {
+        if (!noWeaponOfSet(name, set)) return;
+        kind = 0x13;
+    }
     const std::set<std::string>& have = gPlans[name].stances;
     if (have.empty()) return;
     const char *w = "any", *alt = "any";

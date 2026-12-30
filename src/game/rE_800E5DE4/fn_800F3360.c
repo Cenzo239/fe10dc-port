@@ -499,6 +499,7 @@ void fn_800F3F28(MapUnit* m, s16 v) {
 #if TARGET_PC
 void fe10_bm_weapon_hold(const void* m, int on);   /* battlemodels.cpp */
 void fe10_bm_weapon_held(const void* m);
+void fe10_bm_weapon_hidden(int set, int hand);
 #endif
 void fn_800F3F30(MapUnit* m, s8 v) {
 #if TARGET_PC
@@ -682,6 +683,9 @@ int fn_800F43B0(MapUnit* m) {
     } else {
         r = fn_800F002C(fn_8012759C(m), 0);
     }
+#if TARGET_PC   /* mod: no weapon in this scene -> unarmed stance */
+    fe10_bm_weapon_hidden(m->unkD8, m->flags & 0x800);
+#endif
     return r;
 }
 

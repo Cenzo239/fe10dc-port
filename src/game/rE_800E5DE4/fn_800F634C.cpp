@@ -74,12 +74,18 @@ static inline void* Data(MapUnit* m) {
 }
 #if TARGET_PC
 void fe10_bm_weapon_held(const void* m);   /* battlemodels.cpp */
+void fe10_bm_weapon_hidden(int set, int hand);
 #endif
 static inline int Weapon(MapUnit* m) {
 #if TARGET_PC   /* mod: in a fight the set is fixed, no lookup */
-    if (m->unkD8 >= 0) fe10_bm_weapon_held(m);
-#endif
+    int w = m->unkD8;
+    if (w >= 0) fe10_bm_weapon_held(m);
+    else w = fn_800F002C(fn_8012759C(m), 0);
+    fe10_bm_weapon_hidden(m->unkD8, m->flags & 0x800);
+    return w;
+#else
     return m->unkD8 >= 0 ? m->unkD8 : fn_800F002C(fn_8012759C(m), 0);
+#endif
 }
 #pragma use_lmw_stmw on
 void fn_800F634C(MapUnit* m) {

@@ -170,6 +170,9 @@ void fn_800F7A98(MapUnit* m) {
 /* -1: no battle model; 1: weapon from settings.ini map.battle_models_weapons; 0: from the item */
 extern int fe10_battle_weapon(const void* charData, char* weapon, int wn, char* node, int nn, float* scale);
 extern float fe10_battle_weapon_unit_scale(const void* charData);
+/* 1: the original's map model shows no weapon now (anim = the .ga the unit plays) */
+extern int fe10_bm_hand_empty(const void* m, const void* charData, int forced, const void* anim);
+extern void* fn_80007F10(void*);
 extern void* fn_8023F1A4(const char*, int);
 extern FE10_PROTO void fn_8023F1A8(ptr32<const void>);
 extern void* fn_80006E1C();
@@ -199,6 +202,7 @@ typedef struct BMWeapon {
     int bow;                     /* bow joints BW002..BW007 on both models: copied (BMW_Bow) */
     void* apack; void* aobj;     /* xwp/arrow, drawn in the right hand while drawing the bow */
     int nArFlag, nRHand, nGrip;  /* unit nodes: _cam_ (arrow flag, battle_retarget.py), _r_hand_, BW001 */
+    int hidden;                  /* the scene shows the unit without its weapon */
     f32 shot[3][4]; int shotOk;  /* the arrow's matrix in the last frame in the hand: it flies from there */
 } BMWeapon;
 extern void* fn_8012759C(MapUnit*);       /* the unit's equipped item slot: +0 item data (32-bit) */
@@ -419,7 +423,7 @@ static BMWeapon* BMW_Get(MapUnit* m) {
     w->unit = m;   /* also marks "no weapon" / a failed load, so it is not retried every frame */
     w->item = item;
     w->obj = w->pack = w->aobj = w->apack = NULL;
-    w->bow = 0;
+    w->bow = w->hidden = 0;
     if (!name[0]) return NULL;
     if (BMW_Trace()) fprintf(stderr, "fe10: bmw unit %p: xwp/%s at %s, scale %.2f\n", (void*)m, name, node, sc);
     w->node = fn_80009BC8((void*)m->model, node);
@@ -514,7 +518,7 @@ extern "C" int fe10_bm_trail(void* arch, const char* name, float* a, float* b) {
         p = BMW_Node(arch, f), q = BMW_Node(arch, t);
         q.x += k * (q.x - p.x), q.y += k * (q.y - p.y), q.z += k * (q.z - p.z);
     } else {
-        if (!w->obj || !BMW_Plausible(*(u32*)((u8*)w->obj + 0x40))) return 0;
+        if (w->hidden || !w->obj || !BMW_Plausible(*(u32*)((u8*)w->obj + 0x40))) return 0;
         if (!strncmp(name, "bw", 2) && w->bow && w->nRHand >= 0 && w->nGrip >= 0) {
             Mtx34 m;
             if (BMW_ArrowFlag(w, arch) < 0.5f || !BMW_ArrowMtx(w, arch, &m)) return 0;
@@ -550,6 +554,8 @@ void fe10_bm_weapon_draw(MapUnit* m) {
     BMWeapon* w = BMW_Get(m);
     if (fe10_battle_model_active(fn_800F43F0(m))) fe10_bm_note(m, (void*)m->model);
     if (!w) return;
+    w->hidden = fe10_bm_hand_empty(m, fn_800F43F0(m), m->unkD8 >= 0, fn_80007F10((void*)m->model));
+    if (w->hidden) return;
     if (BMW_Trace()) {
         static int n;
         if (n++ % 240 == 0) {

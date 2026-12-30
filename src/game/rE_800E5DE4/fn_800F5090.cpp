@@ -51,6 +51,9 @@ static inline void ClrF(void* mdl, u32 f) {
     u32* q = (u32*)mdl;
     if (q) *q &= ~f;
 }
+#if TARGET_PC
+void fe10_bm_hand(const void* m, int set, int hand);   /* battlemodels.cpp */
+#endif
 void fn_800F5090(MapUnit* m) {
     if (m->flags & 2) {
         int w;
@@ -61,6 +64,9 @@ void fn_800F5090(MapUnit* m) {
             m->nJoints = 0;
             for (i = 0; i < 10; i++) m->joints[i] = -1;
         }
+#if TARGET_PC   /* mod: the attached weapon of a battle model is hidden when the map model's is */
+        fe10_bm_hand(m, w, m->flags & 0x800);
+#endif
         if (w != 1) AddJ(m, mdl, "sw");
         if (w != 2) AddJ(m, mdl, "sp");
         if (w != 3) AddJ(m, mdl, "ja");
