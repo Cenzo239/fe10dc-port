@@ -559,6 +559,8 @@ void applyAspect() {
 float gSceneFactor = 1.f;   /* clock factor of the scene's tempo (gameplay.cpp), this frame */
 void applyGraphics() {
     applyAspect();
+    const std::string crt = fe10_setting("graphics.crt", "off");
+    aurora_set_crt(crt == "flat" ? 1 : crt == "curved" ? 2 : 0);
     int r = resIndex();
     if (r != gAppliedRes) {
         VISetFrameBufferScale(r == 0 ? 0.f : (float)atoi(kResVals[r]));
@@ -1056,6 +1058,8 @@ void fe10_rows_graphics(GRows& r) {
     r.back().cur = fe10_aspect_setting() == FE10_ASPECT_16_9 ? 2 : fe10_aspect_setting() == FE10_ASPECT_4_3 ? 1 : 0;
     if ((fe10_aspect_setting() == FE10_ASPECT_16_9) != (fe10_aspect_boot() == FE10_ASPECT_16_9))
         r.push_back(grow_info("Switching 16:9 on/off takes effect after a restart.", true));
+    r.push_back(grow_choice("CRT filter", "graphics.crt", {"off", "flat", "curved"}, {"Off", "Flat monitor", "Curved TV"},
+                            "The picture as on a tube screen. This menu stays sharp.", "off"));
     r.push_back(grow_toggle("Black side borders", "graphics.black_borders",
                             "Conversations and other 4:3 scenes: black at the left and right instead of the "
                             "ornamental panels (looks better on OLED screens). Only with 16:9."));

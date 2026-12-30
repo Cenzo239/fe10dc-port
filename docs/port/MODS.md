@@ -398,6 +398,14 @@ advance, glyphs re-packed onto 256x256 sheets. Writes `MODDIR/files/Fonts/<name>
 Palatino (2026-11-15); tested in game with system.cms (file menu text).
 `font_hd.py` (sheets only, original boxes) is kept for comparison but superseded.
 
+### CRT filter
+
+`graphics.crt`, live, default `off`: `flat` = a monitor with an aperture grille, `curved` = a TV with a
+bent glass, a slot mask, a softer beam and more glow. One pass right before the window
+(`lib/gfx/crt.cpp` of Aurora, `port/aurora-patches/0017-crt.patch`); menus of the port and the buttons
+over the game are drawn after it and stay sharp. The mouse follows the bent picture (`aurora_crt_point`).
+Screenshots of scripted runs are taken before the filter. First made by KronoFox for the PoR port.
+
 ### Sharp-font mod (installed 2026-11-15)
 
 Palatino; a bold variant existed until 2026-12-27 (see "8x sheets" below). `tools/mods/build_font_mod.sh`
