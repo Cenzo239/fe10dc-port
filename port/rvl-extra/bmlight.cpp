@@ -9,8 +9,9 @@
    (fe10_bm_shadow_state replaces the material just before each display list, gx_aurora.cpp). The alpha
    is copied to a texture and tiles of ground write it back blurred, with a depth test, so that nothing
    standing on the ground is touched. One rectangle over the picture then darkens by it: a pixel is
-   darkened once however many shadows meet there. The game's picture has no alpha (RGB8_Z24), so it is
-   switched to RGBA6_Z24 for the time being and nothing of the game depends on what is left there.
+   darkened once however many shadows meet there. Afterwards the alpha is what the game cleared it to. The
+   game sets RGBA6_Z24 once at the start and its 3D battles draw with the picture's alpha: they are black
+   in a format without it.
 
    Light. The scene's light 1 comes nearly from above and lights everything evenly, made for the small map
    models. For battle models: less base light, that light more from the side (GX light 7) and one from the
@@ -46,6 +47,7 @@ void* fn_80010BB0(int set);                             /* light set */
 void fn_800183F0(void* actor);                          /* draw an actor's three parts */
 void fn_80018434(void* actor);
 void fn_80018478(void* actor);
+GXColor fn_8002177C(void);                              /* the colour the picture is cleared to */
 void fn_8002230C(void);                                 /* forget the cached GX state */
 void* fn_80007F3C(void* actor);                         /* model data: +0x3C, +0x40, +0x44 its parts */
 uint32_t VIGetRetraceCount(void);
@@ -311,7 +313,6 @@ void fe10_bm_shadows(void) {
     float view[3][4];
     memcpy(view, cam->view, sizeof view);
     GXSetFog(GX_FOG_NONE, 0, 1, .1f, 1, GXColor{0, 0, 0, 0});   /* it would tint the darkening */
-    GXSetPixelFmt(GX_PF_RGBA6_Z24, GX_ZC_LINEAR);
     cover(*cam, 0);
     fn_8002230C();   /* the figures' materials set only what the game thinks has changed */
 
@@ -363,10 +364,9 @@ void fe10_bm_shadows(void) {
     cover(*cam, 0);
     ground(*cam, tiles, s, k[2], k[3], true);
     cover(*cam, -1);
-    cover(*cam, 255);
+    cover(*cam, fn_8002177C().a);
 
     for (int i = 0; i < 8; i++) GXSetTevKAlphaSel((GXTevStageID)(GX_TEVSTAGE0 + i), GX_TEV_KASEL_1);
-    GXSetPixelFmt(GX_PF_RGB8_Z24, GX_ZC_LINEAR);
     fn_8002230C();
     lbl_804CB086 = 0xFF;   /* fn_80011838 sets the fog again */
 }
