@@ -629,6 +629,52 @@ extern "C" {
    cw x rh, cols per row, first visible row top, n cells, vis visible rows, all in the 2D space of
    the rJ matrix m60. Returns the cell under the mouse when it moved / was clicked, else -1. */
 static int gridAt(int x0, int y0, int cw, int rh, int cols, int top, int n, int vis, const float* m, int* lx);
+
+/* a waiting click in the 2D space of the rJ matrix m (may be null); gM is held */
+static bool clickPoint(const float* m, float& X, float& Y) {
+    if (!gEnabled || gClick != kPending || demo()) return false;
+    X = gClickU * 608.f, Y = gClickV * 448.f;
+    if (!m) return true;
+    const float det = m[0] * m[5] - m[1] * m[4], dx = X - m[3], dy = Y - m[7];
+    if (std::fabs(det) < 1e-6f) return false;
+    X = (m[5] * dx - m[1] * dy) / det, Y = (-m[4] * dx + m[0] * dy) / det;
+    return true;
+}
+/* a click in this rectangle: taken, the screen does what it means */
+int fe10_mouse_click_at(int x0, int y0, int x1, int y1) {
+    std::lock_guard lk{gM};
+    float X, Y;
+    if (!clickPoint(nullptr, X, Y) || X < x0 || X >= x1 || Y < y0 || Y >= y1) return 0;
+    gClick = kIdle;
+    return 1;
+}
+
+/* The strips of kinds over the item lists (rI fn_802114BC, fn_80204EB4): n icons, 20 wide, from the origin
+   of their 2D space; left / right change the kind. The list's draw can come first and would drop a click
+   beside its rows, so it asks the strip of the last frame. A click walks there, one press at a time. */
+static struct { const void* o; float m[12]; int n, sel, frame = -1000, target = -1, left; } gTabs;
+static bool tabClick() {
+    float X, Y;
+    if (gFrame - gTabs.frame > 1 || !clickPoint(gTabs.m, X, Y)) return false;
+    const int i = (int)std::floor(X / 20.f);
+    if (Y < -2 || Y >= 20 || i < 0 || i >= gTabs.n) return false;
+    if (gTrace) fprintf(stderr, "fe10: mouse kind %d -> %d of %d (frame %d)\n", gTabs.sel, i, gTabs.n, gFrame);
+    gTabs.target = i, gTabs.left = gTabs.n, gClick = kIdle;
+    return true;
+}
+void fe10_mouse_tabs(const void* o, int n, int sel, const float* m) {
+    std::lock_guard lk{gM};
+    if (gTabs.o != o || gFrame - gTabs.frame > 1) gTabs.target = -1;
+    gTabs.o = o, gTabs.n = n, gTabs.sel = sel, gTabs.frame = gFrame;
+    memcpy(gTabs.m, m, sizeof gTabs.m);
+    tabClick();
+    if (gTabs.target < 0 || gFrame - gStepFrame < 8) return;
+    if (gTabs.target == sel || gTabs.left-- <= 0) {
+        gTabs.target = -1;
+        return;
+    }
+    gStepFrame = gFrame, gStepDir = gTabs.target < sel ? -1 : 1;
+}
 int fe10_mouse_grid(const void* o, int x0, int y0, int cw, int rh, int cols, int top, int n, int vis, const float* m) {
     (void)o;
     return gridAt(x0, y0, cw, rh, cols, top, n, vis, m, nullptr);
@@ -658,6 +704,7 @@ static int gridAt(int x0, int y0, int cw, int rh, int cols, int top, int n, int 
     if (idx >= n) idx = -1;
     if (gTrace) fprintf(stderr, "fe10: mouse grid local %.0f,%.0f cell %d (%dx%d at %d,%d, %d cols, top %d, %d cells, %d rows)%s (frame %d)\n", X, Y, idx, cw, rh, x0, y0,
                         cols, top, n, vis, click ? " click" : "", gFrame);
+    if (click && idx < 0 && tabClick()) return -1;
     if (click) gClick = idx >= 0 ? kReady : kIdle, gClickFrame = gFrame;   /* beside the cells: nothing */
     if (click && lx) *lx = (int)(X - x0);
     return idx;

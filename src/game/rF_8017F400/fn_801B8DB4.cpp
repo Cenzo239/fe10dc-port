@@ -172,9 +172,32 @@ static inline BOOL NextPage(LView* p) {
     return 1;
 }
 
+#if TARGET_PC   /* clicks beside the rows (port/rvl-extra/mouse.cpp): a column's title sorts by it (again: the
+                   other way), the two arrows turn the page. 1: the title was clicked */
+int fe10_mouse_click_at(int x0, int y0, int x1, int y1);
+void fe10_mouse_step(int dir);
+static void SortBy(LView* p, int k);
+static int mouseHead(LView* p, bool head) {
+    LPage* g = p->pages[p->x63];
+    for (int side = 0; side < 2; side++)
+        if (fe10_mouse_click_at(side ? 0x238 : 0x18, 0x42, side ? 0x258 : 0x34, 0x66)) {
+            if (head) p->x65 = side ? g->n21 - 1 : 0;   /* there left / right go through the titles first */
+            fe10_mouse_step(side ? 1 : -1);
+            return 0;
+        }
+    for (int k = 0; k < g->n21; k++) {
+        if (!fe10_mouse_click_at(k ? g->x3E[k] - 4 : 0x34, 0x42, k + 1 < g->n21 ? g->x3E[k + 1] - 4 : 0x238, 0x66)) continue;
+        if (head) p->x65 = k;
+        SortBy(p, k + p->x63 * 13);
+        return 1;
+    }
+    return 0;
+}
+#endif
 void fn_801B8DB4(LView* p) {
 #if TARGET_PC   /* mouse pointing (port/rvl-extra/mouse.cpp): the unit row under the mouse (9 rows from y
                    0x68, 32 high, x 0x28 + 0x1B8, frame buffer space; top row x6A / 32 when not sliding) */
+    if (mouseHead(p, false)) return;
     {
         extern int fe10_mouse_rows(int x0, int y0, int w, int rh, int vis, const float* m60);
         int top = p->x6A / 32, vis = p->x6A % 32 ? 0 : 9;
@@ -294,7 +317,18 @@ static inline void HelpMove(LView* p) {
         fn_801A1DCC(lbl_8041EB20, s, x, 64.0f);
     }
 }
+#if TARGET_PC
+static void SortBy(LView* p, int k) {
+    if (p->x66 == k) p->x67 = -p->x67;
+    else p->x66 = k, p->x67 = 1;
+    LSort(p);
+    SFX(0x17F);
+}
+#endif
 void fn_801B9454(LView* p) {
+#if TARGET_PC
+    if (mouseHead(p, true)) return;
+#endif
     u32 held = lbl_804CB5B8->held();
     u32 rep = lbl_804CB5B8->rep();
     if (held & 0x2000) {

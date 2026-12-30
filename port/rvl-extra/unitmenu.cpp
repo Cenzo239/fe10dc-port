@@ -106,6 +106,7 @@ uint8_t* unitNow() {
     const uint32_t p = word(lbl_803CA870, 0);
     return p ? (uint8_t*)fe10_p32(p) : nullptr;
 }
+bool unseen(const uint8_t* unit) { return (word(unit, 0x10C) & 0x40) != 0; }   /* in the fog of war */
 int at(const uint8_t* unit, int off) { return (int8_t)unit[off]; }
 bool allowed() {
     static const char* const env = getenv("FE10_HUD");   /* scripted runs stay as they were without it */
@@ -188,8 +189,8 @@ void around(const uint8_t* unit, float W, std::vector<Seen>& v) {
     for (int y = std::max(0, uy - 9); y <= std::min({63, mh - 1, uy + 9}); y++)
         for (int x = std::max(0, ux - 9); x <= std::min({63, mw - 1, ux + 9}); x++) {
             const uint8_t id = lbl_803EC898[0xD + x + 64 * y];
-            const bool other = id && lbl_804CB810 && !(x == ux && y == uy);
-            const int kind = other ? fn_80044FEC(lbl_804CB810 + (size_t)(id - 1) * 0x3F0) : 0;
+            uint8_t* other = id && lbl_804CB810 && !(x == ux && y == uy) ? lbl_804CB810 + (size_t)(id - 1) * 0x3F0 : nullptr;
+            const int kind = other && !unseen(other) ? fn_80044FEC(other) : 0;
             const bool counts = kind == 2 || kind == 6;
             if (!counts && !fn_80067D74((signed char)x, (signed char)y)) continue;
             const float z = fn_801146A8(lbl_803EC898, x, y, 0);
@@ -359,7 +360,7 @@ int fe10_unit_move_tick(void* proc) {
     }
     if (!(pressed() & 0x400) || !fe10_mouse_enabled()) return 0;
     uint8_t* on = (uint8_t*)fn_800677E4();
-    if (!on || on == unit || second) return 0;
+    if (!on || on == unit || second || unseen(on)) return 0;
     const int kind = fn_80044FEC(on);
     if (kind == 6 && beside() && fe10_input_mouse_last()) {   /* another unit: that one instead (as Back, then Confirm on it) */
         gSwitch = on, gSwitchAt = gNow;

@@ -289,7 +289,10 @@ Skips, read from the code, not tested in game:
   - Tabbed item lists, rI DRAWL `fn_801FF6D4/fn_801ED8FC/fn_801EE904/fn_801EF90C` (shop
     buy/sell, convoy, Items): `mouseList` reads the tab's cursor/top/count/visible rows, rows
     of 0x1C at the widget's +0x1E/+0x20; not while the list scrolls or a prompt is over it.
-  - Choose Units / unit list (rF `fn_801B8DB4`, 9 rows of 32 at 0x28,0x68, cursor +0x62).
+    A click on the strip of weapon kinds over it (rI `fn_802114BC` family, `fn_80204EB4`) walks there with
+    left / right (`fe10_mouse_tabs`).
+  - Choose Units / unit list (rF `fn_801B8DB4`, 9 rows of 32 at 0x28,0x68, cursor +0x62). A click on a
+    column's title sorts by it, again the other way; the two arrows beside the titles turn the page.
   - Options (rF `fn_8018F4F4`, 9 rows of 32 at 22,96, cursor +0x48/top +0x42); a click on the
     values column (local x > 228) steps the value once to the right (`fe10_mouse_step_right`).
   - rK menus with several entries on one row (Items command menu 2 columns, Yes/No): the
