@@ -1282,7 +1282,10 @@ s32 fe10_KPADRead(s32 chan, KPADStatus* samples, s32 count) {
     }
     if (chan == 0 && count > 0) gRemote = n > 0 ? samples[0].hold : 0;
     if (fe10_input_cube()) {   /* no remote: its buttons go to the game through fe10_PADRead, right after this */
-        if (count > 0) memset(samples, 0, sizeof(KPADStatus));
+        if (count > 0) {   /* the game reads fe10_WPADProbe's answer again in the sample (rJ fn_8007A868): 0 would be a remote */
+            memset(samples, 0, sizeof(KPADStatus));
+            samples[0].wpad_err = WPAD_ERR_NO_CONTROLLER;
+        }
         return 0;
     }
     return n;
