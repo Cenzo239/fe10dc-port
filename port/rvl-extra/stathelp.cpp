@@ -143,7 +143,7 @@ std::string statText(const char* k) {
         const int ex = fn_80126B0C(u), lv = (int8_t)u[0xFE];
         return ex >= 100 || lv >= 20 ? "" : "Level " + num(lv + 1) + " in " + num(100 - ex) + " more";
     }
-    if (is(k, {"BIO", "BIORHYTHM"})) return "Now: hit " + plus(bio[2]) + ", avoid " + plus(bio[3]) + "\nChanges a little every turn";
+    if (is(k, {"BIO", "BIORHYTHM"})) return "Now: hit " + plus(bio[2]) + ", avoid " + plus(bio[3]) + (bio[4] ? ", critical " + plus(bio[4]) : "") + "\nChanges a little every turn";
     return "";
 }
 
