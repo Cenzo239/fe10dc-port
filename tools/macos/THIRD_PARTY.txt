@@ -30,7 +30,8 @@ Bundled or linked components and their licenses:
   Nikman800/wiiplay-pc, TeamOrre/xd-decomp - each under its own license.
 
 Optional mods built on your machine by tools/macos/make_mods.sh (not part of the app):
-- Button icons: drawn for this project and the Path of Radiance port, CC0 1.0.
+- Button icons: drawn for this project and the Path of Radiance port, CC0 1.0; the Switch
+  buttons from "Input Prompts" by Kenney (www.kenney.nl), CC0 1.0.
 - Sharp font: drawn from a font installed on your Mac (Palatino, Hiragino Sans), or from
   TeX Gyre Pagella (GUST Font License) when Palatino is missing, or from a font you supply.
 

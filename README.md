@@ -154,7 +154,7 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
   and FFmpeg, libvpx and Opus for the HD movies (licenses in [tools/macos/THIRD_PARTY.txt](tools/macos/THIRD_PARTY.txt),
   [tools/windows/THIRD_PARTY.txt](tools/windows/THIRD_PARTY.txt) and
   [tools/linux/THIRD_PARTY.txt](tools/linux/THIRD_PARTY.txt)).
-- Button icons drawn for these ports (CC0); earlier versions used Kenney's Input Prompts (CC0).
+- Button icons: Xbox, PlayStation and the keys drawn for these ports (CC0), Switch from Kenney's Input Prompts (CC0).
 - The Windows port was contributed by [MisterPxl](https://github.com/MisterPxl)
   ([pull request #1](https://github.com/Cenzo239/fe10dc-port/pull/1)).
 - A lot of this was written together with AI coding agents and checked against the real game

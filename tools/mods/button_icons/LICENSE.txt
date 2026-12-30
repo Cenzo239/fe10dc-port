@@ -1,11 +1,11 @@
 Button Icons (mod "button-icons")
 
-The buttons of the controllers are drawn by draw_glyphs.py, the keys and mouse buttons by
+The buttons of the Xbox and PlayStation controllers are drawn by draw_glyphs.py, the keys and mouse buttons by
 draw_keys.py: both made for these ports, CC0. The letters are set in a font of your own system
 (draw_shapes.py). No artwork by Microsoft, Sony or Nintendo.
 
-With --kenney (not in the release packages) the buttons of the controllers come from "Input
-Prompts" (version 1.5A) by Kenney (www.kenney.nl), folders "Xbox Series/Vector", "PlayStation Series/Vector" and "Nintendo Switch/Vector".
+The buttons of the Switch controllers, and with --kenney (not in the release packages) all of
+them, come from "Input Prompts" (version 1.5A) by Kenney (www.kenney.nl), folders "Xbox Series/Vector", "PlayStation Series/Vector" and "Nintendo Switch/Vector".
 
   License: Creative Commons Zero, CC0
   http://creativecommons.org/publicdomain/zero/1.0/
