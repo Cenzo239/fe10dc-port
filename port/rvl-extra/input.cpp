@@ -33,6 +33,7 @@
    thread reads the mask in fe10_KPADRead. One mutex guards the state. While the mod menu is
    open the game gets nothing; controller input then drives Dear ImGui's gamepad navigation. */
 #include "fe10/input.h"
+#include "fe10/keyicons.h"
 #include "fe10/rewind.h"
 #include "fe10/checkpoints.h"
 #include "fe10/mods.h"
@@ -1426,6 +1427,7 @@ uint32_t fe10_input_port_buttons(void) {
 const char* fe10_input_status_glyph(void) {
     std::lock_guard lk{gMtx};
     if (!gLayer) return nullptr;
+    if (fe10_keyicons_shown()) return gBind[FE10_ACT_STATUS][0].empty() ? nullptr : "#P048";   /* its key stands there */
     for (const Chord& c : gBind[FE10_ACT_STATUS][1])
         if (c.size() == 1 && c[0].kind == In::PadAxis && c[0].code == SDL_GAMEPAD_AXIS_LEFT_TRIGGER) return "#P048";
     return nullptr;
@@ -1719,6 +1721,26 @@ std::string fe10_input_key_name(int a) {
     for (const Chord& c : gBind[a][0])
         if (isKey(c)) return chordName(c, true);
     return "";
+}
+
+/* what a prompt for an action shows on keyboard and mouse */
+std::string fe10_input_prompt(int a) {
+    const bool mouse = fe10_mouse_enabled() != 0;
+    std::lock_guard lk{gMtx};
+    std::string key, button;
+    for (const Chord& c : gBind[a][0]) {
+        if (c.size() != 1) continue;
+        if (isKey(c)) {
+            if (key.empty()) key = inLabel(c[0]);
+        } else if (mouse && button.empty()) button = inLabel(c[0]);
+    }
+    return !button.empty() && (gMouseLeads || key.empty()) ? button : key;
+}
+const char* fe10_input_pad_style(void) {
+    std::lock_guard lk{gMtx};
+    auto it = gPads.find(gLastPad);
+    const auto st = it != gPads.end() ? it->second.style : PadState::Xbox;
+    return st == PadState::PlayStation ? "PlayStation" : st == PadState::Nintendo ? "Switch" : "Xbox";
 }
 
 void fe10_rows_turbo(GRows& r) {

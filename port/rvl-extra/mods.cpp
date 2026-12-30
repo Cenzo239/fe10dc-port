@@ -40,6 +40,7 @@
 #include "fe10/setup.h"
 #include "fe10/update.h"
 #include "fe10/input.h"
+#include "fe10/keyicons.h"
 #include "fe10/rewind.h"
 #include "fe10/checkpoints.h"
 #include "fe10/gamemenu.h"
@@ -184,10 +185,23 @@ void rescanMods() {
     gDirty = true;
 }
 
+/* "Automatic", the default of the button icons: the controller in use, or the keys (keyicons.cpp) */
+bool autoIcons(const Mod& m) {
+    return m.id == kButtonIcons && !strcmp(fe10_setting("mods.button-icons.variant", "auto"), "auto");
+}
+std::string wantVariant(const Mod& m) {
+    if (autoIcons(m)) {
+        const std::string v = fe10_input_by_key() ? "Keyboard" : fe10_input_pad_style();
+        for (const std::string& x : m.variants)
+            if (x == v) return v;
+    }
+    return fe10_mod_variant(gModsDir.c_str(), m.id.c_str());
+}
+
 void fill(Mod& m) {
     for (int c = 0; c < kNumCats; c++) m.catDir[c].clear(), m.origDir[c].clear();
     m.extraDirs.clear();
-    m.variant = fe10_mod_variant(gModsDir.c_str(), m.id.c_str());
+    m.variant = wantVariant(m);
     std::string root = (m.root.empty() ? gModsDir + "/" + m.id : m.root) + (m.variant.empty() ? "" : "/" + m.variant);
     std::string tex = root + "/textures";
     m.hasFiles = isDir(root + "/files");
@@ -351,7 +365,7 @@ std::string wantDir(const Mod& m, int c) {
 
 void apply() {
     for (Mod& m : gMods) {
-        if (!m.variants.empty() && m.variant != fe10_mod_variant(gModsDir.c_str(), m.id.c_str())) {
+        if (!m.variants.empty() && m.variant != wantVariant(m)) {
             for (int c = 0; c < kNumCats; c++) {
                 aurora::texture::unregister_replacements(m.group[c]);
                 m.group[c] = {};
@@ -716,7 +730,7 @@ void menu() {
                 ImGui::SameLine(200);
                 ImGui::TextDisabled("Original (mod \"%s\" not installed)", kButtonIcons);
             } else {
-                std::string cur = modOn(*bi) ? std::string(fe10_mod_variant(gModsDir.c_str(), kButtonIcons)) : "";
+                std::string cur = modOn(*bi) ? wantVariant(*bi) : "";
                 ImGui::PushID(kButtonIcons);
                 ImGui::Indent();
                 if (ImGui::RadioButton("Original", cur.empty())) fe10_setting_set("mods.button-icons", "off"), changed = true;
@@ -748,7 +762,7 @@ void menu() {
                 ImGui::TextDisabled("%zu/%zu/%zu/%zu/%zu", m.files[0], m.files[1], m.files[2], m.files[3], m.files[4]);
                 if (!m.description.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m.description.c_str());
                 if (!m.variants.empty()) {
-                    std::string cur = fe10_mod_variant(gModsDir.c_str(), m.id.c_str());
+                    std::string cur = wantVariant(m);
                     ImGui::Indent();
                     ImGui::PushID(m.id.c_str());
                     for (size_t vi = 0; vi < m.variants.size(); vi++) {
@@ -965,6 +979,13 @@ void fe10_mods_frame(void) {
     fe10_input_set_scene_speed(gSceneFactor);
     fe10_rewind_ui_frame(ui);
     fe10_saves_frame();
+    {   /* the button icons follow the device in use */
+        const Mod* bi = findMod(kButtonIcons);
+        const std::string v = bi && modOn(*bi) ? wantVariant(*bi) : "";
+        static std::string was;
+        if (v != was) was = v, gDirty = true;
+        fe10_keyicons_frame(v == "Keyboard" ? gModsDir + "/" + kButtonIcons + "/Keyboard" : "");
+    }
     fe10_hud_frame(ui);
     fe10_gamemenu_frame(ui);
     applyGraphics();
@@ -1077,7 +1098,8 @@ static GRow modChoice(const Mod& m, const std::string& label, const std::string&
     row.label = label;
     row.names = {"Off"};
     std::vector<std::string> vals = {""};
-    std::string cur = modOn(m) ? std::string(fe10_mod_variant(gModsDir.c_str(), m.id.c_str())) : "";
+    std::string cur = !modOn(m) ? "" : autoIcons(m) ? "auto" : wantVariant(m);
+    if (m.id == kButtonIcons) row.names.push_back("Automatic"), vals.push_back("auto");
     for (size_t i = 0; i < m.variants.size(); i++) {
         row.names.push_back(i < m.labels.size() && !m.labels[i].empty() ? m.labels[i] : m.variants[i]);
         vals.push_back(m.variants[i]);
@@ -1108,7 +1130,7 @@ void fe10_rows_textures(GRows& r) {
     else
         r.push_back(grow_info("Sharp fonts: Off (mod \"sharp-font\" not installed)."));
     if (const Mod* bi = findMod(kButtonIcons)) {
-        GRow row = modChoice(*bi, "Button icons", "Button prompts in the game's help bars, drawn as Xbox, PlayStation or Switch buttons.");
+        GRow row = modChoice(*bi, "Button icons", "Button prompts in the game's help bars, drawn as your keys or as Xbox, PlayStation or Switch buttons. Automatic: what you play with.");
         row.names[0] = "Original";
         r.push_back(row);
     } else {
@@ -1237,7 +1259,7 @@ void fe10_rows_mods(GRows& r) {
             GRow v;
             v.kind = GRow::Choice;
             v.label = "   Variant";
-            std::string cur = fe10_mod_variant(gModsDir.c_str(), m.id.c_str());
+            std::string cur = wantVariant(m);
             for (size_t i = 0; i < m.variants.size(); i++) {
                 v.names.push_back(i < m.labels.size() && !m.labels[i].empty() ? m.labels[i] : m.variants[i]);
                 if (m.variants[i] == cur) v.cur = (int)i;

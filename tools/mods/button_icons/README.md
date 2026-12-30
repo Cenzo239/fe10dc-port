@@ -2,13 +2,14 @@
 
 Replaces the game's Wii button icons (help bar, menus, tutorials, dialogue) with Xbox,
 PlayStation or Nintendo Switch icons at 4x resolution. Choose in game:
-F1 → Textures → "Button icons: Original / Xbox / PlayStation / Switch" (applies at once),
+F1 → Textures → "Button icons: Original / Automatic / Xbox / PlayStation / Switch / Keyboard" (applies
+at once; Automatic, the default, shows the device you play with, Keyboard your own keys),
 or in `settings.ini`:
 
 ```
 [mods]
 button-icons = on              ; off = original icons
-button-icons.variant = Xbox    ; Xbox | PlayStation | Switch
+button-icons.variant = auto    ; auto | Xbox | PlayStation | Switch | Keyboard
 ```
 
 ## Bindings (the port's default bindings, page "Controls")

@@ -12,6 +12,9 @@ folders "Xbox Series/Vector", "PlayStation Series/Vector" and "Nintendo Switch/V
 Three PlayStation icons (Options, Create, PS button: glyphs/ps_*.svg) were drawn for this mod
 and are CC0 as well. No artwork by Microsoft, Sony or Nintendo.
 
+The keys and mouse buttons are drawn by draw_keys.py for this mod, CC0 as well. The letters are
+set in a font of your own system (draw_shapes.py).
+
 The other icons on the texture sheets (weapons, items, crests) belong to the game and are only
 generated locally from your own copy of the game; they are not covered by this license and are
 not in the repository.

@@ -171,7 +171,7 @@ pages):
 | mod | what it does | time |
 |---|---|---|
 | `sharp-font` | the game's fonts redrawn at 8x from a vector font | ~4 min |
-| `button-icons` | Xbox / PlayStation / Switch button glyphs instead of the Wii Remote's | ~10 s |
+| `button-icons` | your keys, or Xbox / PlayStation / Switch button glyphs, instead of the Wii Remote's | ~10 s |
 | `refined-props` | round barrels, wheels and columns on the maps | ~10 min |
 | `battle-models` | map animations for "Battle models on map" | ~1 min |
 

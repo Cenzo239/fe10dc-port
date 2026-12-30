@@ -171,6 +171,12 @@ two sets in settings.ini, or switches the camera keys off. The controller defaul
 - **Buttons on the map** (hud.cpp, `[input] buttons = on|off`): next unit, status, danger zone, rewind, map
   menu, end turn (asks once more), conditions, checkpoints, turbo, mod menu, and four for the camera, each
   with its key. A controller hides them.
+- **Button icons** (keyicons.cpp, `[mods] button-icons.variant = auto|Keyboard|Xbox|PlayStation|Switch`):
+  `auto`, the default, follows the device in use. With Keyboard the game's help bars name the keys that
+  are bound now, mouse buttons for Confirm and Back while the mouse is used. The mod only brings a kit
+  (`Keyboard/`: pictures of the keys, the two icon sheets without their buttons, `cells.tsv`); the
+  finished sheets go to Aurora as replacements. A mod built before version 2 has no kit: the Xbox
+  icons stay. `FE10_TRACE_MENU=1`: "fe10-keys: ...".
 - Runs with `FE10_BOT`, `FE10_SHOT` or `FE10_OFFSCREEN` have neither, unless `FE10_HUD=1`. Trace:
   `FE10_TRACE_MOUSE=1` ("fe10-unit: ...").
 

@@ -172,7 +172,7 @@ if (( RELEASE )); then
   # scripts: everything build_all.py runs (tools/mods, its button_icons and the format readers)
   # and the updater (app_update.py)
   cp "$ROOT"/tools/mods/*.py "$ROOT"/tools/mods/*.json "$ROOT/tools/mods/mod_versions.tsv" "$MB/tools/mods/"
-  cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,mapping.tsv,styles.tsv,LICENSE.txt,README.md} "$MB/tools/mods/button_icons/"
+  cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,draw_keys.py,draw_shapes.py,mapping.tsv,styles.tsv,LICENSE.txt,README.md} "$MB/tools/mods/button_icons/"
   cp -a "$ROOT/tools/mods/button_icons/glyphs" "$MB/tools/mods/button_icons/glyphs"
   cp "$ROOT"/tools/formats/*.py "$MB/tools/formats/"
   # button glyphs (Kenney Input Prompts, CC0) pre-rendered to PNG: no SVG renderer on the player's PC

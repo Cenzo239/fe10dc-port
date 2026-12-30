@@ -199,7 +199,7 @@ if ($Release) {
     $tm = Join-Path $mb "tools\mods"; $tb = Join-Path $tm "button_icons"; $tf = Join-Path $mb "tools\formats"
     New-Item -ItemType Directory -Force -Path $tb, $tf, (Join-Path $mb "fonts") | Out-Null
     Copy-Item -Path (Join-Path $Root "tools\mods\*.py"), (Join-Path $Root "tools\mods\*.json"), (Join-Path $Root "tools\mods\mod_versions.tsv") -Destination $tm
-    foreach ($n in "build_button_icons.py", "mapping.tsv", "styles.tsv", "LICENSE.txt", "README.md") {
+    foreach ($n in "build_button_icons.py", "draw_keys.py", "draw_shapes.py", "mapping.tsv", "styles.tsv", "LICENSE.txt", "README.md") {
         Copy-Item -LiteralPath (Join-Path $Root "tools\mods\button_icons\$n") -Destination $tb
     }
     Copy-Item -LiteralPath (Join-Path $Root "tools\mods\button_icons\glyphs") -Destination (Join-Path $tb "glyphs") -Recurse
