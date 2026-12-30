@@ -103,7 +103,7 @@ int at(const uint8_t* unit, int off) { return (int8_t)unit[off]; }
 bool allowed() {
     static const char* const env = getenv("FE10_HUD");   /* scripted runs stay as they were without it */
     static const bool on = env ? *env != '0' : !getenv("FE10_BOT") && !getenv("FE10_OFFSCREEN") && !getenv("FE10_SHOT");
-    return on;
+    return on && !(lbl_804CB700 & 0x820);   /* a tutorial demonstration points at the menu where the game puts it */
 }
 bool beside() {
     return allowed() && fe10_mouse_enabled() && strcmp(fe10_setting("input.unit_menu", "beside"), "game") != 0;
@@ -396,7 +396,7 @@ void fe10_menu_opened(void* menu) {
 }
 
 void fe10_menu_drawn(void* menu) {
-    gWindowAt = gNow;
+    if (allowed()) gWindowAt = gNow;
     if (ours(menu) && gBeside && gPlaced) placeMenu(false);
 }
 
