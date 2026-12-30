@@ -21,6 +21,7 @@ import json
 import math
 import os
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -36,7 +37,7 @@ from tpl import _iter_tpls  # noqa: E402
 K = 8                                       # output pixels per pixel of the original
 LUM = np.array([.299, .587, .114], "f4")
 FACES = {"sans": "LibertinusSans-Bold.otf", "serif": "texgyrepagella-bold.otf", "serifi": "texgyrepagella-bolditalic.otf",
-         "banner": "texgyreschola-bolditalic.otf"}
+         "banner": "texgyreschola-bolditalic.otf", "sansi": "LibertinusSans-Italic.otf", "century": "texgyreschola-bold.otf"}
 FONTS = ""
 
 
@@ -46,13 +47,14 @@ def cells(a, k=K):
 
 
 @functools.lru_cache(None)
-def face(name, size):
+def face(name, size, thread):
+    """a font belongs to one thread: FreeType draws wrong letters if two use it at once"""
     return ImageFont.truetype(os.path.join(FONTS, FACES[name]), size, layout_engine=ImageFont.Layout.BASIC)
 
 
 def word(text, name, size, xs, track):
     """the word as coverage at 8x, cut to its ink"""
-    f = face(name, size * K)
+    f = face(name, size * K, threading.get_ident())
     p = int(size * K) + 8
     adv = [f.getlength(text[:i]) + i * track * K for i in range(len(text))]
     im = Image.new("L", (math.ceil(f.getlength(text) + abs(track) * K * len(text)) + 2 * p, 3 * p))
@@ -189,13 +191,21 @@ def render(im, lab, pool=None):
         todo.append((p, a0, g, o, s, g1, o1, s1, w, digit))
     dark = lab.get("fill") == "dark"        # dark letters with a light edge: one colour each
     same = rows(im, shared, lab.get("smooth", 0)) if lab.get("uniform") else None
+    # digits of a set share the colours of the letters, the outline and the shadow
+    rim, drop = np.zeros_like(a), np.zeros_like(a)
+    for p, a0, g, o, s, g1, o1, s1, w, digit in todo:
+        if digit:
+            solid = a0 > .5
+            rim += np.clip(o1 - g1 * 1.5, 0, 1) * solid * (p[8] > 0)
+            drop += np.clip(s1 - np.maximum(g1, o1) * 1.5, 0, 1) * solid * (p[9] > 0 or p[10] > 0)
     for p, a0, g, o, s, g1, o1, s1, w, digit in todo:
         solid = a0 > .5
         if p[9] or p[10]:
-            ws = np.clip(s1 - np.maximum(g1, o1) * 1.5, 0, 1) * solid
+            ws = drop if digit else np.clip(s1 - np.maximum(g1, o1) * 1.5, 0, 1) * solid
             over(out, tone(im, im[solid] if pool is None else pool, 96) if dark else one_dark(im, ws) if lab.get("flat") else rows(im, ws), s)
         if p[8]:
-            over(out, one_dark(im, np.clip(o1 - g1 * 1.5, 0, 1) * solid), o)
+            wo = rim if digit else np.clip(o1 - g1 * 1.5, 0, 1) * solid
+            over(out, rows(im, wo) if lab.get("rim") else one_dark(im, wo), o)
         c = same if digit else tone(im, im[solid] if pool is None else pool, 20) if dark else rows(im, w, lab.get("smooth", 0))
         over(out, c * np.array([1, 1, 1, lab.get("gain", 1)], "f4"), g)
     al = out[..., 3:]

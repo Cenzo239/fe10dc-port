@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Measures labels.json for build_text_labels.py. Only needed when a word or a font changes.
 
-The words come from tools/mods/textgfx_labels.json and textgfx_phase.json, the fit from textgfx.py (size, width,
+The words come from tools/mods/textgfx_labels.json and textgfx_phase.json (as in the HD pack) and from
+words.json (the numbers of the battle windows, Miss!, No Damage!), the fit from textgfx.py (size, width,
 letter spacing, place, outline and shadow that come nearest to the game's own picture), with the free fonts of
 the packages in place of the macOS fonts.
 
-usage: fit_text_labels.py FILES FONTS_DIR      (FONTS_DIR: made by fetch_fonts.py)
+usage: fit_text_labels.py FILES FONTS_DIR [TEXT]      (FONTS_DIR: made by fetch_fonts.py)
 Needs numpy, opencv and Pillow.
 """
 import json
@@ -23,7 +24,7 @@ sys.path.insert(0, MODS)
 import textgfx as t  # noqa: E402
 
 FACES = {"sans": "LibertinusSans-Bold.otf", "serif": "texgyrepagella-bold.otf", "serifi": "texgyrepagella-bolditalic.otf",
-         "banner": "texgyreschola-bolditalic.otf"}
+         "banner": "texgyreschola-bolditalic.otf", "sansi": "LibertinusSans-Italic.otf", "century": "texgyreschola-bold.otf"}
 INSTEAD = {"rounded": "sans", "helvnm": "sans", "helvb": "sans", "avenird": "sans", "palab": "serif", "palabi": "serifi", "baskbi": "banner"}
 
 BANNER = 35.8, .92      # the middle of what the 33 letters give one by one
@@ -31,12 +32,13 @@ BANNER = 35.8, .92      # the middle of what the 33 letters give one by one
 
 def main():
     files, fonts = sys.argv[1:3]
+    only = sys.argv[3] if len(sys.argv) > 3 else ""
     for k, f in FACES.items():
         t.FONTS[k] = (os.path.join(fonts, f), 0)
     tmp = tempfile.mkdtemp()
     src, tsv = os.path.join(tmp, "src"), os.path.join(tmp, "keys.tsv")
     spec = {}
-    for n in ("textgfx_labels.json", "textgfx_phase.json"):
+    for n in ("textgfx_labels.json", "textgfx_phase.json", os.path.join("text_labels", "words.json")):
         with open(os.path.join(MODS, n), encoding="utf-8") as f:
             spec.update(json.load(f))
     for s in spec.values():
@@ -57,7 +59,7 @@ def main():
     out, fits_of = {}, {}
     for name, (first, s) in todo.items():
         p = os.path.join(src, name + ".png")
-        if not os.path.exists(p):
+        if not os.path.exists(p) or only not in name:
             continue
         img = np.asarray(Image.open(p).convert("RGBA")).astype(np.float32)
         a = img[..., 3] / 255
@@ -69,7 +71,7 @@ def main():
         fk = s["font"] if isinstance(s["font"], str) else s["font"][0]
         targets, fits, err = [t.prep(img, a, b, s) for _, b, _ in parts], [], 0
         for (x, _, own), (a0, f0, bb) in zip(parts, targets):
-            st = dict(text=x, outline=s.get("outline", 0), shadow=s.get("shadow"), font=INSTEAD[own or fk])
+            st = dict(text=x, outline=s.get("outline", 0), shadow=s.get("shadow"), font=INSTEAD.get(own or fk, own or fk))
             # dark letters have a light edge one pixel wide (too faint for the fit to find its width)
             fix = dict(sx=1., sy=1.) if s.get("fill") == "dark" else None
             if name.startswith("yme"):      # the letters of a banner: one size and width, or they differ in weight
@@ -88,7 +90,7 @@ def main():
                          (q["size"] * k, q["xs"], q["track"] * k, q["X"] * k, q["Y"] * k, q["ow"] if st["outline"] else 0,
                           q["sx"] if st["shadow"] else 0, q["sy"] if st["shadow"] else 0)]
                          for (st, q), (_, b, _) in zip(fits, parts)]}
-        for x in ("fill", "uniform", "smooth", "gain", "pool"):
+        for x in ("fill", "uniform", "smooth", "gain", "pool", "rim"):
             if s.get(x):
                 lab[x] = s[x]
         if s.get("crisp"):
@@ -102,6 +104,9 @@ def main():
         ps = [p for k, v in out.items() if k.split("#")[0] == f for p in v["parts"] if p[8]]
         for p in ps:
             p[8] = round(float(np.median([q[8] for q in ps])), 4)
+    if only:                                # the others stay as they are
+        with open(os.path.join(HERE, "labels.json"), encoding="utf-8") as f:
+            out = {**json.load(f), **out}
     with open(os.path.join(HERE, "labels.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write("{\n" + ",\n".join("%s: %s" % (json.dumps(k), json.dumps(v)) for k, v in sorted(out.items())) + "\n}\n")
 

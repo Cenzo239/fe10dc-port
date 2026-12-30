@@ -243,7 +243,7 @@ if ($Release) {
 Fonts for the "Sharp font" mod the game builds from your disc:
   latin.otf  TeX Gyre Pagella Regular 2.501 (GUST e-foundry), GUST Font License: latin-LICENSE.txt
   jp.otf     Noto Sans JP Regular (Noto CJK Sans 2.004, Adobe/Google), SIL Open Font License 1.1: jp-LICENSE.txt
-  LibertinusSans-Bold.otf   Libertinus 7.040, SIL Open Font License 1.1: LibertinusSans-LICENSE.txt
+  LibertinusSans-*.otf      Libertinus 7.040, SIL Open Font License 1.1: LibertinusSans-LICENSE.txt
   texgyre*.otf              TeX Gyre Pagella 2.501, Schola 2.005 (GUST e-foundry), GUST Font License: texgyre-LICENSE.txt
 '@ -replace "`r?`n", "`r`n")
     # bytecode written by any Python run above holds this machine's folders: the player's Python writes its own

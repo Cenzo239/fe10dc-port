@@ -4,7 +4,7 @@
 # step of build_all.py, mod folder, version, digest (mod_versions.py check), since, note.
 # since "N:path": a mod without a version line (made by 0.3.0 or older) that has this file counts as
 # version N, else as 1. note: what is new in this version, shown on the rebuild page.
-font	sharp-font	4	603fdff9ba101490471a6edca48ecfa9b828883bd09d764a63199f70e2e30d36	2:Regular/textures/fonts/tex1_256x256_9ffc242518097e75_0.png	sharp lettering in the menus and on the map (Time, Turn, HP, the tabs of the status screen, the phase banners)
+font	sharp-font	4	44f72f577513c62bf471fde0bb07c42cfc1f3c02f4f3f12364ed14c068fe79d0	2:Regular/textures/fonts/tex1_256x256_9ffc242518097e75_0.png	sharp lettering in the menus and on the map (Time, Turn, HP, the tabs of the status screen, the phase banners, the numbers in a battle)
 icons	button-icons	3	b56ae55ac9bc1a0d79144f3b02a6cae2d7337aa5be27d9e56a3af027370e5851	-	new pictures of the Xbox and PlayStation buttons, and your own keys while you play with the keyboard
 props	refined-props	1	e37ae8692ad294b1aa8bbab0d049c8379979b653e70915baa03f9f1cfdf348b8	-	-
 models	battle-models	3	24755ba324a663851fa0cace69cc23efb9e7ee179a0342633e8d4e22551d757b	2:motions/magef/move_1.ga	units stand, run and attack like in battle where it looks better

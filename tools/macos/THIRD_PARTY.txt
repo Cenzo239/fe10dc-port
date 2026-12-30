@@ -34,7 +34,7 @@ Optional mods built on your machine by tools/macos/make_mods.sh (not part of the
   buttons from "Input Prompts" by Kenney (www.kenney.nl), CC0 1.0.
 - Sharp font: drawn from a font installed on your Mac (Palatino, Hiragino Sans), or from
   TeX Gyre Pagella (GUST Font License) when Palatino is missing, or from a font you supply.
-  Its lettering (Time, Turn, HP ...) is drawn from Libertinus Sans Bold (SIL Open Font License 1.1,
+  Its lettering (Time, Turn, HP ...) is drawn from Libertinus Sans (SIL Open Font License 1.1,
   https://github.com/alerque/libertinus), TeX Gyre Pagella and TeX Gyre Schola (GUST Font License).
 
 The port's own code is released under CC0 1.0 (LICENSE).

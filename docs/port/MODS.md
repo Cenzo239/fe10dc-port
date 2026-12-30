@@ -508,8 +508,9 @@ carry more light than the soft originals in the additive glow. Source dir for th
 extracted `yme/` folder.
 
 Every player gets such lettering since version 4 of the sharp font (2026-12-30): `tools/mods/text_labels/`
-draws the same 43 + 33 textures and their 16:9 twins (104 pictures) from the player's disc into the mod's
-`textures/labels/`, in Libertinus Sans Bold, TeX Gyre Pagella and Schola (free fonts, not in the repository:
+draws the same 43 + 33 textures, the numbers of the battle windows with Miss! and No Damage! (`words.json`)
+and their 16:9 twins (120 pictures) from the player's disc into the mod's `textures/labels/`, in Libertinus
+Sans, TeX Gyre Pagella and Schola (free fonts, not in the repository:
 `fetch_fonts.py` fetches them by address and SHA-256 at packaging). `labels.json` holds the places and sizes,
 measured once with `fit_text_labels.py`; the letters come out at 8x with two smaller levels. An HD pack with
 lettering of its own wins over it.
