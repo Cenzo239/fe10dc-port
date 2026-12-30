@@ -33,7 +33,7 @@ void fe10_gfx_frame(void);               /* gx_aurora.cpp */
 
 namespace {
 constexpr auto kHold = std::chrono::milliseconds(150);
-constexpr uint32_t kBattleSeq = 0x8037AF80, kBattle3D = 0x8038224C;   /* attacks and staves with their windows; the 3D scene */
+constexpr uint32_t kBattleSeq = 0x8037AF80, kStaffSeq = 0x8037AE90, kBattle3D = 0x8038224C;   /* E_BattleSeq, E_RodSeq: attacks and staves with their windows; the 3D scene */
 constexpr uint32_t kConfirm = 1u << FE10_ACT_CONFIRM, kPause = 1u << FE10_ACT_WII_A;
 std::atomic<bool> gOn{false}, gFast{false}, gPaused{false};
 std::atomic<bool> gStay{false};   /* clicked faster: stays so for the next fights too */
@@ -41,7 +41,7 @@ std::atomic<bool> gPauseClick{false};
 bool gKept;   /* the open frame still holds the last picture */
 
 /* a conversation in the middle of a fight has its own use for the buttons */
-bool encounter() { return (fe10_proc_running(kBattleSeq) || fe10_proc_running(kBattle3D)) && !fe10_talk_running(); }
+bool encounter() { return (fe10_proc_running(kBattleSeq) || fe10_proc_running(kStaffSeq) || fe10_proc_running(kBattle3D)) && !fe10_talk_running(); }
 float hold() { return (float)atof(fe10_setting("speed.hold", "3")); }
 void pause(bool on) {
     if (gPaused.exchange(on) != on && getenv("FE10_TRACE_ENCOUNTER")) fprintf(stderr, "fe10-encounter: %s\n", on ? "paused" : "goes on");
