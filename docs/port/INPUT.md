@@ -167,10 +167,12 @@ two sets in settings.ini, or switches the camera keys off. The controller defaul
   shows the squares again. "Move" only puts the list away. A click on another unit selects that one. A
   click on an enemy in reach walks to the nearest square with a weapon for it and chooses Attack; the
   target choice starts there. The game's menu after a move stands beside the unit too, except with a
-  controller.
+  controller. The list stands where it hides no unit that a click can mean and few reachable squares, and is
+  away while the unit is off the picture.
 - **Buttons on the map** (hud.cpp, `[input] buttons = on|off`): next unit, status, danger zone, rewind, map
   menu, end turn (asks once more), conditions, checkpoints, turbo, mod menu, and four for the camera, each
-  with its key. A controller hides them.
+  with its key. A controller hides them. They stand above the game's help bar; in the battle preparations'
+  map view only status, danger zone, back and the ones for the port and the camera are there.
 - **Button icons** (keyicons.cpp, `[mods] button-icons.variant = auto|Keyboard|Xbox|PlayStation|Switch`):
   `auto`, the default, follows the device in use. With Keyboard the game's help bars name the keys that
   are bound now, mouse buttons for Confirm and Back while the mouse is used. The mod only brings a kit
