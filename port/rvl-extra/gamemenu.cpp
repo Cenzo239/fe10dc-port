@@ -920,10 +920,6 @@ float valueW(const GRows& rows, float sc, float u, float panelW) {
             for (const std::string& n : r.names) w = std::max(w, textW(toGame(n), sc));
     return std::clamp(w + 48 * u, panelW * 0.22f, panelW * kValueMax);
 }
-/* a note in place of the selection's help text, and the ImGui frame it was last asked for */
-static std::string gHelpNote;
-static int gHelpNoteFrame = -100;
-
 /* FE10_TRACE_MENU: names, values and help texts of every page that do not fit (the panel is 520 units
    wide in 16:9 and 4:3; the numbers are those of drawAndHandle) */
 void traceCut() {
@@ -940,6 +936,7 @@ void traceCut() {
         for (const GRow& r : rows) {
             if (size_t k = wrapText(toGame(r.help), 0.92f, W - 70.f).size(); k > 3) cut(p, "help", r.help, k - 3.f);
             if (r.kind == GRow::Info) continue;
+            if (float w = textW(toGame(r.note), 0.95f), room = W - 84.f - r.indent * kIndent; w > room) cut(p, "note", r.note, w - room);
             const float lw = W - 84.f - r.indent * kIndent - (r.inputs ? drawInputs(nullptr, r.keys, r.buttons, 0, 0, gFont.lineH * sc + 2.f, 4.f, sc, kInputsW, 0) + 26.f : r.names.empty() ? 0.f : valW + 10.f) - (r.inputs || r.keys.empty() ? 0.f : kKeySlot);
             if (float w = textW(toGame(r.label), sc); w > lw) cut(p, "name", r.label, w - lw);
             for (const std::string& v : r.names)
@@ -1043,7 +1040,7 @@ void drawAndHandle(bool drawUi, bool input = true) {
             rh[i] = lines[i].size() * gFont.lineH * isc + (r.head ? 7 : 3) * u;
         } else {
             lines[i] = {g};
-            rh[i] = L.rowH;
+            rh[i] = L.rowH + (r.note.empty() ? 0.f : gFont.lineH * u * 0.95f + 3 * u);
         }
     }
     /* scroll so the selection is visible */
@@ -1155,6 +1152,10 @@ void drawAndHandle(bool drawUi, bool input = true) {
         }
         float lw = r.inputs ? valR - lx0 - taken - 26 * u : r.names.empty() ? valR - lx0 : valR - lx0 - valW - 10 * u;
         text(dl, lx0, ty, L.sc, ellipsize(lines[i][0], L.sc, lw), lc);
+        if (!r.note.empty()) {
+            const float nx = labelX + r.indent * kIndent * u;
+            text(dl, nx, top + L.rowH, u * 0.95f, ellipsize(toGame(r.note), u * 0.95f, valR - nx), kWarn);
+        }
         /* value */
         if (r.kind == GRow::Toggle || r.kind == GRow::Choice) {
             std::string v = toGame(r.cur >= 0 && r.cur < (int)r.names.size() ? r.names[r.cur] : "");
@@ -1205,10 +1206,9 @@ void drawAndHandle(bool drawUi, bool input = true) {
         float ly = L.helpY - 4 * u;
         dl->AddLine(ImVec2(L.x0 + 30 * u, ly), ImVec2(L.x1 - 30 * u, ly), IM_COL32(200, 190, 170, 90), std::max(1.f, u * 0.8f));
         const GRow& r = rows[sel];
-        const bool note = gHelpNoteFrame >= ImGui::GetFrameCount() - 1;   /* fe10_gamemenu_help_note, for a few seconds */
-        std::vector<std::string> hl = wrapText(toGame(note ? gHelpNote : r.help), helpSc, L.x1 - L.x0 - 70 * u);
+        std::vector<std::string> hl = wrapText(toGame(r.help), helpSc, L.x1 - L.x0 - 70 * u);
         for (size_t k = 0; k < hl.size() && k < (size_t)helpLines; k++)
-            text(dl, L.x0 + 35 * u, L.helpY + k * gFont.lineH * helpSc, helpSc, hl[k], note ? IM_COL32(255, 196, 110, 255) : kDim);
+            text(dl, L.x0 + 35 * u, L.helpY + k * gFont.lineH * helpSc, helpSc, hl[k], kDim);
     }
     /* button hints, as in the game's help bars */
     {
@@ -1469,10 +1469,6 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
     }
     if (io.MouseWheel != 0.f && mp.x >= x0 && mp.x <= x1 && mp.y >= y0 && mp.y <= y1) res.wheel = io.MouseWheel > 0 ? -1 : 1;
     return res;
-}
-
-void fe10_gamemenu_help_note(const std::string& text) {
-    gHelpNote = text, gHelpNoteFrame = ImGui::GetFrameCount();
 }
 
 void fe10_gamemenu_message(const std::string& text_, int frames, bool warn) {

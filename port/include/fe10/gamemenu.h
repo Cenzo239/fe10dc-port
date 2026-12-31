@@ -41,6 +41,7 @@ struct GRow {
     std::function<void(int)> set;
     std::function<void()> act;
     std::string help;        /* shown at the bottom while the row is selected */
+    std::string note;        /* a line of its own below the row, highlighted (restart needed) */
     bool enabled = true;
     bool warn = false;       /* Info: highlighted note (restart needed ...) */
     bool wrap = false;       /* Info: wrapped over several lines */
@@ -111,8 +112,6 @@ std::vector<uint8_t> fe10_small_png(const uint8_t* rgba, unsigned sw, unsigned s
 void fe10_gfx_request_picture(const std::string& key, void (*fn)(const std::string& key, const uint8_t* rgba, unsigned w, unsigned h));
 /* one-line message in a small window near the top of the picture; frames = how long it has been shown */
 void fe10_gamemenu_message(const std::string& text, int frames, bool warn = false);
-/* a note where the open menu shows the help text of the selection; call it every frame it shall stay */
-void fe10_gamemenu_help_note(const std::string& text);
 
 /* page builders, each in the file that owns the state */
 void fe10_rows_graphics(GRows& r);    /* mods.cpp */

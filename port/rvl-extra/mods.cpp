@@ -1275,6 +1275,23 @@ extern "C" int fe10_black_side_borders(void) { return fe10_setting_bool("graphic
 /* units on the map with battle models: their mod and the switch */
 static bool unitModels(void) { return findMod(kBattleModels) && fe10_setting_bool("map.battle_models_on_map", 1); }
 
+/* ---- "Restart the game ...": settings that are only read at the start ----
+   What the running game was started with, and what the settings say now (restartCheck). */
+static std::map<std::string, std::string> gRestartStart, gRestartNow;
+static const char* const kRestartAll = "Restart the game for all changes to take effect.";
+static std::string restartAt(const std::map<std::string, std::string>& m, const std::string& k) {
+    const auto it = m.find(k);
+    return it == m.end() ? std::string() : it->second;
+}
+static bool restartPending(const std::string& k) { return restartAt(gRestartNow, k) != restartAt(gRestartStart, k); }
+/* a setting of the battle models: only when they are there before and after, else "Units on the map" says it */
+static bool unitPending(const char* k) { return !restartAt(gRestartNow, k).empty() && !restartAt(gRestartStart, k).empty() && restartPending(k); }
+static bool unitsPending(void) { return restartPending("units") || restartPending(std::string("mod ") + kBattleModels) || restartPending(std::string("mod ") + kProps); }
+/* the line below a row whose change waits for a restart; it stays until the setting is back to what runs */
+static void restartLine(GRow& g, bool pending, const char* text = "Restart the game for this change to take effect.") {
+    if (pending) g.note = text;
+}
+
 void fe10_rows_graphics(GRows& r) {
     r.push_back(grow_choice_more("Internal resolution", "graphics.resolution", {kResVals, kResVals + 5}, {kResNames, kResNames + 5},
                                  "How sharp the 3D picture is drawn. Window = your screen's pixels.", "window",
@@ -1283,8 +1300,7 @@ void fe10_rows_graphics(GRows& r) {
     r.push_back(grow_choice("Aspect ratio", "graphics.aspect", {"16:9", "4:3", "stretch"}, {"16:9", "4:3", "Fill window"},
                             "16:9 is the game's own widescreen mode. Switching 16:9 on or off needs a restart."));
     r.back().cur = fe10_aspect_setting() == FE10_ASPECT_16_9 ? 0 : fe10_aspect_setting() == FE10_ASPECT_4_3 ? 1 : 2;
-    if ((fe10_aspect_setting() == FE10_ASPECT_16_9) != (fe10_aspect_boot() == FE10_ASPECT_16_9))
-        r.push_back(grow_info("Switching 16:9 on/off takes effect after a restart.", true));
+    restartLine(r.back(), restartPending("aspect"));
     GRow side = grow_toggle("Side pattern", "graphics.black_borders",
                             "Conversations and other 4:3 scenes: the ornamental panels at the left and right. Off: black "
                             "(looks better on OLED screens). Only with 16:9.");
@@ -1298,10 +1314,10 @@ void fe10_rows_graphics(GRows& r) {
     r.push_back(grow_choice("Anti-aliasing", "graphics.msaa", {"1", "4"}, {"Off", "4x MSAA"},
                             "Smoother edges of the 3D models (restart needed). This and Unit shadows cost the most performance: "
                             "turn them off first if it runs slowly.", "4"));
+    restartLine(r.back(), restartPending("msaa"));
     r.push_back(grow_choice("Texture filter", "graphics.anisotropy", {"1", "4", "16"}, {"Bilinear", "4x", "16x"},
                             "Keeps textures sharp at flat angles (restart needed).", "16"));
-    if (fe10_setting_int("graphics.msaa", 4) != gStartMsaa || fe10_setting_int("graphics.anisotropy", 16) != gStartAniso)
-        r.push_back(grow_info("Anti-aliasing / texture filter take effect after a restart.", true));
+    restartLine(r.back(), restartPending("anisotropy"));
     const bool units = unitModels();
     r.push_back(grow_toggle("Unit shadows", "map.battle_models_shadow",
                             "The shadow has the unit's own shape, not a round spot. This and Anti-aliasing cost the most "
@@ -1401,6 +1417,7 @@ void fe10_rows_textures(GRows& r) {
              (made && packs ? "Remastered: made from your game. Mods: from your mod folder. The first one wins. Key: "
               : made ? "Remastered: made from your game. Key: " : "Mods: from your mod folder. Key: ") +
              fe10_input_bind_text(FE10_ACT_TEXFLIP, 0) + ".";
+    restartLine(s, unitsPending() || restartPending("fonts"), kRestartAll);
     r.push_back(s);
     r.push_back(grow_section("Customize...", "Customize Textures", "Remastered, mods or original for maps, menus, fonts, button icons and the rest, one by one."));
     r.push_back(grow_section("Unit settings...", "Unit Settings", "The battle models that stand for the units on the map: size, weapons, motions."));
@@ -1423,9 +1440,8 @@ static bool havePackFonts() {
         if (!ownMod(m) && modOn(m) && !m.catDir[kFonts].empty()) return true;
     return false;
 }
-/* ---- "Restart the game ...": a change that is only read at the start ----
-   What the running game was started with, next to what the settings say now. Looked at after every change
-   (menu, Style, texture key); the note comes only when the change differs from the start. */
+/* looked at after every change (menu, Style, texture key). A new setting that is only read at the start
+   belongs in here, and restartLine() at its row */
 static std::map<std::string, std::string> restartState(void) {
     std::map<std::string, std::string> s;
     s["aspect"] = fe10_aspect_setting() == FE10_ASPECT_16_9 ? "wide" : "";   /* 4:3 and stretch switch live */
@@ -1445,29 +1461,24 @@ static std::map<std::string, std::string> restartState(void) {
         if (m.hasFiles && m.id != kSharpFont && modOn(m)) s["mod " + m.id] = "on " + std::string(fe10_mod_variant(gModsDir.c_str(), m.id.c_str()));
     return s;
 }
-static int gRestartNote = -1;   /* frames it has been shown, -1 = not */
+static int gRestartNote = -1;   /* the window on the map (texture key): frames it has been shown, -1 = not */
 static void restartCheck(void) {
-    static const std::map<std::string, std::string> start = restartState();
-    static std::map<std::string, std::string> last = start;
     const std::map<std::string, std::string> now = restartState();
-    if (now == last) return;
-    auto at = [](const std::map<std::string, std::string>& m, const std::string& k) {
-        const auto it = m.find(k);
-        return it == m.end() ? std::string() : it->second;
-    };
+    static bool first = true;
+    if (first) first = false, gRestartStart = gRestartNow = now;
+    if (now == gRestartNow) return;
     std::string what;
-    for (const auto* m : {&now, (const std::map<std::string, std::string>*)&last})   /* changed just now, and not back to what runs */
+    for (const auto* m : {&now, (const std::map<std::string, std::string>*)&gRestartNow})   /* changed just now, and not back to what runs */
         for (const auto& [k, v] : *m)
-            if (at(now, k) != at(last, k) && at(now, k) != at(start, k) && what.find(k + ";") == std::string::npos) what += k + ";";
-    last = now;
+            if (restartAt(now, k) != restartAt(gRestartNow, k) && restartAt(now, k) != restartAt(gRestartStart, k) && what.find(k + ";") == std::string::npos) what += k + ";";
+    gRestartNow = now;
     if (!what.empty()) gRestartNote = 0, fprintf(stderr, "fe10: restart needed for %s\n", what.c_str());
-    else if (now == start) gRestartNote = -1;
+    else if (now == gRestartStart) gRestartNote = -1;
 }
 static void restartNote(bool ui) {
+    if (gMenu.load()) gRestartNote = -1;   /* the menu has a line below the changed row */
     if (gRestartNote < 0) return;
-    const char* text = "Restart the game for all changes to take effect.";
-    if (ui && fe10_mods_menu_open()) fe10_gamemenu_help_note(text);   /* covers neither an entry nor the button hints */
-    else if (ui) fe10_gamemenu_message(text, gRestartNote, true);
+    if (ui) fe10_gamemenu_message(kRestartAll, gRestartNote, true);
     if (++gRestartNote >= 270) gRestartNote = -1;
 }
 /* page "Customize Textures": key = [textures] <key> */
@@ -1533,6 +1544,7 @@ void fe10_rows_customize(GRows& r) {
                 gDirty = true;
             };
         else g.enabled = false, g.cur = 1, g.help = "The battle models are not made yet: Textures > Generate HD Pack.";
+        restartLine(g, unitsPending());
         r.push_back(g);
     }
     r.push_back(texRow("Menus and windows", "menus", "Windows, backgrounds and other pictures of the menus."));
@@ -1558,6 +1570,7 @@ void fe10_rows_customize(GRows& r) {
             fe10_setting_set("textures.fonts", srcName(v));
             fe10_setting_set("textures.font_files", v == SRC_ORIGINAL ? "game" : "made");
         }, "The game's letters, redrawn sharp (restart needed)."));
+        restartLine(r.back(), restartPending("fonts"));
         r.push_back(srcRow("Text graphics", labelSrc(), havePack() || !strcmp(fe10_setting("textures.labels", "hd"), "mods"), [](int v) {
             if (v != SRC_ORIGINAL) sharpFontOn(false);
             fe10_setting_set("textures.labels", srcName(v));
@@ -1596,11 +1609,14 @@ void fe10_rows_units(GRows& r) {
     };
     add(grow_choice_more("Size", "map.battle_models_scale", {"1.4", "1.6", "1.8", "2.0", "2.2"}, {"1.4", "1.6", "1.8", "2.0", "2.2"},
                          "How large the units stand on the map (restart needed).", "1.8", {}));
+    restartLine(r.back(), unitPending("scale"));
     add(grow_toggle("Weapons", "map.battle_models_show_weapons", "The units hold the weapon they have equipped (restart needed).", 1));
+    restartLine(r.back(), unitPending("weapons"));
     add(grow_toggle("Dark outline", "map.battle_models_outline",
                     "The original game's dark edge around the units. It does not suit the finer battle models.", 0));
     add(grow_choice("Map motions", "map.battle_models_motions", {"battle", "map"}, {"Off", "On"},
                     "On: the units move as on the original map. Off: only with the motions of the battle scenes (restart needed).", "map"));
+    restartLine(r.back(), unitPending("motions"));
     fe10_rows_bmgen(r, have);
 }
 
@@ -1672,6 +1688,9 @@ void fe10_rows_mods(GRows& r) {
                    : m.hasVideos ? "Movies from the mod folder \"" + m.id + "\" in place of the original ones."
                    : isTexPack(m) ? "HD texture pack in the mods folder (\"" + m.id + "\")."
                                  : "Mod folder \"" + m.id + "\".";
+        /* another variant of a mod that runs: the line stands below that row */
+        const bool pending = restartPending("mod " + id), other = pending && unitPending(("mod " + id).c_str());
+        restartLine(row, pending && !other);
         r.push_back(row);
         if (!m.variants.empty()) {
             GRow v;
@@ -1691,6 +1710,7 @@ void fe10_rows_mods(GRows& r) {
             };
             v.enabled = row.cur != 0;
             v.help = m.hasFiles ? "Replaced game files (fonts, models) switch after a restart." : "Switches right away.";
+            restartLine(v, other);
             r.push_back(v);
         }
         if (&m == lastMovies) {
