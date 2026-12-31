@@ -12,9 +12,9 @@ Code: `port/rvl-extra/checkpoints.cpp` (files, save, load), `leave.cpp` (the way
 - Mod menu (F1), page **Rewind and Checkpoints**, switch **Checkpoints** (default off). Rewind works as before.
 - Map menu, **Checkpoints**: "Save New Checkpoint" and the list, newest first. An entry shows the last action, date,
   chapter and a picture of the map. Selecting one offers Load, Overwrite and Delete; the last two ask first.
-- Mod menu page: Save New Checkpoint, Load Checkpoint..., Export Checkpoints... (all of them, into a new folder with the
-  date), Import Checkpoints... (several files; known ones are skipped, unusable ones are named), Delete All
-  Checkpoints... (asks).
+- Mod menu page: Save New, Load..., Export... (all of them, into a new folder with the
+  date), Import... (several files; known ones are skipped, unusable ones are named), Delete All...
+  (asks).
 - Shortcuts: **F5** saves, **F9** loads the newest at once without asking. A line at the top says what happened. They
   have a switch of their own and can be changed under Controls; no controller button by default.
 

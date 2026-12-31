@@ -1306,20 +1306,21 @@ void porRemove() {
 
 /* ------------------------------------------------------------------ menu */
 
-void fe10_rows_saves(GRows& r) {
+/* first on the pages: a dialog that is open, or the result of the last one */
+static void statusRow(GRows& r) {
     bool warn = false;
     std::string st = status(&warn);
     if (gBusy) r.push_back(grow_info("A dialog is open (it may be behind the game window).", true));
-    else if (!st.empty()) {
-        GRow i = grow_info(st, warn);
-        i.wrap = true;
-        r.push_back(i);
-    }
-    GRow a = grow_action("Export All Saves", askExportAll,
+    else if (!st.empty()) r.push_back(grow_info(st, warn));
+}
+/* page "Export Saves" */
+void fe10_rows_export(GRows& r) {
+    statusRow(r);
+    GRow a = grow_action("All Saves...", askExportAll,
                          "Writes FE10_US.dat and banner.bin into a new folder: a copy of everything, usable in Dolphin too.");
     a.enabled = !gBusy;
     r.push_back(a);
-    r.push_back(grow_info("Export one slot (with its battle save):"));
+    r.push_back(grow_head("One slot (with its battle save)"));
     std::vector<std::string> t = localSlotTexts();
     for (int i = 0; i < 6; i++) {
         std::string line = slotLine(i, t[i]), help = "Writes this slot and its battle save into one .rdsave file.";
@@ -1330,9 +1331,15 @@ void fe10_rows_saves(GRows& r) {
         }
         GRow s = grow_action(line, [i] { askExportSlot(i); }, help);
         s.enabled = !gBusy && !nothingIn(t[i]);
+        s.indent = 1;
         r.push_back(s);
     }
-    GRow im = grow_action("Import Saves", [] { askImport(); },
+}
+/* page "Saves" */
+void fe10_rows_saves(GRows& r) {
+    statusRow(r);
+    r.push_back(grow_section("Export Saves...", "Export Saves", "Copies all your saves, or a single slot, into a folder you choose."));
+    GRow im = grow_action("Import Saves...", [] { askImport(); },
                           "An exported folder, a .rdsave file, Dolphin's FE10_US.dat or a Wii data.bin. Your saves are backed up "
                           "first; the game restarts.");
     im.enabled = !gBusy;
@@ -1345,12 +1352,25 @@ void fe10_rows_saves(GRows& r) {
         d.enabled = !gBusy;
         r.push_back(d);
     }
+    r.push_back(grow_section("Path of Radiance save...", "Path of Radiance Save",
+                             "Clear data of Path of Radiance (GameCube) for a New Game: stronger allies, old supports in the library."));
+    r.push_back(grow_action("Show Backups", [] { openInFinder(backupsDir()); },
+                            "Copies of your saves: made at every start, before saving (every 10 minutes) and before every import."));
+    r.push_back(grow_action("Show Save Folder", [] { openInFinder(localDir()); },
+                            "The folder the game saves to (FE10_US.dat, banner.bin)."));
+    GRow n = grow_info("Dolphin: right-click the game, Open Wii Save Folder, and copy FE10_US.dat (and banner.bin) "
+                       "from or into it while Dolphin is closed.");
+    n.wrap = true;
+    r.push_back(n);
+}
+/* page "Path of Radiance Save" */
+void fe10_rows_por(GRows& r) {
+    statusRow(r);
     porRefresh();
-    r.push_back(grow_info("Path of Radiance (GameCube) clear data:"));
     GRow pl = grow_info(gPor.line);
     pl.wrap = true;
     r.push_back(pl);
-    GRow pi = grow_action("Import Path of Radiance Save", [] { askPorImport(); },
+    GRow pi = grow_action("Import Save...", [] { askPorImport(); },
                           "A .gci save or a memory card image (.raw). A New Game then offers its clear data: stronger "
                           "allies, old supports in the library.");
     pi.enabled = !gBusy;
@@ -1362,17 +1382,9 @@ void fe10_rows_saves(GRows& r) {
         r.push_back(f);
     }
     if (gPor.have)
-        r.push_back(grow_action("Remove Path of Radiance Save", [] { porRemove(); },
+        r.push_back(grow_action("Remove Save", [] { porRemove(); },
                                 "New games start without Path of Radiance data (as with no memory card). "
                                 "Games that already loaded it keep it."));
-    r.push_back(grow_action("Show Backups in " FE10_FILE_MANAGER, [] { openInFinder(backupsDir()); },
-                            "Copies of your saves: made at every start, before saving (every 10 minutes) and before every import."));
-    r.push_back(grow_action("Show Save Folder in " FE10_FILE_MANAGER, [] { openInFinder(localDir()); },
-                            "The folder the game saves to (FE10_US.dat, banner.bin)."));
-    GRow n = grow_info("Dolphin: right-click the game, Open Wii Save Folder, and copy FE10_US.dat (and banner.bin) "
-                       "from or into it while Dolphin is closed.");
-    n.wrap = true;
-    r.push_back(n);
 }
 
 /* Advanced View (mods.cpp) */

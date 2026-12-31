@@ -71,9 +71,34 @@ height / 448, the panel is at most 520 x 420 units, centred, so it fits 4:3 and 
 
 ## Pages and navigation
 
-Main page: Graphics, Textures, Mods (also "Battle models on map", key still `[map]
-battle_models_on_map`), Speed, Rewind and Checkpoints, Controls (with Button Bindings), Game Rules, Updates (search and install, [UPDATE.md](UPDATE.md)), Saves (export / import, [SAVE_TRANSFER.md](SAVE_TRANSFER.md); not on iOS), Touch (iOS / when touch is on), Advanced View. Each page
-is a list of rows (`fe10/gamemenu.h`: Section, Toggle, Choice, Action, Info, Binding) built every
+Since 2026-12-31 the pages follow the Path of Radiance port's menu. The settings keys and defaults are
+the same as before; nothing in a player's settings.ini is changed.
+
+| Page | Rows |
+|---|---|
+| Graphics | Internal resolution, Aspect ratio, Side pattern (`graphics.black_borders`, turned round), CRT filter, Anti-aliasing, Texture filter, Unit shadows, Unit lighting, VSync, Start in fullscreen |
+| Textures | Style (HD / Original, "Custom" while mixed; the same as F2), Customize..., Unit settings..., Mod folder..., Rebuild (only when outdated), Generate / Regenerate HD Pack... |
+| Textures > Customize | Maps, Battle arenas, Units on the map (`map.battle_models_on_map`), Menus and windows, Menu pointer, Mouse pointer (HD, Original, Computer) with Size, Map cursor, Fonts, Text graphics, Button icons with Button set, Items and weapons, Portraits, Illustrations, Characters and effects ([MODS.md](MODS.md), "Texture areas") |
+| Textures > Unit settings | Size, Weapons (`map.battle_models_show_weapons`), Dark outline, Map motions, Generate / Regenerate Battle Models |
+| Mods | one row per mod, the movies' language and subtitles, Import HD Movies, Show Mod Folder, Rescan Mod Folder |
+| Speed | Turbo speed, Turbo key, Hold ... in battle, ... pauses battle, Battle speed display, Battle scenes, Enemy phase, Exp and Level up animation |
+| Rewind and Checkpoints | Rewind, Checkpoints, Restart Chapter; the options stand below their switch |
+| Interface | Text; Buttons and commands (Button hints = `input.hints`); Units and battles |
+| Game Rules | Level-ups, Unlock everything (`extras.unlock`, Hard mode too), Unlock Hard mode, Always find treasure |
+| Controls | Direct movement, Scroll at the edges, Camera speed, Camera keys, Nintendo layout by label, Keys and buttons..., mouse, controller layout |
+| Saves | Export Saves..., Import Saves..., Import from Dolphin, Path of Radiance save..., Show Backups, Show Save Folder ([SAVE_TRANSFER.md](SAVE_TRANSFER.md); not on iOS) |
+| Updates | [UPDATE.md](UPDATE.md) |
+| Touch | iOS / when touch is on |
+| Advanced View | all settings in one window, also the values the pages leave out (6x and 8x resolution, turbo Max, every number of rewinds). A page shows such a value only while it is set |
+| Quit Game | asks once more within five seconds |
+
+Not as in the Path of Radiance port: no Remastered (there is none yet), no On / Off for the danger zone (its
+button on the map does that), no Weapon ranks row, no size of the menu pointer, no size of the help window, no
+skills in the unit window, no offer to restart on Game Over (Rewind on Game Over instead), no sizes of mounts and
+riders (part of the generated motions), no Reload input.ini (the controls are in settings.ini).
+
+Each page
+is a list of rows (`fe10/gamemenu.h`: Section, Toggle, Choice, Action, Info; `indent` = belongs to the row above, `head` = name of a group) built every
 frame by the file that owns the setting (`fe10_rows_*` in mods.cpp, input.cpp, touch.cpp,
 rewind_ui.cpp), so values are always current. Up/Down select (with repeat), Left/Right change a
 value, Confirm toggles/steps/enters, Cancel goes back / closes. The selected row's help text and
@@ -81,11 +106,13 @@ the button hints sit at the bottom. Mouse: hovering selects (a resting pointer d
 activates, clicks on the left/right half of a value step it, wheel moves the selection, right
 click = Cancel; the gauntlet stays the mouse pointer.
 
-Button Bindings lists the controls with their inputs, Confirm opens "Change Control" (remove, add,
+Keys and Buttons lists the controls with their inputs, Confirm opens "Change Control" (remove, add,
 default; [INPUT.md](INPUT.md), "Keyboard layout and changing controls"), "Reset all controls" asks
 once more. Restart notes appear as orange rows.
 
 ## Rework (2026-12-20)
+
+How the menu came about; the pages as they are now are listed above.
 
 | Page | Change |
 |---|---|

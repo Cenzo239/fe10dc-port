@@ -386,13 +386,21 @@ void fe10_rows_rewind(GRows& r) {
                             "Undo your own actions in the player phase, even across phase changes (like Divine "
                             "Pulse / Mila's Turnwheel in later Fire Emblem games)."));
     if (on) {
-        GRow n = grow_choice("Uses per chapter", "rewind.per_chapter", {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "0"},
-                             {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "Unlimited"}, "How often you may rewind in one chapter.");
         const int lim = fe10_rewind_limit(), c = std::max(0, fe10_rewind_count() - 1);
-        n.cur = lim >= 1 && lim <= 10 ? lim - 1 : 10;
-        r.push_back(n);
-        r.push_back(grow_toggle("Rewind on Game Over", "rewind.gameover",
-                                "When a lord falls and rewinds are left, go back one step instead of Game Over.", 1));
+        std::vector<std::string> vals, names;   /* the others only while one of them is set (Advanced View) */
+        int cur = 0;
+        for (int i : {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0}) {
+            if (i != 1 && i != 3 && i != 5 && i != 10 && i != 0 && i != lim) continue;
+            if (i == lim) cur = (int)vals.size();
+            vals.push_back(std::to_string(i)), names.push_back(i ? vals.back() : "Unlimited");
+        }
+        auto add = [&](GRow g) {
+            g.indent = 1;
+            r.push_back(g);
+        };
+        GRow n = grow_choice("Uses per chapter", "rewind.per_chapter", vals, names, "How often you may rewind in one chapter.");
+        n.cur = cur;
+        add(n);
         GRow g = grow_choice("Random numbers", "rewind.rng", {"new", "same"}, {"Reroll", "Keep"},
                              fe10_checkpoints_enabled()
                                  ? "After a rewind or a loaded checkpoint. Reroll: repeating an attack can turn out differently. "
@@ -400,26 +408,30 @@ void fe10_rows_rewind(GRows& r) {
                                  : "After a rewind. Reroll: repeating an attack can turn out differently. Keep: the same action "
                                    "gives the same result.", "same");
         g.cur = fe10_rewind_same_rng() ? 1 : 0;
-        r.push_back(g);
-        GRow now = grow_action("Rewind now", [] {
+        add(g);
+        add(grow_toggle("Rewind on Game Over", "rewind.gameover",
+                        "When a lord falls and rewinds are left, go back one step instead of Game Over.", 1));
+        GRow now = grow_action("Rewind Now", [] {
             fe10_mods_menu_toggle();
             gReq = true;
             gReqWait = 120;
         }, "Closes this menu and opens the rewind window (map, player phase). Button: " + fe10_input_name(FE10_ACT_REWIND) + ".");
         now.enabled = c > 0;
-        r.push_back(now);
+        add(now);
         char b[128];
         if (lim) snprintf(b, sizeof b, "This chapter: %d of %d used, %d %s saved.", fe10_rewind_uses(), lim, c, c == 1 ? "step" : "steps");
         else snprintf(b, sizeof b, "This chapter: %d used, %d %s saved.", fe10_rewind_uses(), c, c == 1 ? "step" : "steps");
-        r.push_back(grow_info(b));
+        add(grow_info(b));
     }
     fe10_rows_checkpoints(r);
-    GRow rst = grow_action("Restart chapter", [] {
+    r.push_back(grow_head("Restart Chapter"));
+    GRow rst = grow_action("Restart now", [] {
         fe10_mods_menu_toggle();
         fe10_restart_request();
     }, "Closes this menu and asks where to go back to: preparations, base or chapter start (map, player phase). "
        "Works with rewind off.");
     rst.enabled = rstState(nullptr) == 0;
+    rst.indent = 1;
     r.push_back(rst);
     /* the result of a dialog goes last: a line above the entries would move the selection */
     bool warn;

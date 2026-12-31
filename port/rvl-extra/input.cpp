@@ -1580,8 +1580,8 @@ void fe10_input_menu(void) {
         ch |= ImGui::Checkbox("Cursor follows the mouse without clicking", &hover);
         ImGui::EndDisabled();
         if (ch) fe10_mouse_set(mouse, hover);
-        bool g = fe10_pointer_gauntlet() != 0;
-        if (ImGui::Checkbox("Gauntlet as mouse pointer", &g)) fe10_pointer_set(g);
+        bool g = fe10_pointer_mode() != FE10_POINTER_SYSTEM;
+        if (ImGui::Checkbox("Gauntlet as mouse pointer", &g)) fe10_pointer_set(g ? FE10_POINTER_HD : FE10_POINTER_SYSTEM);
     }
     int dp = gUpright ? 1 : 0;
     ImGui::TextUnformatted("Directions:");
@@ -1913,17 +1913,19 @@ const char* fe10_input_pad_style(void) {
 }
 
 void fe10_rows_turbo(GRows& r) {
-    r.push_back(reloading(grow_choice("Turbo speed", "speed.turbo_factor", {"1.5", "2", "3", "4", "max"},
-                                      {"1.5x", "2x", "3x", "4x", "Max"},
-                                      "How fast the game runs while turbo is on. Max pushes your computer to its "
-                                      "limit (full load, more heat and power use) and mutes the sound.")));
+    float f;
     {
         std::lock_guard lk{gMtx};
-        static const float kF[] = {1.5f, 2.f, 3.f, 4.f, 0.f};
-        for (int i = 0; i < 5; i++)
-            if (std::fabs(gTurboFactor - kF[i]) < 0.01f) r.back().cur = i;
+        f = gTurboFactor;
     }
-    r.push_back(reloading(grow_choice("Turbo button", "speed.turbo_mode", {"hold", "toggle"}, {"Hold", "Toggle"},
+    /* Max is offered in the Advanced View only */
+    const std::vector<GMore> more = f < 0.01f ? std::vector<GMore>{{"max", "Max"}} : std::vector<GMore>{};
+    r.push_back(reloading(grow_choice_more("Turbo speed", "speed.turbo_factor", {"1.5", "2", "3", "4"}, {"1.5x", "2x", "3x", "4x"},
+                                           "How fast the game runs while turbo is on.", "max", more)));
+    static const float kF[] = {1.5f, 2.f, 3.f, 4.f, 0.f};
+    for (int i = 0; i < (int)r.back().names.size(); i++)
+        if (std::fabs(f - kF[i]) < 0.01f) r.back().cur = i;
+    r.push_back(reloading(grow_choice("Turbo key", "speed.turbo_mode", {"toggle", "hold"}, {"Toggle", "Hold"},
                                       "Hold: turbo while the button is held. Toggle: press once to switch on, again to switch "
                                       "off. Keyboard: " + fe10_input_bind_text(FE10_ACT_TURBO, 0) +
                                           ", controller: " + fe10_input_bind_text(FE10_ACT_TURBO, 1) + ".",
@@ -1978,55 +1980,62 @@ static GRow cameraKeysRow(void) {
     return r;
 }
 
+/* part of the page "Interface" (mods.cpp) */
+void fe10_rows_interface_buttons(GRows& r) {
+    const bool mouse = fe10_mouse_enabled();
+    r.push_back(grow_toggle("On-screen buttons", "input.buttons",
+                            "Buttons for the mouse at the bottom of the map: next unit, danger zone, end turn, camera ... with "
+                            "their keys. A controller hides them.", 1));
+    r.back().enabled = mouse;
+    r.push_back(grow_choice("Unit commands", "input.unit_menu", {"beside", "game"}, {"Beside the unit", "Game's own"},
+                            "Beside the unit: with the mouse its commands are there as soon as you select it. Game's own: "
+                            "the menu of the original, after the move.", "beside"));
+    r.back().enabled = mouse;
+}
+
 void fe10_rows_controls(GRows& r) {
-    r.push_back(cameraKeysRow());
-    r.push_back(grow_choice("Camera speed", "input.camera_speed", {"slow", "normal", "fast"}, {"Slow", "Normal", "Fast"},
-                            "How fast the camera keys and the edges of the window move the map.", "fast"));
     r.push_back(grow_toggle("Direct movement", "input.direct_move",
                             "With a controller or the keys, a selected unit walks at once where you steer it. Off: you point at "
                             "a square with the cursor, as in the original.", 1));
-    r.push_back(reloading(grow_toggle("Custom bindings", "input.layer",
-                                      "On: the bindings of this menu. Off: Aurora's own default mapping.", 1)));
+    GRow m;
+    m.kind = GRow::Toggle;
+    m.names = {"Off", "On"};
+    const bool mouse = fe10_mouse_enabled();
+    GRow w = m;
+    w.label = "Scroll at the edges";
+    w.cur = fe10_mouse_edge_on() ? 1 : 0;
+    w.enabled = mouse;
+    w.set = [](int v) { fe10_mouse_edge_set(v); };
+    w.help = "The mouse at the edge of the window moves the map. In fullscreen it stays on this screen while you play a map.";
+    r.push_back(w);
+    r.push_back(grow_choice("Camera speed", "input.camera_speed", {"slow", "normal", "fast"}, {"Slow", "Normal", "Fast"},
+                            "How fast the camera keys and the edges of the window move the map.", "fast"));
+    r.push_back(cameraKeysRow());
     {
-        GRow m;
-        m.kind = GRow::Toggle;
-        m.label = "Mouse control";
-        m.names = {"Off", "On"};
-        m.cur = fe10_mouse_enabled() ? 1 : 0;
-        m.set = [](int v) { fe10_mouse_set(v, fe10_mouse_hover()); };
-        m.help = "Left click moves the cursor to the tile or entry under the mouse and confirms. Off: left click is just Confirm.";
-        r.push_back(m);
-        GRow h = m;
-        h.label = "Cursor follows the mouse";
-        h.cur = fe10_mouse_hover() ? 1 : 0;
-        h.enabled = m.cur != 0;
-        h.set = [](int v) { fe10_mouse_set(fe10_mouse_enabled(), v); };
-        h.help = "The map cursor and menu hand follow the mouse without clicking.";
-        r.push_back(h);
-        GRow b = grow_toggle("Buttons on the map", "input.buttons",
-                             "Buttons for the mouse at the bottom of the map: next unit, danger zone, end turn, camera ... with "
-                             "their keys. A controller hides them.", 1);
-        b.enabled = m.cur != 0;
-        r.push_back(b);
-        GRow c = grow_choice("Unit commands", "input.unit_menu", {"beside", "game"}, {"At once", "After move"},
-                             "At once: with the mouse a unit's commands are beside it as soon as you select it. After move: "
-                             "as in the original.", "beside");
-        c.enabled = m.cur != 0;
-        r.push_back(c);
-        GRow w = m;
-        w.label = "Scroll at the edges";
-        w.cur = fe10_mouse_edge_on() ? 1 : 0;
-        w.enabled = m.cur != 0;
-        w.set = [](int v) { fe10_mouse_edge_set(v); };
-        w.help = "The mouse at the edge of the window moves the map. In fullscreen it stays on this screen while you play a map.";
-        r.push_back(w);
-        GRow g = m;
-        g.label = "Gauntlet mouse pointer";
-        g.cur = fe10_pointer_gauntlet() ? 1 : 0;
-        g.set = [](int v) { fe10_pointer_set(v); };
-        g.help = "Shows the game's gauntlet as the mouse pointer instead of the system arrow.";
-        r.push_back(g);
+        GRow l = reloading(grow_choice("Nintendo layout by label", "input.pad_labels", {"position", "label"}, {"Off", "On"},
+                                       "On: A confirms and B cancels on a Switch controller too, as printed. "
+                                       "Off: the bottom button confirms, as on Xbox.", "label"));
+        l.set = [s = l.set](int i) {
+            s(i);
+            std::lock_guard lk{gMtx};
+            for (auto& [id, p] : gPads) memset(p.btn, 0, sizeof p.btn);
+        };
+        r.push_back(l);
     }
+    r.push_back(grow_section("Keys and buttons...", "Keys and Buttons", "Every control with its keys and buttons. Confirm on one changes it."));
+    m.label = "Mouse control";
+    m.cur = mouse ? 1 : 0;
+    m.set = [](int v) { fe10_mouse_set(v, fe10_mouse_hover()); };
+    m.help = "Left click moves the cursor to the tile or entry under the mouse and confirms. Off: left click is just Confirm.";
+    r.push_back(m);
+    GRow h = m;
+    h.label = "Cursor follows the mouse";
+    h.cur = fe10_mouse_hover() ? 1 : 0;
+    h.enabled = mouse;
+    h.set = [](int v) { fe10_mouse_set(fe10_mouse_enabled(), v); };
+    h.help = "The map cursor and menu hand follow the mouse without clicking.";
+    h.indent = 1;
+    r.push_back(h);
     {
         GRow g;
         g.kind = GRow::Choice;
@@ -2048,21 +2057,13 @@ void fe10_rows_controls(GRows& r) {
                  "Buttons you changed yourself stay.";
         r.push_back(g);
     }
-    if (!gCube)
+    if (!gCube) {
         r.push_back(reloading(grow_choice("Directions", "input.dpad", {"sideways", "upright"}, {"Sideways", "Upright"},
                                           "How screen directions map onto the Wii Remote's D-pad (sideways is the game's default).")));
-    {
-        GRow l = reloading(grow_choice("Nintendo controllers", "input.pad_labels", {"label", "position"}, {"By label", "By position"},
-                                       "By label: A confirms and B cancels on a Switch controller too, as printed. "
-                                       "By position: the bottom button confirms, as on Xbox."));
-        auto s = l.set;
-        l.set = [s](int i) {
-            s(i);
-            std::lock_guard lk{gMtx};
-            for (auto& [id, p] : gPads) memset(p.btn, 0, sizeof p.btn);
-        };
-        r.push_back(l);
+        r.back().indent = 1;
     }
+    r.push_back(reloading(grow_toggle("Custom bindings", "input.layer",
+                                      "On: the bindings of this menu. Off: Aurora's own default mapping.", 1)));
     std::lock_guard lk{gMtx};
     if (gPads.empty()) r.push_back(grow_info("No controller connected."));
     for (auto& [id, p] : gPads)
@@ -2071,7 +2072,7 @@ void fe10_rows_controls(GRows& r) {
     r.push_back(grow_info("This menu: " + mk + " / controller " + mp + " (button pairs: hold half a second)."));
 }
 
-/* page "Button Bindings": every control with its inputs; Confirm opens "Change Control" */
+/* page "Keys and Buttons": every control with its inputs; Confirm opens "Change Control" */
 /* one control with its inputs; Confirm opens it on the page "Change Control" (gMtx held) */
 static GRow controlRow(int a) {
     GRow g;

@@ -217,6 +217,8 @@ two sets in settings.ini, or switches the camera keys off. The controller defaul
   buttons go into a second line. The camera's stick is not named. Gold = on. The pictures are the
   button-icons mod's (`fe10_keyicons_code`); without it the button's name stands in brackets. Under the mod menu the
   bars are away.
+  `[input] hints = all|game|off` ("Button hints" on the Interface page): with `game` the help bars name only what the
+  game does, with `off` there are none.
 - **Fights and the other armies' phases** have no help bar: at the bottom right a controller or the mouse has speed,
   pause (fights) and skip, a controller also turbo and mod menu.
 - **A command chosen on the map** (direct movement, a click on an enemy) opens the unit's menu unseen and unheard:
@@ -249,7 +251,7 @@ nothing here. A `key.home` or `pad.home` line in an older settings.ini is ignore
   outside the picture brings the view back to it. If the mouse placed the cursor last, the cursor
   follows the tile under the resting pointer. `[input] arrows = camera|cursor` ("Camera keys (map)" on
   the Controls page): with `cursor` they are always the directions.
-- **Changing controls**: Mod menu > Controls > Button Bindings lists every control with its inputs.
+- **Changing controls**: Mod menu > Controls > Keys and buttons lists every control with its inputs.
   Confirm opens "Change Control": Confirm on an input removes it, "Add a key or button" takes the next key,
   controller button or extra mouse button, "Default for this control" resets it. Adding waits until
   everything is released, and nothing reaches the game or the menu until the new input is let go; Escape,
@@ -267,7 +269,7 @@ nothing here. A `key.home` or `pad.home` line in an older settings.ini is ignore
 - Tests: `FE10_INPUT_SIM="2900:D:60;3050:Right:4"` from prologue_pp1 with `FE10_TRACE_MOUSE=1` (camera target,
   cursor, "camera keys from", "camera back to the cursor", "zoom"). Zoom: `"2900:Wheel Up:1"`; drag:
   `FE10_MOUSE_SIM="2900:0.5,0.5:m;2910:0.6,0.5;2940:0.6,0.5:r"`. Capture works with `FE10_INPUT_SIM` too:
-  `"2900:F1:4;2960:Return:4;3000:Return:4;3040:K:4"` with `FE10_MENU_PAGE="Button Bindings"` adds K to
+  `"2900:F1:4;2960:Return:4;3000:Return:4;3040:K:4"` with `FE10_MENU_PAGE="Keys and Buttons"` adds K to
   Confirm.
 
 ## Game pad bits (2026-12-14)

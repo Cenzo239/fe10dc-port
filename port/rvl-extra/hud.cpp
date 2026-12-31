@@ -2,6 +2,7 @@
    clicked (docs/port/INPUT.md "Mouse"). After KronoFox's for the Path of Radiance port.
 
      [input] buttons = on | off
+     [input] hints = all | game | off     the game's help bars: with the port's buttons, as they were, none
 
    Only while keyboard and mouse are used. A button does what its key does, and shows that key. The places
    go to mouse.cpp (fe10_mouse_zones): a click there is no click on the map.
@@ -51,6 +52,8 @@ bool allowed() {
     static const bool on = env ? *env != '0' : !getenv("FE10_BOT") && !getenv("FE10_OFFSCREEN") && !getenv("FE10_SHOT");
     return on;
 }
+
+bool hints(const char* v) { return strcmp(fe10_setting("input.hints", "all"), v) == 0; }
 
 /* the mod menu or a page like it has the input */
 bool covered() { return fe10_mods_menu_open() || fe10_rewind_overlay_open() || fe10_checkpoint_overlay_open(); }
@@ -214,6 +217,7 @@ extern "C" const char* fe10_hud_help(const char* s, const char** second, float* 
     if (!s || !*s || !strstr(s, "#P")) return s;
     if (!allowed()) return s;
     if (covered()) return "";
+    if (hints("game")) return s;
     one = s, two.clear();
     const bool free = fe10_mouse_map_free() && !fe10_unitmenu_moving();
     std::string& t = second && free ? two : one;
@@ -249,7 +253,7 @@ void battle(bool mouse) {
     if (fight && f > 1.f && (all || fast)) v.push_back({kSpeed, t, all ? FE10_ACT_CONFIRM : -1, fast});
     if (fight && (all ? fe10_setting_bool("speed.pause", 1) != 0 : paused)) v.push_back({kPause, !all ? "Paused" : paused ? "Resume" : "Pause", all ? fe10_encounter_pause_action() : -1, paused});
     if (all) v.push_back({kSkip, "Skip", FE10_ACT_PLUS});
-    if (pad) v.push_back({kTurbo, "Turbo", FE10_ACT_TURBO, fe10_input_turbo() != 0}), v.push_back({kMods, "Mod Menu", FE10_ACT_MENU});
+    if (pad && hints("all")) v.push_back({kTurbo, "Turbo", FE10_ACT_TURBO, fe10_input_turbo() != 0}), v.push_back({kMods, "Mod Menu", FE10_ACT_MENU});
     switch (row(v, width() - kEdge, kH - kEdge - kPlate)) {
     case kSpeed: fe10_encounter_click(0); sound("SFX_SYS_SELECT1"); break;
     case kPause: fe10_encounter_click(1); break;
@@ -268,7 +272,7 @@ bool fe10_hud_zone(int id, float x0, float y0, float x1, float y1) {
 /* the game's help bars (fn_801C6D9C, fn_801D5BB0) stay away while buttons, which show the same keys, stand
    in their place, and under the mod menu and the pages like it: none of their buttons works there */
 extern "C" int fe10_hud_no_help(void) {
-    if (allowed() && covered()) return 1;
+    if ((allowed() && covered()) || hints("off")) return 1;
     return fe10_input_by_key() && gFrame - gRowAt <= 3;
 }
 

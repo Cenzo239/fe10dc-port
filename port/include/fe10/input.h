@@ -133,8 +133,10 @@ void fe10_mouse_pan(float x, float y);  /* camera keys: right / up on the pictur
 int fe10_mouse_map_free(void);          /* 1 while the player moves the map cursor (not target choice) */
 /* ---- mouse pointer (pointer.cpp, main thread) ---- */
 void fe10_pointer_update(int modMenuOpen); /* every mouse motion: gauntlet or system arrow */
-int fe10_pointer_gauntlet(void);        /* settings.ini [input] pointer = gauntlet|system */
-void fe10_pointer_set(int gauntlet);
+enum { FE10_POINTER_HD, FE10_POINTER_ORIGINAL, FE10_POINTER_SYSTEM };
+int fe10_pointer_mode(void);            /* settings.ini [input] pointer = gauntlet|original|system */
+void fe10_pointer_set(int mode);
+void fe10_pointer_set_size(int percent);   /* [input] pointer_size = 60 .. 200 */
 /* ---- touch overlay (touch.cpp) ---- */
 void fe10_touch_init(void);             /* after fe10_settings_load */
 void fe10_touch_event(const void* sdlEvent); /* main thread, every SDL event */

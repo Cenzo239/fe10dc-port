@@ -103,8 +103,8 @@ void fe10_encounter_wait(void) {
 }  // extern "C"
 
 void fe10_rows_encounter(GRows& r) {
-    r.push_back(grow_choice("Hold Confirm in battle", "speed.hold", {"1", "2", "3", "4"}, {"Off", "2x", "3x", "4x"},
+    r.push_back(grow_choice("Hold " + fe10_input_name(FE10_ACT_CONFIRM) + " in battle", "speed.hold", {"1", "2", "3", "4"}, {"Off", "2x", "3x", "4x"},
                             "Speed of fights and staves while " + fe10_input_name(FE10_ACT_CONFIRM) + " is held.", "3"));
-    r.push_back(grow_toggle("Pause in battle", "speed.pause", fe10_input_name(pauseAction()) + " stops a fight, pressed again it goes on.", 1));
+    r.push_back(grow_toggle(fe10_input_name(pauseAction()) + " pauses battle", "speed.pause", "It stops a fight, pressed again it goes on.", 1));
     r.push_back(grow_toggle("Battle speed display", "speed.display", "The speed and its buttons, bottom right in battle.", 1));
 }

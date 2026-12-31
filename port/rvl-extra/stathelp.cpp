@@ -280,6 +280,6 @@ void fe10_biorhythm_line(void* unit, float x, float y) {
 }  // extern "C"
 
 void fe10_rows_info(GRows& r) {
-    r.push_back(grow_toggle("Help with numbers", "info.stat_help", "Status screen: the help on a value shows how it is made up for this unit.", 1));
     r.push_back(grow_toggle("Biorhythm bonus", "info.biorhythm", "Status screen: the hit and avoid the biorhythm gives today.", 1));
+    r.push_back(grow_toggle("Help with numbers", "info.stat_help", "Status screen: the help on a value shows how it is made up for this unit.", 1));
 }

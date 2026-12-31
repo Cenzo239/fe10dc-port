@@ -34,6 +34,8 @@ struct GRow {
     bool warn = false;       /* Info: highlighted note (restart needed ...) */
     bool wrap = false;       /* Info: wrapped over several lines */
     bool scroll = false;     /* Info: can be selected, so that a long text scrolls */
+    bool head = false;       /* Info: the name of a group of rows */
+    int indent = 0;          /* steps to the right: the row belongs to the one above */
 };
 using GRows = std::vector<GRow>;
 
@@ -43,6 +45,13 @@ GRow grow_toggle(const std::string& label, const char* key, const std::string& h
 GRow grow_choice(const std::string& label, const char* key, std::vector<std::string> vals,
                  std::vector<std::string> names, const std::string& help, const char* def = nullptr);
 GRow grow_action(const std::string& label, std::function<void()> act, const std::string& help = {});
+GRow grow_section(const std::string& label, const char* page, const std::string& help);   /* opens the page with that title */
+GRow grow_head(const std::string& text);
+/* a choice that offers only the usual values; `more` are values that still count (Advanced View, older
+   versions) and are listed only while one of them is set */
+struct GMore { const char *val, *name; };
+GRow grow_choice_more(const std::string& label, const char* key, std::vector<std::string> vals, std::vector<std::string> names,
+                      const std::string& help, const char* def, const std::vector<GMore>& more);
 
 /* A small game-style list window (rewind steps ...): same frame, font, highlight bar, gauntlet and
    button glyphs as the menu. The caller owns the selection and the input; this only draws it
@@ -104,11 +113,16 @@ bool fe10_gamemenu_value_fits(const std::string& text);   /* a value of this len
 /* page builders, each in the file that owns the state */
 void fe10_rows_graphics(GRows& r);    /* mods.cpp */
 void fe10_rows_textures(GRows& r);
+void fe10_rows_customize(GRows& r);
+void fe10_rows_units(GRows& r);
 void fe10_rows_mods(GRows& r);
+bool fe10_textures_outdated(void);    /* the HD pack was made by an older version */
 void fe10_rows_tempo(GRows& r);
+void fe10_rows_interface(GRows& r);
 void fe10_rows_rules(GRows& r);
 void fe10_rows_turbo(GRows& r);       /* input.cpp */
 void fe10_rows_controls(GRows& r);
+void fe10_rows_interface_buttons(GRows& r);   /* part of the page "Interface" */
 void fe10_rows_bindings(GRows& r);
 void fe10_rows_control_edit(GRows& r);   /* the inputs of the control chosen there */
 std::string fe10_input_prompt(int action);     /* its key, or its mouse button while the mouse is used; "" without one */
@@ -120,8 +134,10 @@ void fe10_rows_touch(GRows& r);       /* touch.cpp */
 void fe10_rows_rewind(GRows& r);      /* rewind_ui.cpp */
 void fe10_rows_checkpoints(GRows& r); /* checkpointmenu.cpp: part of the same page */
 std::string fe10_checkpoints_status(bool* warn);   /* its last line */
-GRow fe10_input_control_row(int action);   /* a control of the page "Button Bindings" (input.cpp) */
+GRow fe10_input_control_row(int action);   /* a control of the page "Keys and Buttons" (input.cpp) */
 void fe10_rows_saves(GRows& r);       /* savetransfer.cpp */
+void fe10_rows_export(GRows& r);
+void fe10_rows_por(GRows& r);
 void fe10_rows_updates(GRows& r);     /* update.cpp */
 void fe10_saves_menu(void);           /* savetransfer.cpp: Advanced View section */
 

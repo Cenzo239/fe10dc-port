@@ -442,10 +442,11 @@ void fe10_rows_checkpoints(GRows& r) {
     auto add = [&](const char* label, void (*act)(), const char* help, bool enabled) {
         GRow g = grow_action(label, act, help);
         g.enabled = enabled;
+        g.indent = 1;
         r.push_back(g);
     };
-    add("Save New Checkpoint", [] { gSaveNow = true; }, "Saves this moment. Only on the map, in your own phase.", canSave());
-    add("Load Checkpoint...", openToLoad,
+    add("Save New", [] { gSaveNow = true; }, "Saves this moment. Only on the map, in your own phase.", canSave());
+    add("Load...", openToLoad,
         "Closes this menu and opens the list. Possible at any time in a chapter, on the title screen and in the main menu.",
         any && fe10_checkpoint_can_load());
     /* the status line is the last one of the page, mostly out of sight: the result also takes the
@@ -453,16 +454,19 @@ void fe10_rows_checkpoints(GRows& r) {
     const bool result = gBusy || (!gStatus.empty() && Clock::now() < gStatusUntil);
     bool w;
     const std::string status = result ? fe10_checkpoints_status(&w) : "";
-    add("Export Checkpoints...", [] { ask(true); }, result ? status.c_str() : "Copies all your checkpoints into a new folder, one file each.", any && !gBusy);
-    add("Import Checkpoints...", [] { ask(false); },
+    add("Export...", [] { ask(true); }, result ? status.c_str() : "Copies all your checkpoints into a new folder, one file each.", any && !gBusy);
+    add("Import...", [] { ask(false); },
         result ? status.c_str() : "Adds checkpoint files, also from another computer or system. Your own checkpoints stay.", !gBusy);
-    add("Delete All Checkpoints...", [] { closeModMenu(), gWantAll = true; },
-        "Closes this menu and asks before anything is deleted. A single one is deleted in the list (Load Checkpoint).", any && !gBusy);
+    add("Delete All...", [] { closeModMenu(), gWantAll = true; },
+        "Closes this menu and asks before anything is deleted. A single one is deleted in the list (Load).", any && !gBusy);
     r.push_back(grow_toggle("Shortcuts", "checkpoints.keys",
                             "One key saves a checkpoint, another one loads the newest at once, without asking.", 1));
+    r.back().indent = 1;
     if (keysOn()) {
-        r.push_back(fe10_input_control_row(FE10_ACT_CHECKPOINT_SAVE));
-        r.push_back(fe10_input_control_row(FE10_ACT_CHECKPOINT_LOAD));
+        for (int a : {FE10_ACT_CHECKPOINT_SAVE, FE10_ACT_CHECKPOINT_LOAD}) {
+            r.push_back(fe10_input_control_row(a));
+            r.back().indent = 2;
+        }
     }
 }
 std::string fe10_checkpoints_status(bool* warn) {

@@ -51,7 +51,7 @@ Unknown keys survive a save, so older and newer builds can share the file.
 
 ## Adding texture packs (texpack.cpp, 2026-11-28)
 
-Since 2026-12-23 the menu entry is **Mods > Set Mod Folder** (modbuild.cpp, MOD_MENU.md
+Since 2026-12-23 the menu entry is **Textures > Mod folder** (until 2026-12-31 Mods > Set Mod Folder) (modbuild.cpp, MOD_MENU.md
 "Rework"): the chosen folder is used in place (`[textures] hd_folder`), nothing is copied. The
 copy installer below remains for `--fe10-install-texpack`.
 
@@ -452,7 +452,7 @@ Each mod that `build_all.py` or `build_battle_models.py` makes from the player's
 own: `tools/mods/mod_versions.tsv` says what the current scripts make, `version = N` in the
 built mod's `mod.ini` what the player has. When the installed number is lower (the game was
 updated in the mod menu or by hand), the page "Rebuild Your Mods?" comes once before the game and
-offers only the affected mods; after "Later" the mod menu's **Mods** page keeps the entry. Nothing
+offers only the affected mods; after "Later" the mod menu's **Textures** page keeps the entry. Nothing
 is shown when nothing changed. Left out: mods the player has switched off (on the page before the
 game), HD texture packs, own mods, links to mods of a package. `hd-movies` has no number: its
 films are the player's own and converted one by one.
@@ -483,6 +483,17 @@ follows the switch too, a mod folder may hold `textures/<cat>-original/`: mods.c
 of `textures/<cat>/` while that category is set to original (button-icons: its glyphs on the
 original icons, 4x bilinear). Mods without `categories = ignore` simply drop out as before.
 The game-style menu loads its icon.cms glyphs with category 4 (gamemenu.cpp).
+
+## Texture areas (2026-12-31)
+
+A pack may hold everything but portraits, illustrations, fonts, icons and labels in `other` (or, as a Dolphin pack,
+simply everything). `port/rvl-extra/texture_areas.inc` says by the hash in the file name which part of the game a
+texture is: `[textures] maps, arenas, menus, pointer, cursor, characters = hd|original`; without a value of its own
+each follows `other`. Files of `other` that belong to portraits, illustrations, icons or labels follow those switches;
+what the table does not know counts as `characters`. After a pack's folder is loaded, `apply()` (mods.cpp) takes the
+files of the areas set to original out again. Mods that also bring game files (`files/`) are not split. The table is made by
+`tools/mods/texture_areas.py` from the list of all disc textures (`texkeys.py`); it holds no game data, only half of
+each hash.
 
 ## Text label category (2026-12-10)
 

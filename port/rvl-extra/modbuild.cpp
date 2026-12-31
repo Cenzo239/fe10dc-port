@@ -806,7 +806,7 @@ void fe10_modbuild_options(void) {
         }
         fe10ui::text("They are made from your own game again. What you have now keeps working until then.");
         fe10ui::hint("This can take up to 5 minutes on slower computers.");
-        fe10ui::hint("You can also do it later: mod menu, page Mods.");
+        fe10ui::hint("You can also do it later: mod menu, page Textures.");
         return;
     }
     if (gWin == FE10_WIN_MOVIES) {
