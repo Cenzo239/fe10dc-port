@@ -225,9 +225,7 @@ static inline void freeData(u32 p) {
 }
 static inline void freeE(FE* c) {
     if (c->name[0] != 0) {
-#if TARGET_PC
-        fe10_fe_busy(1);   /* claimed: off its list already (fn_fe.h) */
-#else
+#if !TARGET_PC   /* host: claimed, off its list already (fn_fe.h) */
         VO0N* k;
 #endif
         if (flg(c, 0x00200000)) {
@@ -247,9 +245,6 @@ static inline void freeE(FE* c) {
 #endif
         ((VD*)c)->d(-1);
         fn_8030EC2C(lbl_804CBF94, c);
-#if TARGET_PC
-        fe10_fe_busy(-1);
-#endif
     }
 }
 static inline void drop(FE* e) {
@@ -267,7 +262,6 @@ static void* listOf(FE* e) {
     for (p = fn_802BC2A4(sB, NULL); p != NULL; p = fn_802BC2A4(sB, p)) if (p == e) return sB;
     return NULL;
 }
-static int sBusy;
 extern "C" {
 int fe10_fe_claim(FE* e, int heap, int unused) {
     VO0N* k = (VO0N*)sLock;
@@ -279,10 +273,6 @@ int fe10_fe_claim(FE* e, int heap, int unused) {
     k->v10();
     return l != NULL;
 }
-void fe10_fe_busy(int n) { __atomic_fetch_add(&sBusy, n, __ATOMIC_SEQ_CST); }
-void fe10_fe_settle(void) {
-    while (__atomic_load_n(&sBusy, __ATOMIC_SEQ_CST) > 0) fn_80320978((s64)(*(u32*)FE10_ABS(0x800000F8) >> 2) / 1000);
-}
 }
 #endif
 struct Guard {
@@ -290,19 +280,18 @@ struct Guard {
     Guard(VO0N* l) : m(l) { m->v08(); }
     ~Guard() { m->v10(); }
 };
-/* host: the entries are claimed while they are collected (fn_fe.h); at the end wait for the other
-   thread's evictions too, their memory is what the caller needs */
+/* host: the entries are claimed while they are collected, one thread evicts at a time (fn_fe.h) */
 #if TARGET_PC
 #define EVICT_FOR(LIST) FE* n; \
         for (e = fn_802BC2A4(LIST, NULL); e != NULL && (n = fn_802BC2A4(LIST, e), true); e = n)
 #define EVICT_CLAIM(LIST, e) fn_802BC238(LIST, e);
-#define EVICT_BUSY(n) fe10_fe_busy(n);
-#define EVICT_SETTLE fe10_fe_settle();
+#define EVICT_BEGIN FE_HEAP_LOCK();
+#define EVICT_END FE_HEAP_UNLOCK();
 #else
 #define EVICT_FOR(LIST) for (e = fn_802BC2A4(LIST, NULL); e != NULL; e = fn_802BC2A4(LIST, e))
 #define EVICT_CLAIM(LIST, e)
-#define EVICT_BUSY(n)
-#define EVICT_SETTLE
+#define EVICT_BEGIN
+#define EVICT_END
 #endif
 #define EVICT(LIST) \
     PVec v; \
@@ -310,6 +299,7 @@ struct Guard {
     T* it; \
     T* end; \
     u32 now; \
+    EVICT_BEGIN \
     { \
         Guard g((VO0N*)sLock); \
         now = fn_8028C418(OSGetTime(), *(u32*)0x800000F8 >> 2); \
@@ -335,14 +325,12 @@ struct Guard {
             push_back(&v, e); \
             EVICT_CLAIM(LIST, e) \
         } \
-        EVICT_BUSY(1) \
     } \
     end = v.end(); \
     for (it = v.begin(); it != end; ++it) { \
         drop(*it); \
     } \
-    EVICT_BUSY(-1) \
-    EVICT_SETTLE
+    EVICT_END
 extern "C" {
 #pragma push
 #pragma use_lmw_stmw on

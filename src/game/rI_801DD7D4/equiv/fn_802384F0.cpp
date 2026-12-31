@@ -217,8 +217,8 @@ void fn_802384F0(FE* e) {
                 if (c->name[0] == 0) break;
             }
 #if TARGET_PC
+            FE_HEAP_LOCK();
             if (fe10_fe_claim(c, -2, 1)) {
-                fe10_fe_busy(1);
 #else
             if (c->name[0] != 0) {
                 VO0N* k;
@@ -240,10 +240,10 @@ void fn_802384F0(FE* e) {
 #endif
                 ((VD*)c)->d(-1);
                 fn_8030EC2C(lbl_804CBF94, c);
-#if TARGET_PC
-                fe10_fe_busy(-1);
-#endif
             }
+#if TARGET_PC
+            FE_HEAP_UNLOCK();
+#endif
         }
     }
     if ((e->flags & 0x04000000) && !(e->flags & 0x00100000)) {
