@@ -216,13 +216,19 @@ void fn_802384F0(FE* e) {
 #endif
                 if (c->name[0] == 0) break;
             }
+#if TARGET_PC
+            if (fe10_fe_claim(c, -2, 1)) {
+                fe10_fe_busy(1);
+#else
             if (c->name[0] != 0) {
                 VO0N* k;
+#endif
                 if (c->flags & 0x00200000) {
                     fn_8023B894(c);
                     fn_8023B9D8(c);
                 }
                 freeData(c, c->data);
+#if !TARGET_PC
                 k = (VO0N*)sLock;
                 k->v08();
                 if ((c->data & 0xF0000000) != 0x90000000) {
@@ -231,8 +237,12 @@ void fn_802384F0(FE* e) {
                     fn_802BC238(sB, c);
                 }
                 k->v10();
+#endif
                 ((VD*)c)->d(-1);
                 fn_8030EC2C(lbl_804CBF94, c);
+#if TARGET_PC
+                fe10_fe_busy(-1);
+#endif
             }
         }
     }

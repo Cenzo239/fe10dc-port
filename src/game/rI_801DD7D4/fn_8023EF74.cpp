@@ -60,12 +60,17 @@ static inline void freeData(u32 p) {
 }
 static inline void freeE(FE* c) {
     if (c->name[0] != 0) {
+#if TARGET_PC
+        fe10_fe_busy(1);   /* claimed: off its list already (fn_fe.h) */
+#else
         VO0N* k;
+#endif
         if (flg(c, 0x00200000)) {
             fn_8023B894(c);
             fn_8023B9D8(c);
         }
         freeData(c->data);
+#if !TARGET_PC
         k = (VO0N*)sLock;
         k->v08();
         if ((c->data & 0xF0000000) != 0x90000000) {
@@ -74,8 +79,12 @@ static inline void freeE(FE* c) {
             fn_802BC238(sB, c);
         }
         k->v10();
+#endif
         ((VD*)c)->d(-1);
         fn_8030EC2C(lbl_804CBF94, c);
+#if TARGET_PC
+        fe10_fe_busy(-1);
+#endif
     }
 }
 static inline void relE(FE* e) {
@@ -100,6 +109,9 @@ static inline void relE(FE* e) {
         if (n == 0) {
             if (flg(e, 0x200000)) fn_8023B894(e);
             if ((!flg(e, 0x200000) || flg(e, 0x120)) && !flg(e, 0x10000000)) {
+#if TARGET_PC
+                if (!fe10_fe_claim(e, -2, 1)) return;
+#endif
                 waitDone(e);
                 freeE(e);
             }
