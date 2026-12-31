@@ -12,7 +12,7 @@ index 5bf9460..92774f7 100644
  
  }
 diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
-index a740248..59c8b61 100644
+index 260d99b..e35aee3 100644
 --- a/lib/gx/fifo.cpp
 +++ b/lib/gx/fifo.cpp
 @@ -26,9 +26,14 @@ namespace {
@@ -74,16 +74,6 @@ index a740248..59c8b61 100644
    }
  }
  
-@@ -275,6 +288,9 @@ void wait_published() noexcept {
-   }
-   const uint64_t target = sPublished.load(std::memory_order_acquire);
-   uint64_t processed = sProcessed.load(std::memory_order_acquire);
-+  if (processed < target) {
-+    wake_worker(); // publish_draw may have let it sleep
-+  }
-   while (processed < target) {
-     sProcessed.wait(processed, std::memory_order_acquire);
-     processed = sProcessed.load(std::memory_order_acquire);
 diff --git a/lib/gx/fifo.hpp b/lib/gx/fifo.hpp
 index 4c1a973..8eb4524 100644
 --- a/lib/gx/fifo.hpp
