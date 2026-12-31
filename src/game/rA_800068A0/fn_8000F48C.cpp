@@ -1012,7 +1012,15 @@ extern void fn_800221BC(void);
 extern void fn_800220B0(void);
 
 /* GSetDrawMode: mode < 0 re-applies the current one */
+#if TARGET_PC
+extern int fe10_bm_shadow_on;
+#endif
 void fn_80011838(int mode) {
+#if TARGET_PC
+    if (fe10_bm_shadow_on == 1) {   /* bmlight.cpp has set the state for the whole figure */
+        return;
+    }
+#endif
     if (mode < 0) {
         mode = lbl_804CA048;
     } else {

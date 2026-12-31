@@ -116,8 +116,16 @@ extern void fn_80021FEC(int);
 extern void fn_80021BA4(int, int, int, int);
 extern void fn_80010980(void);
 
+#if TARGET_PC
+extern int fe10_bm_shadow_on;
+#endif
 int fn_800184BC(GA* a, int pass) {
     u32 fl = a->flags;
+#if TARGET_PC
+    if (fe10_bm_shadow_on == 1) {   /* bmlight.cpp has set the state for the whole figure */
+        return 0;
+    }
+#endif
     if ((fl & 0xE00273C0) == 0) {
         return 0;
     }

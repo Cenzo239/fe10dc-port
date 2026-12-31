@@ -38,6 +38,9 @@ extern void fn_80312318(void* m);
 extern void fn_80307E48(const void* m, int id);
 extern void fn_80307E98(const void* m, int id);
 extern void fn_800217C0(void);
+#if TARGET_PC
+extern int fe10_bm_shadow_on;
+#endif
 void fn_80019504(u32* a, GPrim* p, GMd* md, const Mtx view, const Mtx* bones) {
 
     s16* q;
@@ -93,13 +96,24 @@ void fn_80019504(u32* a, GPrim* p, GMd* md, const Mtx view, const Mtx* bones) {
         }
         q = seen;
         idx = p->node;
+#if TARGET_PC
+        /* Skinned parts are in the figure's space already: one matrix for all of them. In a shadow (port
+           bmlight.cpp), where normals do not matter, they share its slot, so that Aurora can merge them. */
+        if (fe10_bm_shadow_on && (p->x8 & 1) && !(fn_8000F3D4(md, idx)->flags & 0x1F0000)) {
+            idx = -2;
+        }
+#endif
         for (j = 0; j < n; q++, j++) {
             if (idx == *q) {
                 p->xE = lbl_803788A8[j];
                 goto next;
             }
         }
+#if TARGET_PC
+        nd = fn_8000F3D4(md, p->node);
+#else
         nd = fn_8000F3D4(md, idx);
+#endif
         if (p->x8 & 1) {
             fn_80312318(mb0);
         } else {

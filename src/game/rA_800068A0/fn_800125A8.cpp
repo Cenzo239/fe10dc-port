@@ -341,6 +341,9 @@ BOOL fn_800125A8(GObj2* a, GX2* b, GNode2* c, GMaterial* m) {
     setC(4, col);
     return TRUE;
 }
+#if TARGET_PC
+extern int fe10_bm_shadow_on;
+#endif
 BOOL fn_80012F00(GObj2* a, GX2* b, GNode2* c, GTexDesc* l, GTexRes* e) {
     u32 st;
     u32 tc;
@@ -421,6 +424,11 @@ fn_80305A40(obj, fn_80305DEC(obj), fn_80305DF8(obj), fn_80305E0C(obj), fn_80305E
         fn_80021F7C(tc, 1, stage, tm);
     }
     fn_80022254(obj, tmap);
+#if TARGET_PC
+    if (fe10_bm_shadow_on == 1) {   /* the texture alone: ShadowMaterial */
+        return TRUE;
+    }
+#endif
     fn_80021CB4(st, tc, tmap, 4);
     switch (l->type) {
     case 0:
@@ -730,6 +738,96 @@ void fn_80014158(GMaterial* m, void* buf) {
 }
 
 #pragma use_lmw_stmw on
+#if TARGET_PC
+/* A battle model drawn into its shadow (port bmlight.cpp): only the outline counts. No light, colours or
+   TEV stages; of the textures only the first, which the shadow is cut out with, and only if it has holes.
+   -1: a material with a callback, it needs all of the below; except the one of the map's units (rE
+   fn_800FB9D0, nearly every part has it): the first texture as it is, the rest is colour and light. */
+typedef struct GMatHook {
+    u8 type;
+    u8 pad[3];
+    FE10_P32(void(void* a, void* b, struct GMaterial* m, void* d)) func;
+} GMatHook;
+extern void fn_800FB9D0(void* a, void* b, struct GMaterial* m, void* d);
+static BOOL MapUnitMaterial(GMaterial* m) {
+    GMatHook* h = (GMatHook*)fe10_p32(*(u32*)((u8*)m + 0x18));
+    return (m->flags & 7) == 1 && h != NULL && h[0].type == 1 && (void*)(void(*)(void*, void*, struct GMaterial*, void*))h[0].func == (void*)fn_800FB9D0 && !h[1].func;
+}
+extern void fe10_bm_shadow_mode(int mode);
+extern void fe10_bm_shadow_solid(int solid);
+extern int fe10_bm_tex_holes(const void* obj);
+static int ShadowMaterial(GObj2* a, GX2* b, GNode2* c, GMaterial* m, GTexRes* e) {
+    GTexDesc* l = NULL;
+    GTexDesc* q;
+    GTexCache* t = &lbl_803B7850;
+    int i;
+    u8 alpha = m->xB;
+    if (fe10_bm_shadow_on == 3) {
+        return -1;
+    }
+    if ((m->flags & 7) && !(a->flags & 0x8000)) {
+        GXTexObj obj;
+        if (!MapUnitMaterial(m)) {
+            return -1;
+        }
+        fe10_bm_shadow_mode(1);
+        l = (GTexDesc*)(GMatLayer*)m->layers;
+        if (!(a->flags & 0x800) && l != NULL && e != NULL) {
+            fn_80006A64(e, &obj, l->index);
+            if (fe10_bm_tex_holes(&obj)) {
+                fe10_bm_shadow_solid(FALSE);
+                fn_80022254(&obj, sTexMap[0]);
+                fn_80021F7C(sTexCoord[0], 1, 4, 0x3C);
+                return TRUE;
+            }
+        }
+        fe10_bm_shadow_solid(TRUE);
+        return TRUE;
+    }
+    fn_8000AB6C(b, c->id, &alpha, a->frame);
+    alpha = alpha * a->a / 255;
+    if (alpha == 0) {
+        return FALSE;
+    }
+    if (!(a->flags & 0x800)) {
+        q = (GTexDesc*)(GMatLayer*)m->layers;
+        for (i = 0; i < m->nLayers && l == NULL; i++, q++) {
+            if (q->type != 6) {
+                l = q;
+            }
+        }
+        if (l == NULL && m->nLayers != 0) {
+            return -1;
+        }
+    }
+    if (l != NULL && e != NULL) {
+        if (t->res != e || t->desc != l) {   /* as in fn_80012F00 */
+            t->res = e;
+            t->desc = l;
+            fn_80006A64(e, &t->obj, l->index);
+            if (l->flags & 0x20) {
+                fn_80305A40(&t->obj, fn_80305DEC(&t->obj), fn_80305DF8(&t->obj), fn_80305E0C(&t->obj), fn_80305E20(&t->obj), 1, 1, fn_80305E40(&t->obj));
+            }
+            if (e->table[l->index].tlut != NULL) {
+                GXTlutObj tlut;
+                fn_80006B84(e, &t->obj, &tlut, 0, l->index);
+                fn_80306054(&tlut, 0);
+            }
+        }
+        if (!fe10_bm_tex_holes(&t->obj)) {
+            l = NULL;
+        }
+    }
+    fe10_bm_shadow_mode(1);
+    if (l != NULL) {
+        fe10_bm_shadow_solid(FALSE);
+        fn_80012F00(a, b, c, l, e);
+    } else {
+        fe10_bm_shadow_solid(TRUE);
+    }
+    return TRUE;
+}
+#endif
 BOOL fn_8001444C(u32* a, void* b, void* c, GMaterial* m, void* e) {
     u32 s;
     int j;
@@ -752,6 +850,17 @@ BOOL fn_8001444C(u32* a, void* b, void* c, GMaterial* m, void* e) {
         fn_80021C74(0);
         lbl_804CB09C = 0;
     }
+#if TARGET_PC
+    if (fe10_bm_shadow_on) {
+        int r = ShadowMaterial((GObj2*)a, (GX2*)b, (GNode2*)c, m, (GTexRes*)e);
+        if (r >= 0) {
+            return r;
+        }
+        if (fe10_bm_shadow_on == 1) {
+            fe10_bm_shadow_mode(2);
+        }
+    }
+#endif
     if (fn_800146A8(a, c, m, e)) {
         fn_80014760(a, c, m, e);
         fn_80021BF4(lbl_804CB098);

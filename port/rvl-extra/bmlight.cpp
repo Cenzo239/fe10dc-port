@@ -39,6 +39,7 @@
 
 extern "C" {
 extern uint8_t lbl_803EC898[];                          /* the map */
+extern uint32_t lbl_803BFAD8[][8];                      /* textures loaded last */
 extern uint8_t lbl_804CB086, lbl_804CB0E5;              /* fog type set last; texture coordinates set last */
 extern uint32_t lbl_804CB088;                           /* light set loaded last */
 float fn_801142F0(void* map, float x, float y);         /* height of the ground */
@@ -51,7 +52,10 @@ GXColor fn_8002177C(void);                              /* the colour the pictur
 void fn_8002230C(void);                                 /* forget the cached GX state */
 void* fn_80007F3C(void* actor);                         /* model data: +0x3C, +0x40, +0x44 its parts */
 uint32_t VIGetRetraceCount(void);
-int fe10_bm_shadow_on = 0;                              /* read by fe10_GXCallDisplayList */
+void fe10_bm_tex_forget(void);                          /* gx_aurora.cpp */
+/* 0: not drawing a shadow. 1: the material sets nothing but its texture (rA fn_8001444C), so the state stays.
+   2: it sets its own, replaced before every display list. 3: as 2, and the next materials must */
+int fe10_bm_shadow_on = 0;
 }
 
 namespace {
@@ -235,6 +239,8 @@ void ground(const Camera& c, const std::vector<const Tile*>& tiles, Size s, floa
         }
 }
 int gAlpha;   /* of the unit being drawn into the mask */
+int gState;    /* the mask's state is set, 1 with a part's own texture, 2 with the white one; -1: something else was set since */
+bool gSolid;
 const Camera* camera() {
     const Camera* c = (const Camera*)fn_8000F470();
     return c && c->proj[3][2] == -1.f ? c : nullptr;   /* perspective */
@@ -264,12 +270,14 @@ void fe10_bm_note_end(void) { gNow = nullptr; }
 /* A map loaded over another within the 30 pictures that casts_shadow looks back has the old units'
    memory in use again: what goes away must be forgotten at once. */
 void fe10_bm_forget(int (*gone)(void*)) {   /* memory is dropped (fe10_bm_heap_reset); gone(actor) = it was in there */
+    fe10_bm_tex_forget();
     gNow = nullptr;
     gShown.clear();
     std::erase_if(gNoted, [gone](const Noted& n) { return std::any_of(n.actor, n.actor + n.n, gone); });
     std::erase_if(gLit, [gone](const auto& l) { return gone((void*)l.first); });
 }
 void fe10_bm_forget_unit(const void* unit) {   /* its models are released */
+    fe10_bm_tex_forget();
     gNow = nullptr;
     gShown.clear();
     for (const Noted& n : gNoted)
@@ -291,8 +299,34 @@ int fe10_bm_casts_shadow(const void* unit, float x, float y, int alpha) {
     return 0;
 }
 
+void fe10_bm_shadow_mode(int mode) {
+    if (mode != 1) gState = -1;
+    fe10_bm_shadow_on = mode;
+}
+/* The next parts in mode 1 have no holes: a white texture. Without any it would be another pipeline, and
+   every change between the two costs Aurora a new draw and a new copy of all matrices. */
+void fe10_bm_shadow_solid(int solid) {
+    if (solid && gState != 2) {
+        alignas(32) static uint8_t white[32];
+        memset(white, 0xFF, sizeof white);
+        GXTexObj o;
+        GXInitTexObj(&o, white, 8, 4, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+        GXInitTexObjLOD(&o, GX_NEAR, GX_NEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
+        GXLoadTexObj(&o, GX_TEXMAP0);
+        memset(lbl_803BFAD8, 0, 32);   /* the game must load its own again */
+    }
+    if (gState != -1) gState = solid ? 2 : 1;
+    gSolid = solid;
+}
 /* gx_aurora.cpp, before a display list while fe10_bm_shadow_on: only the shape counts */
 void fe10_bm_shadow_state(void) {
+    if (fe10_bm_shadow_on == 1) {
+        if (gState != -1) return;
+        gState = gSolid ? 2 : 1;
+        GXSetNumTexGens(1);
+        lbl_804CB0E5 = 1;
+        GXSetNumChans(0);
+    }
     GXSetNumTevStages(1);
     const bool tex = lbl_804CB0E5 != 0;   /* cut-out parts (hair, capes) keep their holes */
     stage(GX_TEVSTAGE0, tex ? GX_TEXCOORD0 : GX_TEXCOORD_NULL, tex ? GX_TEXMAP0 : GX_TEXMAP_NULL, GX_TEV_KASEL_1);
@@ -354,7 +388,7 @@ void fe10_bm_shadows(void) {
         for (int i = 0; i < s.unit->n; i++) {
             void* a = s.unit->actor[i];
             const uint32_t* parts = (const uint32_t*)((const uint8_t*)fn_80007F3C(a) + 0x3C);
-            fe10_bm_shadow_on = 1;
+            fe10_bm_shadow_mode(2);   /* until a material says it leaves the state alone */
             if (parts[0]) fn_800183F0(a);
             if (parts[1]) fn_80018434(a);
             if (parts[2]) fn_80018478(a);

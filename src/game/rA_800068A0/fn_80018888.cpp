@@ -101,6 +101,10 @@ static inline BOOL endMat(GMat* m) {
     return TRUE;
 }
 #pragma use_lmw_stmw on
+#if TARGET_PC
+extern int fe10_bm_shadow_on;            /* port bmlight.cpp: the figure is drawn into its shadow */
+extern void fe10_bm_shadow_mode(int mode);
+#endif
 void fn_80018888(u32* a, int k) {
     u32 v;
     void* res;
@@ -177,6 +181,11 @@ void fn_80018888(u32* a, int k) {
         if ((*mdl & 0x20000000)) {
             n = fn_8000F3D4(mdl, p->node);
             if ((n->xC & 0xC00000) && n->x8 != 0) {
+#if TARGET_PC
+                if (fe10_bm_shadow_on) {
+                    fe10_bm_shadow_mode(3);
+                }
+#endif
                 p->x10 |= 0x401000;
                 if (fn_8001444C(a, res, p, m, x68)) {
                     fn_800186C8(m);
@@ -185,6 +194,11 @@ void fn_80018888(u32* a, int k) {
                 }
                 fmt = -1;
                 p->x10 &= ~0x401000;
+#if TARGET_PC
+                if (fe10_bm_shadow_on) {
+                    fe10_bm_shadow_mode(2);
+                }
+#endif
                 continue;
             }
         }
@@ -234,6 +248,9 @@ void fn_80018888(u32* a, int k) {
             }
             ok = fn_8001444C(a, res, p, m, x68);
             m->x7 &= ~8;
+#if TARGET_PC
+            if (fe10_bm_shadow_on != 1)
+#endif
             fn_800186C8(m);
             last = m;
         }

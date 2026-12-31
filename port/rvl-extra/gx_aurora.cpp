@@ -1125,6 +1125,47 @@ void fe10_GXLoadTexObj(void* o, GXTexMapID id) {
     copyDropStale((uintptr_t)GXGetTexObjData(&t.obj));
     GXLoadTexObj(&t.obj, id);
 }
+/* bmlight.cpp: could the texture cut holes into a shadow (alpha <= 100 there)? 0 only if every texel of it
+   is clearly solid. The answer is kept by address and size for a second or so, and until a battle model is
+   released or a heap dropped (fe10_bm_tex_forget): the memory may then hold another texture. */
+namespace {
+struct Holes { u32 dim, when; bool holes; };
+std::unordered_map<const void*, Holes> gHoles;
+bool texHoles(const u8* p, u32 w, u32 h, GXTexFmt fmt) {
+    if (!p || !w || !h) return true;
+    const u32 size = GXGetTexBufferSize(w, h, fmt, GX_FALSE, 0);
+    switch ((int)fmt) {
+    case GX_TF_RGB565: return false;
+    case GX_TF_CMPR:   /* blocks of 8 bytes; colour 0 <= colour 1: index 3 is a hole */
+        for (u32 i = 0; i + 8 <= size; i += 8)
+            if ((p[i] << 8 | p[i + 1]) <= (p[i + 2] << 8 | p[i + 3]))
+                for (int k = 4; k < 8; k++)
+                    if (p[i + k] & p[i + k] >> 1 & 0x55) return true;
+        return false;
+    case GX_TF_RGB5A3:   /* no top bit: three bits of alpha below it */
+        for (u32 i = 0; i + 2 <= size; i += 2)
+            if (!(p[i] & 0x80) && (p[i] & 0x70) != 0x70) return true;
+        return false;
+    case GX_TF_RGBA8:   /* 64 bytes: 16 x alpha, red, then 16 x green, blue */
+        for (u32 i = 0; i + 64 <= size; i += 64)
+            for (int k = 0; k < 32; k += 2)
+                if (p[i + k] < 0xE0) return true;
+        return false;
+    }
+    return true;
+}
+}
+void fe10_bm_tex_forget(void) { gHoles.clear(); }
+int fe10_bm_tex_holes(const void* o) {
+    const GXTexObj* t = &tex(o).obj;
+    const void* p = GXGetTexObjData(t);
+    const u32 w = GXGetTexObjWidth(t), h = GXGetTexObjHeight(t), now = VIGetRetraceCount(), dim = w << 16 | h << 4 | (GXGetTexObjFmt(t) & 15);
+    if (gHoles.size() > 2000) gHoles.clear();
+    Holes& e = gHoles[p];
+    if (e.dim != dim || now - e.when > 60 + ((uintptr_t)p >> 5 & 31))
+        e = {dim, now, texHoles((const u8*)p, w, h, GXGetTexObjFmt(t))};
+    return e.holes;
+}
 GXBool fe10_GXGetTexObjMipMap(const void* o) { return GXGetTexObjMipMap(&tex(o).obj); }
 GXTexFmt fe10_GXGetTexObjFmt(const void* o) { return GXGetTexObjFmt(&tex(o).obj); }
 u16 fe10_GXGetTexObjHeight(const void* o) { return GXGetTexObjHeight(&tex(o).obj); }
