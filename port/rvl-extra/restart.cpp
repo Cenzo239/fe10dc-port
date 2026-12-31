@@ -388,6 +388,7 @@ void fe10_restart_frame(void) {
     if (static int at = getenv("FE10_TEST_GAMEOVER") ? atoi(getenv("FE10_TEST_GAMEOVER")) : 0; at > 0 && fe10_restart_ready() && !--at) {
         fprintf(stderr, "fe10-restart: test: Game Over\n");
         fn_800444F4(3);
+        fn_80084F0C(lbl_80379288);   /* the player's phase ends, else the map's process does not go on to it */
     }
     if (trace()) {   /* where the two menus stand */
         static uint32_t last[2];

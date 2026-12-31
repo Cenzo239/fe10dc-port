@@ -1175,7 +1175,7 @@ void drawAndHandle(bool drawUi, bool input = true) {
         if (on && gArt.hand) {
             const float full = 40 * u, hs = full * fe10_menu_pointer_scale();   /* 100 % = the game's own size (40x40) */
             float bob = std::sin(gAnim * 0.16f) * 2.5f * u;
-            float hx = L.x0 + 2 * u + bob + full - hs, hy = top + L.rowH * 0.5f - hs * 0.42f;
+            float hx = L.x0 + 2 * u + bob + full - hs, hy = top + L.rowH * 0.5f - full * 0.42f;
             img(dl, gArt.hand, hx, hy, hx + hs, hy + hs, 0, 0, 40, 40);
         }
     }
@@ -1430,7 +1430,7 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
         if (!tag.empty()) text(dl, tagR - textW(tag, sc * 0.9f), ty + 1 * u, sc * 0.9f, tag, on ? kGold : kDim);
         if (on && gArt.hand) {
             const float full = 40 * u, hs = full * fe10_menu_pointer_scale(), bob = std::sin(p.anim * 0.16f) * 2.5f * u;
-            float hx = x0 + bob + full - hs, hy = top + rowH * 0.5f - hs * 0.42f;
+            float hx = x0 + bob + full - hs, hy = top + rowH * 0.5f - full * 0.42f;
             img(dl, gArt.hand, hx, hy, hx + hs, hy + hs, 0, 0, 40, 40);
         }
     }

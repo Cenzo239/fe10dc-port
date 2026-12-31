@@ -32,7 +32,7 @@ const Place kPlaces[FE10_RESTART_COUNT + 1] = {
     {"Preparations", "Units and items as you left them there.", "Restart from the preparations?"},
     {"Base", "Units and items as you left them there.", "Go back to the base?"},
     {"Chapter start", "Everything as it was when the chapter began.", "Restart from the chapter start?"},
-    {"Back to the title screen", "Leaves the chapter, as the game does after a Game Over.", ""},
+    {"Back to the title screen", "Leaves the chapter, as the game does.", ""},
 };
 void toast(const char* s) {
     gText = s;
