@@ -790,11 +790,38 @@ def cloth_in(key, bs, raw, motion):
 # capes that hang straight down from the shoulders while the map motion bends the body forward, so that the back and
 # the skirt came through (dodge, hit, tired, spell; Micaiah as Light Priestess and Light Sage, 2026-12-31):
 # key -> passes, one after the other. A pass: (joints that turn back, what they have to clear, room, height and width in
-# which a point of the body counts, the pieces of a strand turn together)
+# which a point of the body counts, the pieces of a strand turn together, only the strands behind the chest and only in
+# motions where something comes through)
 _CAPE = ((r"Mant\d", r"Hips|Spine|Skirt|Cover|(Left|Right)(UpLeg|Leg|Foot|ToeBase)", 0.06, 0.35, 0.42, False),
          # the hair lies on the cape, not under it (the strands are thicker than their joints, they may sink in a little)
          (r"Hair\d", r"Mant|Cape|Spine", -0.3, 0.10, 0.30, True))
 CAPE_CLEAR = {"mikaya3": _CAPE + ((r"Back_Acce", r"Mant", 0.08, 0.20, 0.20, False),), "mikaya2": _CAPE}
+
+
+def _cape(pat, over=None, under=r"$x", room=0.06, wide=0.42):
+    """passes for the cape's strands named pat (those that start behind the chest) and for the cloth that lies on it"""
+    out = ((pat, under + "|" + _UNDER, room, 0.35, wide, False, True),)
+    return out + ((over, pat, 0.03, 0.20, 0.30, False, True),) if over else out
+
+
+# what a cape must not let through: everything but the cloth that lies on it, the head and the arms
+_UNDER = (r"(?!.*([Mm]an?t|Muf|[Hh]air|[FfHh]oo?d|[Ee]ri\d|C_eri|L_eri|R_eri|[Ss]ode|_head_|_top_|_hand_|[Ss]hield|_Wing|bandana|"
+          r"Acce|ribon|pierce|BG|SW|SP|[Ss]hol|_sho$|Shoulder|Himo|[Bb]elt[LR]?_)|(Left|Right)(Arm|Fore|Hand)|(Left|Right|Back)?Cape)")
+CAPE_CLEAR.update({
+    "armor3_c": _cape(r"Mant\d"), "armor3_g": _cape(r"Mant\d"), "armor3_m": _cape(r"Mant\d"), "armor3_t": _cape(r"Mant\d"),
+    "fighter2": _cape(r"Mant\d"), "fighter2_n": _cape(r"Mant\d"),
+    "mage1_f": _cape(r"([RL]_)?Ma?ntle\d"), "mage2_f_c": _cape(r"magMant\d"), "mage2_f_t": _cape(r"[RLC]_([SF]_)?Mantle\d", r"[RL]_[BS]_Hood\d", room=0.3, wide=0.8),
+    "mage2_t_e": _cape(r"magMant\d", r"(Left|Right|Back)?Cape\d", wide=0.65), "mage2_t_p": _cape(r"[RLC]_([SF]_)?Mantle\d", r"[RL]_[BS]_Hood\d"),
+    "mage3_c": _cape(r"magMant\d", r"BackCape\d"), "mage3_e": _cape(r"magMant\d", r"BackCape\d", room=0.15, wide=0.8),
+    "mage3_p": _cape(r"Mant\d", r"(Left|Right|Back)Cape\d"), "mage3_t": _cape(r"Mant\d", r"(Left|Right|Back)Cape\d"),
+    "mage3_u": _cape(r"Mant\d", r"(Left|Right|Back)Cape\d"), "nasir": _cape(r"Cape_\d", under=r"(Left|Right)(Shoulder|Arm)"),
+    "priest2": _cape(r"Mant_\d", room=0.15, wide=0.8), "priest2_f": _cape(r"Mant\d"), "priest2_k": _cape(r"Mant_\d"),
+    "priest3_f": _cape(r"(Left|Right)Mant\d"),
+    "priest3_l": _cape(r"(Left|Right)_Mant\d"), "priest3_o": _cape(r"(Left|Right)_Mant\d"),
+    "thief1": _cape(r"thiMant\d"), "thief3_h": _cape(r"(Left|Right)Muf\d"), "thief3_s": _cape(r"Mant\d"),
+    "zelgius": _cape(r"mant_\d|joint[1-5]$"),
+})
+KEYS = set(STANCES) | set(HAIR) | set(CLOTH_TILT) | set(CAPE_CLEAR)   # the forms this tool changes
 TURN = [0.05 * i for i in range(27)]   # radians
 
 
@@ -818,7 +845,7 @@ def solid(files, sub, pat):
     return [k for k, x in out.items() if x]
 
 
-def cape_clear(files, sub, raw, pat, block, room, high, wide, whole):
+def cape_clear(files, sub, raw, pat, block, room, high, wide, whole, behind=False):
     """raw with the strands of joints named pat turned backwards as far as the body needs it, piece by piece"""
     mo, bs, pts = body(files, sub), scene(files, sub), solid(files, sub, block)
     a = gmodel.GAnim(raw)
@@ -832,6 +859,9 @@ def cape_clear(files, sub, raw, pat, block, room, high, wide, whole):
     for c in cols:
         while c[-1] in kid:
             c.append(kid[c[-1]])
+    if behind:   # not the strands at the sides and in front
+        chest = next(x.index for x in reversed(bs.nodes) if re.match(r"Spine\d?$", x.name))
+        cols = [c for c in cols if br.pos(rest[c[0]])[2] < br.pos(rest[chest])[2] - 0.15]
     turn = lambda g, d: [d[0], math.cos(g) * d[1] - math.sin(g) * d[2], math.sin(g) * d[1] + math.cos(g) * d[2]]  # noqa: E731
     add = lambda u, v, f=1.0: [x + y * f for x, y in zip(u, v)]  # noqa: E731
 
@@ -842,17 +872,32 @@ def cape_clear(files, sub, raw, pat, block, room, high, wide, whole):
     def need(t):
         """turn of every piece in this frame"""
         w, y = frame(t)
-        yt, env, sk = br.tr(y), mo.envelope.skinned(bs, a.sample(s + t)) if mo.envelope else None, bs.skin_matrices(w)
+        yt, sk, mix = br.tr(y), bs.skin_matrices(w), {}
+        if mo.envelope:   # (GEnvelope.skinned, only for the points that count)
+            mats = {i: gmodel.mat_mul(w[i], bs.nodes[i].inv_bind) for i in mo.envelope.bone_nodes()}
         near = {}   # by height
         for i, k, on in pts:
-            q = env[i][0] if on else mo.positions[i]
+            if on:
+                v = mo.envelope.vertices[i]
+                m = mix.get(v["batch"])
+                if m is None:
+                    m = mix[v["batch"]] = mo.envelope.blend_matrix(v["influences"], mats)
+                q = gmodel.mat_apply(m, v["pos"])
+            else:
+                q = mo.positions[i]
             q = br.mul_v(yt, gmodel.mat_apply(sk[k], q) if 0 <= k < len(sk) else q)
             for b in range(int((q[1] - high) // high), int((q[1] + high) // high) + 1):
                 near.setdefault(b, []).append(q)
+        for q in near.values():
+            q.sort(key=lambda x: x[2])   # the first that counts is the one farthest back
 
         def inside(p, tall):
-            z = min((q[2] for q in near.get(int(p[1] // high), ()) if abs(q[0] - p[0]) < wide and abs(q[1] - p[1]) < tall), default=1e9)
-            return max(0.0, p[2] - z + room)
+            for q in near.get(int(p[1] // high), ()):
+                if p[2] - q[2] + room <= 0:
+                    break
+                if abs(q[0] - p[0]) < wide and abs(q[1] - p[1]) < tall:
+                    return p[2] - q[2] + room
+            return 0.0
         out = []
         for c in cols:
             p = [br.mul_v(yt, br.pos(w[i])) for i in c]
@@ -879,6 +924,11 @@ def cape_clear(files, sub, raw, pat, block, room, high, wide, whole):
         return out
 
     keys = sorted(set(range(0, n, 3)) | {n - 1})
+    if behind:   # nothing comes through: as it is
+        full, room = room, 0.0
+        if not any(g for t in keys for r in need(t) for g in r):
+            return raw
+        room = full
     got = [need(t) for t in keys]
     if max(g for f in got for r in f for g in r) == 0:
         return raw
@@ -994,9 +1044,9 @@ def main(argv=None):
             if "=" in ln and not ln.startswith("#"):
                 key, rest = ln.rstrip("\n").split("=", 1)
                 plan[key] = rest.split(":", 1)[0]
-    only = a.only.split(",") if a.only else sorted(set(STANCES) | set(HAIR))
+    only = a.only.split(",") if a.only else sorted(KEYS)
     for key in only:
-        if key not in plan or not (key in STANCES or key in HAIR):
+        if key not in plan or key not in KEYS:
             continue   # (a test build of a few models)
         print("%s <- %s: %s" % (key, plan[key], " ".join(build(a.files, a.motions, key, plan[key]))), flush=True)
 
