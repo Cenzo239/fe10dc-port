@@ -36,6 +36,8 @@ const char* fe10_hud_help(const char* s, const char** second, float* scale, int 
 
 /* unitmenu.cpp */
 void fe10_unitmenu_frame(void);               /* every frame */
+int fe10_unitmenu_now(void);                  /* ... their number */
+void fe10_squares_frame(void);                /* forecast.cpp */
 void fe10_unitmenu_draw(int over, int click); /* the button (id) under the pointer / clicked */
 void fe10_unitmenu_paint(void);               /* rF fn_801912E0: the list, drawn by the game */
 int fe10_unitmenu_shown(void);

@@ -86,6 +86,11 @@ p->h = MenuH(m, p->n);
     p->vis = 1;
     m->v14(p);
     m->v1C(p);
+#if TARGET_PC   /* a menu that is skipped shows no squares (port/rvl-extra/forecast.cpp) */
+    extern void fe10_squares_menu(void);
+    fe10_squares_menu();
+    ItemProc* first = Cur(p);
+#endif
     {
         ItemProc* it = Cur(p);
         Cur(p)->item->v44(p, it);
@@ -108,6 +113,8 @@ p->h = MenuH(m, p->n);
         fe10_forecast_menu(p);
         extern int fe10_forecast_skips(void* menu);
         extern int fe10_menu_skips(void* menu);
+        extern int fe10_squares_menu_open(int seen);
+        if (fe10_squares_menu_open(p->vis)) first->item->v48(p, first);
         if (m->v74() && !fe10_forecast_skips(p) && !fe10_menu_skips(p)) fn_80253EE4(m->v74(), 0.0f);
     }
 #endif
