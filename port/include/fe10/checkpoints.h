@@ -57,6 +57,9 @@ void fe10_checkpoint_failed(void);         /* leave.cpp: the place could not be 
 int fe10_leave_possible(void);             /* leave.cpp: a chapter runs, or the title waits */
 int fe10_leave_skipping(void);   /* the picture is black and a battle or movie is being skipped */
 int fe10_leave_active(void);
+int fe10_leave_title(void);     /* the title screen, or the demo or opening movie in turn with it */
+int fe10_leave_passing(void);   /* any thread: on the way through the title and the file menu */
+void fe10_checkpoint_say(const char* why);   /* checkpointmenu.cpp: tells the player that it was not loaded */
 int fe10_checkpoint_loading(void);         /* 1: from the request until the map is back */
 
 /* the newest action of the running turn (rewind.cpp), also with rewind off */

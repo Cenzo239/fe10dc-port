@@ -11,12 +11,17 @@
      3. a new E_BMapMain at its label 6, the map's own end; the main process goes on behind the map
         (+0x4E0) with the label after a load, where fe10_restart_dispatch reads the checkpoint
    The title screen and the main list of the file menu are left the way the player leaves them. The
-   title always goes through the file menu: there the game reads the save file's common block.
+   title always goes through the file menu: there the game reads the save file's common block. The opening
+   movie and the demo that take turns with the title are skipped with +, and the title waits for the
+   player while one of the port's windows is open.
 
    fe10_leave_dump (bot command "procs"): processes and heaps, for tests. */
 #include "fe10/checkpoints.h"
 #include "fe10/host.h"
+#include "fe10/mods.h"
+#include "fe10/rewind.h"
 
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -93,10 +98,12 @@ int fe10_restart_leaving(void);
 namespace {
 constexpr int kFadeMs = 250, kFadeRounds = 20, kGiveUp = 1800, kTitleWait = 1800, kAskWait = 180;
 constexpr uint32_t kSkip[] = {0x80382440, 0x803818A8, 0x803818E0, 0x80381A18, 0x80383CC0};   /* battle, movies */
+constexpr uint32_t kTitle = 0x80391FD8, kDemo = 0x80391E80, kOpening = 0x80392068;
 constexpr uint32_t kGc = 0x803832E0, kAfterMap = 0x4E0, kFace = 0x80382918, kVisualize = 0x8037F9D8, kMapDisp = 0x80386148;
 
 std::vector<uint8_t> gImage;   /* waits for the way out */
-int gRounds, gSkip, gTitle;
+int gRounds, gSkip, gTitle, gPush;
+std::atomic<bool> gPassing{false};   /* on the way through the title and the file menu: the player's buttons stay out */
 bool gRestart;     /* the image is a restart point (Game Over), no checkpoint */
 bool gFromTitle;   /* the file menu is only passed through and stays black */
 bool gAsks;        /* it asks something first (no save file yet: "Create a new file?") and is seen */
@@ -172,10 +179,11 @@ void endProcesses(Proc* gc) {
 void giveUp(const char* why) {
     fprintf(stderr, "fe10-checkpoint: could not leave: %s\n", why);
     gImage.clear();
-    gRounds = gSkip = gTitle = 0;
+    gRounds = gSkip = gTitle = gPush = 0;
+    gPassing = false;
     if (gFromTitle) fn_800C835C(0, 0);
     gFromTitle = gAsks = false;
-    if (!gRestart) fe10_checkpoint_failed();   /* else the window comes back (restart_ui.cpp) */
+    if (!gRestart) fe10_checkpoint_failed(), fe10_checkpoint_say(why);   /* else the window comes back (restart_ui.cpp) */
 }
 bool fileMenuList() {   /* the main list waits for a choice */
     if (!find(0x803887F8) || !lbl_804CB934) return false;
@@ -183,12 +191,16 @@ bool fileMenuList() {   /* the main list waits for a choice */
     return g[0x14] == 0 && *(const int*)(g + 4) == 0x7E4;
 }
 Proc* titleScreen() {
-    Proc* p = find(0x80391FD8);
+    Proc* p = find(kTitle);
     return p && p->cur - p->script >= 0x40 && p->cur - p->script <= 0x48 && !((uint8_t*)p)[0x55] ? p : nullptr;
 }
+/* the title, also while it comes or goes, and what runs in turn with it */
+bool aroundTitle() { return find(kTitle) || find(kDemo) || find(kOpening); }
 void titleTick() {
+    gPassing = !gAsks;
+    gPush = find(kDemo) || find(kOpening) ? gPush + 1 : 0;
     if (gFromTitle && find(0x803887F8) && (fn_800C7F90() || !fn_800C7FA0())) fn_800C835C(1, 0);   /* instead of its fade in */
-    if (gAsks && titleScreen()) return giveUp("the file menu was left");
+    if (gAsks && titleScreen()) return giveUp("the main menu was left");
     if (Proc* p = titleScreen()) {   /* as + does (rN fn_8026B96C) */
         ((uint8_t*)p)[0x55] = 1;
         fn_800CD4A4(7);
@@ -202,12 +214,13 @@ void titleTick() {
         fn_800CD4A4(0x1F);
         fn_80083B78(find(0x803887F8));
         gTitle = 0;
+        gPassing = false;
         fe10_restart_checkpoint(std::move(gImage));
         gImage.clear();
     } else if (gAsks) {   /* the player answers; the list comes after that */
-        if (!find(0x803887F8)) giveUp("the file menu was left");
+        if (!find(0x803887F8)) giveUp("the main menu was left");
     } else if (++gTitle > (gFromTitle && find(0x803887F8) ? kAskWait : kTitleWait)) {
-        if (!find(0x803887F8)) return giveUp("the file menu did not come");
+        if (!find(0x803887F8)) return giveUp("the main menu did not come");
         if (gFromTitle) fn_800C835C(2, kFadeMs);
         gFromTitle = false;
         gAsks = true;
@@ -217,14 +230,21 @@ void titleTick() {
 
 extern "C" {
 int fe10_leave_possible(void) {
-    return gImage.empty() && !fe10_restart_leaving() && find(kGc) && (inChapter() || titleScreen() || fileMenuList());
+    return gImage.empty() && !fe10_restart_leaving() && find(kGc) && (inChapter() || aroundTitle() || fileMenuList());
 }
 int fe10_proc_running(uint32_t script) { return find(script) != nullptr; }   /* bot command "waitproc" */
 int fe10_leave_skipping(void) { return gSkip > 0 && gRounds >= kFadeRounds; }
+int fe10_leave_title(void) { return aroundTitle(); }
+int fe10_leave_passing(void) { return gPassing; }
 int fe10_leave_active(void) { return !gImage.empty(); }
 /* main loop, before the round of the game's processes */
 void fe10_leave_tick(void) {
-    if (gImage.empty()) return;
+    if (gImage.empty()) {
+        /* the title makes way for the demo after 17 seconds: not under the mod menu or the list of checkpoints */
+        if (fe10_mods_menu_open() || fe10_rewind_overlay_open())
+            if (Proc* p = titleScreen(); p && p->sleep > 0) p->sleep++;
+        return;
+    }
     if (gTitle) return titleTick();
     Proc* gc = find(kGc);
     if (!gc) return;
@@ -256,10 +276,10 @@ void fe10_leave_tick(void) {
     else fe10_restart_checkpoint(std::move(gImage));
     gImage.clear();
 }
-/* KPADRead: buttons pressed for the player: + and 2 skip a battle or a movie */
+/* KPADRead: buttons pressed for the player: + and 2 skip a battle or a movie, + the opening movie and the demo */
 uint32_t fe10_leave_buttons(uint32_t* trig) {
     static uint32_t last;
-    const uint32_t m = !gSkip ? 0 : gSkip % 20 < 3 ? 0x10 : gSkip % 20 >= 10 && gSkip % 20 < 13 ? 0x100 : 0;
+    const uint32_t m = gPush ? (gPush % 20 >= 3 && gPush % 20 < 6 ? 0x10 : 0) : !gSkip ? 0 : gSkip % 20 < 3 ? 0x10 : gSkip % 20 >= 10 && gSkip % 20 < 13 ? 0x100 : 0;
     *trig = m & ~last;
     return last = m;
 }
@@ -267,7 +287,7 @@ uint32_t fe10_leave_buttons(uint32_t* trig) {
 void fe10_leave(std::vector<uint8_t> image, bool restart) {
     gRestart = restart;
     gImage = std::move(image);
-    gRounds = gSkip = 0;
+    gRounds = gSkip = gPush = 0;
     gAsks = false;
     gTitle = !inChapter();
 }

@@ -37,11 +37,12 @@ std::atomic<bool> gWant{false};
 std::atomic<int> gKey{-1};   /* a shortcut: 0 save, 1 load the newest */
 bool gLoadFirst;             /* from the mod menu's "Load Checkpoint...": the newest one selected */
 bool gWantAll, gSaveNow;     /* the mod menu's "Delete All Checkpoints..." and "Save New Checkpoint" */
-int gWaited, gAnim;
+int gWaited, gAnim, gNoWay;  /* frames */
 int gView, gSel, gEntry;
 uint32_t gPrev;
 int gRepeatAct = -1, gRepeatFrames;
 std::string gMsg;            /* in the open window */
+const char* const kNotNow = "Can't load now: only in a chapter or in the main menu";
 
 using Clock = std::chrono::steady_clock;   /* real time: turbo does not shorten it */
 std::string gNotice;         /* what a shortcut did, at the top of the picture */
@@ -147,7 +148,7 @@ void doImport(const std::string& paths) {
 void open(int view, int sel) {
     gOpen = true;
     gView = view, gSel = sel, gEntry = 0;
-    gAnim = 0;
+    gAnim = gNoWay = 0;
     gRepeatAct = -1;
     gMsg.clear();
     gPrev = fe10_input_actions();   /* the button that opened it is not a press inside */
@@ -266,7 +267,13 @@ void confirm() {
 }
 bool edge(uint32_t now, int a) { return (now & (1u << a)) && !(gPrev & (1u << a)); }
 void frameOpen(int drawUi) {
-    if ((gView != DELETE_ALL && !fe10_checkpoint_can_load()) || fe10_mods_menu_open()) return close();
+    /* not at once: between two screens (title, demo) there is a moment without a way out */
+    if (gView == DELETE_ALL || fe10_checkpoint_can_load()) gNoWay = 0;
+    else if (++gNoWay > 180) {
+        close();
+        return notice(kNotNow, true);
+    }
+    if (fe10_mods_menu_open()) return close();
     if (gView != LIST && gView != DELETE_ALL && gEntry >= (int)fe10_checkpoints().size()) to(LIST, 0);
     /* a list opened in the own phase can outlive it, and the other way round: the first row comes or goes */
     static bool wasMap;
@@ -315,7 +322,7 @@ void shortcut(int load) {   /* says what happened: no window is open that could 
         ok = any && can && fe10_checkpoint_load(0);
         say = ok ? "Loading " + fe10_checkpoint_label(fe10_checkpoints()[0]) : !any ? "No checkpoint yet"
               : fe10_checkpoint_loading() ? "A checkpoint is being loaded" : can ? "The checkpoint could not be loaded"
-              : "Can't load now: only in a chapter or in the main menu";
+              : kNotNow;
     } else {
         const bool can = canSave();
         const int i = can ? fe10_checkpoint_save(-1) : -1;
@@ -356,7 +363,11 @@ void saveNow() {
 
 extern "C" {
 void fe10_checkpoint_request(void) { gWant = true; }
-int fe10_checkpoint_overlay_open(void) { return gOpen || gSwallow; }
+int fe10_checkpoint_overlay_open(void) { return gOpen || gSwallow || fe10_leave_passing(); }
+void fe10_checkpoint_say(const char* why) {
+    notice(std::string("The checkpoint could not be loaded: ") + why, true);
+    fe10_menu_sound("SFX_SYS_MISS1");
+}
 void fe10_checkpoint_key(int load) {
     if (keysOn() && !gOpen && !fe10_rewind_overlay_open() && !fe10_mods_menu_open()) gKey = load;
 }
@@ -398,6 +409,7 @@ void fe10_checkpoint_ui_frame(int drawUi) {
             gLoadFirst = false;
         } else if (gWaited > 120) {
             gWant = gLoadFirst = false;
+            if (fe10_checkpoints_enabled()) notice(kNotNow, true);
             fe10_menu_sound("SFX_SYS_MISS1");
         }
     }

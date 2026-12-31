@@ -21,7 +21,7 @@ Code: `port/rvl-extra/checkpoints.cpp` (files, save, load), `leave.cpp` (the way
 | | possible |
 |---|---|
 | save | in your own phase with the free map cursor |
-| load | anywhere in a chapter (other phases, 3D battle, talks, menus, base, preparations, Game Over), in the epilogue, the credits and the records, on the title screen and in the main list of the file menu |
+| load | anywhere in a chapter (other phases, 3D battle, talks, menus, base, preparations, Game Over), in the epilogue, the credits and the records, on the title screen, in the demo and the opening movie that take turns with it, and in the main list of the file menu |
 | not | between two chapters, in the save menu after a chapter, in the lower lists of the file menu |
 
 What happened since the last save or checkpoint is lost after loading. The list says so; F9 does not ask.
@@ -57,10 +57,13 @@ With the free cursor the map restarts as it does for "Restart chapter" ([RESTART
    open windows' heaps, sound channels and pauses are reset.
 4. The controller runs on after the map, and the image starts like a restart.
 
-From the title screen the file menu opens in black and hands over as it does for a chosen save.
+From the title screen the file menu opens in black and hands over as it does for a chosen save. The player's buttons
+stay out meanwhile (`fe10_leave_passing`). The demo and the opening movie are skipped with + first. The title makes way
+for the demo after 17 seconds; under the mod menu and the list of checkpoints it waits. A load that does not work out
+says why at the top of the picture.
 
 ## Tests
 
-Bot commands (`FE10_BOT`, bot.cpp): `cpsave`, `cpload N`, `cpwait`, `key F5`, `waitproc SCRIPT`, `procs LABEL`.
+Bot commands (`FE10_BOT`, bot.cpp): `cpsave`, `cpload N`, `cpwait`, `cplist`, `key F5`, `waitproc SCRIPT`, `procs LABEL`.
 `FE10_CHECKPOINTS_AT="F:export:DIR;F:import:FILE;F:list;F:save;F:load;F:deleteall"` works without dialogs.
 `FE10_TRACE_CHECKPOINTS=1` logs the way out.

@@ -1447,6 +1447,9 @@ void step() {
             fprintf(stderr, "fe10-bot: checkpoint save timeout (frame %d)\n", gFrame);
             next();
         }
+    } else if (c.op == "cplist") {   /* cplist: open the list of checkpoints, as the mod menu and the map menu do */
+        fe10_checkpoint_request();
+        next();
     } else if (c.op == "cpload") {   /* cpload N [TIMEOUT]: load the N-th checkpoint (0 = newest) as soon as possible */
         if (fe10_checkpoint_can_load()) {
             fprintf(stderr, "fe10-bot: checkpoint load %lld: %s (frame %d)\n", c.a, fe10_checkpoint_load((int)c.a) ? "ok" : "refused", gFrame);

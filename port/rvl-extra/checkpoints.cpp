@@ -308,7 +308,8 @@ bool fe10_checkpoint_load(int i) {
     std::vector<uint8_t> d;
     Checkpoint c;
     std::string err = readBody(gList[i].path, d) ? parse(d, &c) : "not readable";
-    if (err.empty() && !fn_8010B094(c.chapter)) err = "unknown chapter";
+    /* the list of chapters is not there yet during the opening movie: 1-1 is in it as soon as it is */
+    if (err.empty() && !fn_8010B094(c.chapter) && (fn_8010B094(2) || c.chapter < 1 || c.chapter > 60)) err = "unknown chapter";
     if (!err.empty()) {
         fprintf(stderr, "fe10-checkpoint: %s not loaded: %s\n", gList[i].path.c_str(), err.c_str());
         return false;
@@ -381,7 +382,7 @@ void fe10_checkpoint_failed(void) { gState = IDLE; }
 void fe10_checkpoint_frame(void) {
     static int waited;
     if (gState == IDLE || fe10_leave_active()) waited = 0;
-    else if (++waited > 3600) gState = IDLE;   /* never the free cursor: do not block the next one */
+    else if (++waited > 3600 || (gState == ENTERED && fe10_leave_title())) gState = IDLE;   /* never the free cursor, or back on the title: do not block the next one */
     if (gState != ENTERED || !fe10_map_free_cursor()) return;
     gState = IDLE;
     fe10_last_action_set(gAction.c_str());
