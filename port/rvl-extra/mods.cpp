@@ -1059,7 +1059,8 @@ void fe10_rows_graphics(GRows& r) {
                             "Conversations and other 4:3 scenes: black at the left and right instead of the "
                             "ornamental panels (looks better on OLED screens). Only with 16:9."));
     r.push_back(grow_choice("Anti-aliasing", "graphics.msaa", {"1", "4"}, {"Off", "4x MSAA"},
-                            "Smooths jagged edges of the 3D models (restart needed).", "4"));
+                            "Smooths jagged edges of the 3D models (restart needed). This and Unit shadows cost the most "
+                            "performance: turn them off first if the game runs slowly.", "4"));
     r.push_back(grow_choice("Texture filter", "graphics.anisotropy", {"1", "4", "16"}, {"Bilinear", "4x aniso.", "16x aniso."},
                             "Keeps textures sharp at flat angles (restart needed).", "16"));
     if (fe10_setting_int("graphics.msaa", 4) != gStartMsaa || fe10_setting_int("graphics.anisotropy", 16) != gStartAniso)
@@ -1209,7 +1210,8 @@ static void rowsPort(GRows& r) {
     }
     r.push_back(row);
     r.push_back(grow_toggle("Unit shadows", "map.battle_models_shadow",
-                            "Units with battle models cast a soft shadow in their own shape instead of a round spot.", 1));
+                            "Units with battle models cast a soft shadow in their own shape instead of a round spot. "
+                            "This and Anti-aliasing cost the most performance: turn them off first if the game runs slowly.", 1));
     r.push_back(grow_toggle("Unit lighting", "map.battle_models_light",
                             "Light from the side gives the battle models on the map more form.", 1));
     r.push_back(grow_toggle("Dark outline", "map.battle_models_outline",
