@@ -599,18 +599,24 @@ void setCustom(const std::string& s) {
     }
     fprintf(stderr, "fe10: textures -> custom\n");
 }
+/* everything original; the texture key brings back what was there */
+void toOriginal() {
+    const int now = style();
+    if (textureStyle() != STYLE_ORIGINAL) {
+        fe10_setting_set_int("textures.flip_back", now);
+        if (now == STYLE_CUSTOM) fe10_setting_set("textures.flip_custom", customState().c_str());
+    }
+    setStyle(STYLE_ORIGINAL);
+}
 /* F2: to the original and back to what was there */
 void flipAll() {
-    const int now = style();
     if (textureStyle() == STYLE_ORIGINAL) {   /* whatever the units are */
         const int back = fe10_setting_int("textures.flip_back", STYLE_MADE_MODS);
         const std::string own = fe10_setting("textures.flip_custom", "");
         if (back == STYLE_CUSTOM && !own.empty()) return setCustom(own);
         return setStyle(back < 0 || back > STYLE_MODS_MADE ? (int)STYLE_MADE_MODS : back);
     }
-    fe10_setting_set_int("textures.flip_back", now);
-    if (now == STYLE_CUSTOM) fe10_setting_set("textures.flip_custom", customState().c_str());
-    setStyle(STYLE_ORIGINAL);
+    toOriginal();
 }
 /* a mod of the player's own with textures, switched on */
 bool havePack() {
@@ -1387,12 +1393,12 @@ void fe10_rows_textures(GRows& r) {
     if (!made && !packs) s.cur = 1, s.enabled = false;
     s.set = [v](int i) {
         if (i >= (int)v.size()) return;
-        setStyle(v[i]);
+        v[i] == STYLE_ORIGINAL ? toOriginal() : setStyle(v[i]);
         fe10_settings_save();
         gDirty = true;
     };
     s.help = std::string("Everything at once: units, textures, fonts, movies. ") +
-             (made && packs ? "Remastered: made from your game. Mods: from your mod folder. The first one goes before the other. Key: "
+             (made && packs ? "Remastered: made from your game. Mods: from your mod folder. The first one wins. Key: "
               : made ? "Remastered: made from your game. Key: " : "Mods: from your mod folder. Key: ") +
              fe10_input_bind_text(FE10_ACT_TEXFLIP, 0) + ".";
     r.push_back(s);
