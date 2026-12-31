@@ -190,6 +190,9 @@ def render(im, lab, pool=None):
             shared += w
         todo.append((p, a0, g, o, s, g1, o1, s1, w, digit))
     dark = lab.get("fill") == "dark"        # dark letters with a light edge: one colour each
+    even = lab.get("even")                  # light letters of one colour with a dark shadow, the same for all words
+    if even:
+        pool = im[a > .5]
     same = rows(im, shared, lab.get("smooth", 0)) if lab.get("uniform") else None
     # digits of a set share the colours of the letters, the outline and the shadow
     rim, drop = np.zeros_like(a), np.zeros_like(a)
@@ -202,11 +205,11 @@ def render(im, lab, pool=None):
         solid = a0 > .5
         if p[9] or p[10]:
             ws = drop if digit else np.clip(s1 - np.maximum(g1, o1) * 1.5, 0, 1) * solid
-            over(out, tone(im, im[solid] if pool is None else pool, 96) if dark else one_dark(im, ws) if lab.get("flat") else rows(im, ws), s)
+            over(out, tone(im, im[solid] if pool is None else pool, 96) if dark else tone(im, pool, 4) if even else one_dark(im, ws) if lab.get("flat") else rows(im, ws), s)
         if p[8]:
             wo = rim if digit else np.clip(o1 - g1 * 1.5, 0, 1) * solid
             over(out, rows(im, wo) if lab.get("rim") else one_dark(im, wo), o)
-        c = same if digit else tone(im, im[solid] if pool is None else pool, 20) if dark else rows(im, w, lab.get("smooth", 0))
+        c = same if digit else tone(im, im[solid] if pool is None else pool, 20) if dark else tone(im, pool, 75) if even else rows(im, w, lab.get("smooth", 0))
         over(out, c * np.array([1, 1, 1, lab.get("gain", 1)], "f4"), g)
     al = out[..., 3:]
     out[..., :3] = np.divide(out[..., :3], al, out=np.zeros_like(out[..., :3]), where=al > 0)

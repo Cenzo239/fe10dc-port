@@ -509,11 +509,12 @@ extracted `yme/` folder.
 
 Every player gets such lettering since version 4 of the sharp font (2026-12-30): `tools/mods/text_labels/`
 draws the same 43 + 33 textures, the numbers of the battle windows with Miss! and No Damage! (`words.json`)
-and their 16:9 twins (120 pictures) from the player's disc into the mod's `textures/labels/`, in Libertinus
+the headings of the unit list, Buddy, Bonus and Relations, and their 16:9 twins (124 pictures) from the player's disc into the mod's `textures/labels/`, in Libertinus
 Sans, TeX Gyre Pagella and Schola (free fonts, not in the repository:
 `fetch_fonts.py` fetches them by address and SHA-256 at packaging). `labels.json` holds the places and sizes,
 measured once with `fit_text_labels.py`; the letters come out at 8x with two smaller levels. An HD pack with
-lettering of its own wins over it.
+lettering of its own wins over it. MAX and HALF over a laguz are cells of the icon sheet: the button-icons mod
+draws them (`set_words`).
 
 Category `labels` (`[textures] labels = hd | original`, menu row "Text labels (Time, Turn, HP ...)",
 also flipped by F2): the hd-textures pack holds them in `textures/labels/` and no longer in

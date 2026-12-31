@@ -71,6 +71,8 @@ KEYBOARD = "Keyboard"
 SHOULDERS = ("lb", "rb", "lt", "rt")
 SHEETS = (("window/icon.cms", 24), ("window/icon_wide.cms", 18))   # cell width: normal, for 16:9
 SPARE = ((2, 5), (2, 7))   # row, column: the second halves of the Classic L and R, whose buttons take one cell here
+WORDS = ((2, 30, "MAX"), (2, 31, "HALF"))   # row, column: the words over a laguz whose gauge is full or half full
+WORD_BOX = 0.9, 13.0, 23.1, 21.8    # the letters in the 24 px cell, their outline (0.9 px) around them
 KENNEY_SET = {"Xbox": "Xbox Series", "PlayStation": "PlayStation Series", "Switch": "Nintendo Switch"}
 
 
@@ -180,6 +182,51 @@ def clear_spare(im, cw, scale):
         im.paste((0, 0, 0, 0), (col * cw * scale, row * CELL * scale, (col + 1) * cw * scale, (row + 1) * CELL * scale))
 
 
+def word_cell(text, orig, scale):
+    """a word of the sheet as real letters, 24 px wide; its colours row by row from the player's own sheet"""
+    import numpy as np
+    from draw_shapes import font
+    x0, y0, x1, y1 = WORD_BOX
+    px = np.asarray(orig, "f4")
+    lum = px[..., :3] @ np.array([.299, .587, .114], "f4") * (px[..., 3] > 127)
+    at, colour = [], []
+    for y in range(int(y0), CELL):
+        on = lum[y] > max(90, .75 * lum[y].max())
+        if on.sum() > 2:
+            at.append(y + .5)
+            colour.append(np.median(px[y][on][:, :3], 0))
+    for _ in range(2):                                  # an even gradient below the white line at the top
+        colour[2:-1] = [(colour[k - 1] + 2 * colour[k] + colour[k + 1]) / 4 for k in range(2, len(colour) - 1)]
+    big = 4 * scale                                     # drawn at four times the size
+    f = font(200)
+    f = font(round(200 * (y1 - y0) * big / (f.getbbox("H")[3] - f.getbbox("H")[1])))
+    left, _, right, _ = f.getbbox(text)
+    _, top, _, bottom = f.getbbox("H")
+    im = Image.new("L", (right - left, bottom - top))
+    ImageDraw.Draw(im).text((-left, -top), text, font=f, fill=255)
+    im = im.resize((round((x1 - x0) * big), round((y1 - y0) * big)), Image.LANCZOS)
+    page = Image.new("L", (CELL * big, CELL * big))
+    page.paste(im, (round(x0 * big), round(y0 * big)))
+    rim = page                                          # grown by a round pen
+    n = .9 * big
+    for k in range(48):
+        a = k * np.pi / 24
+        rim = ImageChops.lighter(rim, ImageChops.offset(page, round(n * np.cos(a)), round(n * np.sin(a))))
+    letters, rim = (np.asarray(m.resize((CELL * scale, CELL * scale), Image.BOX), "f4") / 255 for m in (page, rim))
+    rows = (np.arange(CELL * scale) + .5) / scale
+    c = np.stack([np.interp(rows, at, [k[i] for k in colour]) for i in range(3)], 1)[:, None]
+    rgb = c * (letters / np.maximum(rim, 1e-6))[..., None]
+    return Image.fromarray(np.dstack([rgb, rim * 255]).round().clip(0, 255).astype("u1"), "RGBA")
+
+
+def set_words(im, orig, cw, scale):
+    for row, col, text in WORDS:
+        g = word_cell(text, orig.crop((col * cw, row * CELL, (col + 1) * cw, (row + 1) * CELL)), scale)
+        if cw != CELL:
+            g = g.convert("RGBa").resize((cw * scale, CELL * scale), Image.LANCZOS).convert("RGBA")
+        im.paste(g, (col * cw * scale, row * CELL * scale))
+
+
 def load_base(src_dir, hd_dir, png, w, h, scale):
     hd = os.path.join(hd_dir, png) if hd_dir else None
     if hd and os.path.exists(hd):
@@ -251,6 +298,7 @@ def main():
                     im.paste(Image.new("RGBA", (bw, bh), (0, 0, 0, 0)), (x0, y0))
                     f.write("%d\t%d\t%d\t%d\t%d\t%s\n" % (x0, y0, bw, bh, m["span"] * CELL * KIT, m["role"]))
                 clear_spare(im, cw, KIT)
+                set_words(im, orig, cw, KIT)
                 im.save(os.path.join(kit, name), optimize=True)
                 print(f"{KEYBOARD}: kit of {r['key']}.png (base {kind})")
 
@@ -294,6 +342,7 @@ def main():
                 im.paste(Image.new("RGBA", (bw, bh), (0, 0, 0, 0)), (x0, y0))
                 im.alpha_composite(g, (x0, y0))
             clear_spare(im, cw, SCALE)
+            set_words(im, orig, cw, SCALE)
             save_levels(im, os.path.join(tex, r["key"]))
             print(f"{style}: {source}[0] -> {r['key']}.png (base {kind})")
             if source == "window/icon.cms":

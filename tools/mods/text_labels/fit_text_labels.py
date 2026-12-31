@@ -90,7 +90,7 @@ def main():
                          (q["size"] * k, q["xs"], q["track"] * k, q["X"] * k, q["Y"] * k, q["ow"] if st["outline"] else 0,
                           q["sx"] if st["shadow"] else 0, q["sy"] if st["shadow"] else 0)]
                          for (st, q), (_, b, _) in zip(fits, parts)]}
-        for x in ("fill", "uniform", "smooth", "gain", "pool", "rim"):
+        for x in ("fill", "uniform", "smooth", "gain", "pool", "rim", "even"):
             if s.get(x):
                 lab[x] = s[x]
         if s.get("crisp"):
