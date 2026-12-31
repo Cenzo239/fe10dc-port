@@ -368,7 +368,8 @@ void fe10_bm_shadows(void) {
     float view[3][4];
     memcpy(view, cam->view, sizeof view);
     GXSetFog(GX_FOG_NONE, 0, 1, .1f, 1, GXColor{0, 0, 0, 0});   /* it would tint the darkening */
-    cover(*cam, 0);
+    AuroraGXBeginMask(1);   /* apart from the picture, which would be split and copied for every step */
+    vtx();
     fn_8002230C();   /* the figures' materials set only what the game thinks has changed */
 
     std::vector<const Tile*> tiles;
@@ -416,9 +417,10 @@ void fe10_bm_shadows(void) {
     /* blurred twice: first everywhere, so that no light rim appears around the bodies, then only on
        the ground that is seen */
     Size s = copy(*cam);
-    cover(*cam, 0);
+    AuroraGXBeginMask(1);
     ground(*cam, tiles, s, 1.f, k[3] * .45f, false);
     s = copy(*cam);
+    AuroraGXEndMask();
     cover(*cam, 0);
     ground(*cam, tiles, s, k[2], k[3], true);
     cover(*cam, -1);

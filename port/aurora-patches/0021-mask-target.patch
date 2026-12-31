@@ -1,0 +1,117 @@
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -885,6 +885,11 @@
+     gfx::begin_offscreen(width, height);
+   } else if (subCmd == GX_AURORA_END_OFFSCREEN) {
+     gfx::end_offscreen();
++  } else if (subCmd == GX_AURORA_MASK) {
++    const u8 divisor = reader.read<u8>();
++    if (!g_skipDraws) {
++      set_mask_target(divisor);
++    }
+   } else if (subCmd == GX_AURORA_DESTROY_TEXOBJ) {
+     evict_texture_object(reader.read<u32>());
+   } else if (subCmd == GX_AURORA_DESTROY_TLUT) {
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -230,9 +230,12 @@
+     window::set_frame_buffer_aspect_fit(policy == AURORA_VIEWPORT_FIT);
+   }
+ }
++
++// The offscreen target stands for the EFB (AuroraGXBeginMask)
++static bool sMaskTarget = false;
+ 
+ Vec2<uint32_t> logical_fb_size() noexcept {
+-  return gfx::is_offscreen() ? gfx::get_render_target_size() : vi::configured_fb_size();
++  return gfx::is_offscreen() && !sMaskTarget ? gfx::get_render_target_size() : vi::configured_fb_size();
+ }
+ 
+ gfx::Viewport map_logical_viewport(const gfx::Viewport& logicalViewport) noexcept {
+@@ -315,6 +318,28 @@
+   set_render_scissor(map_logical_scissor(g_gxState.logicalScissor));
+ }
+ 
++void set_mask_target(uint32_t divisor) noexcept {
++  static Vec2<uint32_t> efbSize;
++  if (divisor != 0) {
++    if (!sMaskTarget) {
++      if (gfx::is_offscreen()) {
++        return;
++      }
++      efbSize = gfx::get_render_target_size();
++    }
++    gfx::begin_offscreen(std::max(efbSize.x / divisor, 1u), std::max(efbSize.y / divisor, 1u));
++    sMaskTarget = true;
++  } else {
++    if (!sMaskTarget) {
++      return;
++    }
++    gfx::end_offscreen();
++    sMaskTarget = false;
++  }
++  set_logical_viewport(g_gxState.logicalViewport);
++  set_logical_scissor(g_gxState.logicalScissor);
++}
++
+ void set_render_scissor(const gfx::ClipRect& scissor) noexcept {
+   g_gxState.renderScissor = scissor;
+   gfx::set_scissor(scissor);
+--- a/lib/gx/gx.hpp
++++ b/lib/gx/gx.hpp
+@@ -447,6 +447,8 @@
+ void evict_texture_object(u32 texObjId) noexcept;
+ void evict_tlut_object(u32 tlutObjId) noexcept;
+ Vec2<uint32_t> logical_fb_size() noexcept;
++// divisor 0: back to the EFB
++void set_mask_target(uint32_t divisor) noexcept;
+ gfx::Viewport map_logical_viewport(const gfx::Viewport& logicalViewport) noexcept;
+ gfx::ClipRect map_logical_scissor(const gfx::ClipRect& logicalScissor) noexcept;
+ void set_logical_viewport(const gfx::Viewport& viewport) noexcept;
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -106,6 +106,16 @@
+   aurora::gx::fifo::publish();
+ }
+ 
++void AuroraGXBeginMask(u8 divisor) {
++  GX_WRITE_AURORA(GX_AURORA_MASK);
++  GX_WRITE_U8(divisor == 0 ? 1 : divisor);
++}
++
++void AuroraGXEndMask() {
++  GX_WRITE_AURORA(GX_AURORA_MASK);
++  GX_WRITE_U8(0);
++}
++
+ void GXRestoreFrameBuffer() {
+   GX_WRITE_AURORA(GX_AURORA_END_OFFSCREEN);
+   aurora::gx::fifo::publish();
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -88,6 +88,9 @@
+ #define GX_AURORA_BEGIN_OFFSCREEN 0x0039
+ 
+ #define GX_AURORA_END_OFFSCREEN 0x003A
++
++/** See AuroraGXBeginMask. Followed by a u8: the divisor, 0 = back to the EFB. */
++#define GX_AURORA_MASK 0x0061
+ 
+ #define GX_AURORA_LOAD_DISP_COPY_SRC 0x003B
+ 
+@@ -280,6 +283,15 @@
+  * Must be called after GXCreateFrameBuffer() to resume normal rendering.
+  */
+ void GXRestoreFrameBuffer(void);
++
++/**
++ * Draw into a cleared picture of its own instead of the EFB (fe10 port): one sample per pixel, 1/divisor of the
++ * EFB's size. Unlike GXCreateFrameBuffer, viewport, scissor and texture copies keep the EFB's coordinates. The
++ * EFB is left alone meanwhile and not split into two render passes. Calling it again starts with a cleared
++ * picture; what was not copied with GXCopyTex is lost.
++ */
++void AuroraGXBeginMask(u8 divisor);
++void AuroraGXEndMask(void);
+ 
+ /**
+  * Clears the current EFB or offscreen framebuffer like GXCopyTex/GXCopyDisp with clear = true.
