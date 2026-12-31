@@ -354,6 +354,8 @@ std::string chordName(const Chord& c, bool label) {
     return s;
 }
 
+std::string ownName(const Chord& c);   /* for the pages with the controls: a button by its name on the set shown, "Pad LB" */
+
 std::vector<Chord> parseList(const std::string& v) {
     std::vector<Chord> out;
     size_t a = 0;
@@ -834,7 +836,7 @@ void saveNote() {
 /* the new input goes to action a, away from the action that had it */
 void assign(int a, const In& in) {
     const Chord c{in};
-    const std::string n = inLabel(in);
+    const std::string n = ownName(c);
     /* a name settings.ini cannot hold (a key SDL has no name for) would be lost at the next start */
     if (parseList(chordName(c, false)) != std::vector<Chord>{c}) {
         gCapNote = "This key cannot be used.";
@@ -914,7 +916,7 @@ void defaultFor(int a) {
     for (int col = 0; col < 2; col++)
         for (const Chord& c : parseList(defList(a, col))) {
             const int u = userOf(c);
-            if (u >= 0 && u != a) kept += (kept.empty() ? "" : ", ") + chordName(c, true);
+            if (u >= 0 && u != a) kept += (kept.empty() ? "" : ", ") + ownName(c);
             else v[col].push_back(c);
         }
     std::swap(gBind[a][0], v[0]);
@@ -929,7 +931,7 @@ void defaultFor(int a) {
 }
 void removeInput(int a, const Chord& c) {
     for (auto& v : gBind[a]) drop(v, c);
-    gCapNote = chordName(c, true) + " removed.";
+    gCapNote = ownName(c) + " removed.";
     saveNote();
 }
 void resetAll() {
@@ -1807,6 +1809,31 @@ GKey padKey(const Chord& c, const PadState& p) {
     }
     return k;
 }
+std::string ownName(const Chord& c) {
+    const PadState& p = shownPad();
+    int set = p.style;   /* "Button set" of the page Customize Textures, on Automatic the controller's own */
+    if (fe10_setting_bool("mods.button-icons", 1)) {
+        const std::string v = fe10_setting("mods.button-icons.variant", "auto");
+        set = v == "Xbox" ? PadState::Xbox : v == "PlayStation" ? PadState::PlayStation : v == "Switch" ? PadState::Nintendo : set;
+    }
+    static const struct { const char *role, *name[3]; } kFace[] = {
+        {"pad/south", {"A", "Cross", "A"}}, {"pad/east", {"B", "Circle", "B"}}, {"pad/west", {"X", "Square", "X"}}, {"pad/north", {"Y", "Triangle", "Y"}}};
+    std::string s;
+    for (const In& in : c) {
+        std::string n;
+        if (in.kind == In::PadBtn || (in.kind == In::PadAxis && in.code > SDL_GAMEPAD_AXIS_RIGHTY)) {
+            const std::string role = padPicture(in, p);
+            for (auto& f : kFace)
+                if (role == f.role) n = f.name[set];
+            if (n.empty()) n = padText(in, (PadState::Style)set);
+            if (n.compare(0, 5, "D-Pad") != 0 && n.compare(0, 7, "L-Stick") != 0 && n.compare(0, 7, "R-Stick") != 0) n = (s.empty() ? "Pad " : "") + n;
+        } else {
+            n = inLabel(in);
+        }
+        s += (s.empty() ? "" : "+") + n;
+    }
+    return s;
+}
 /* the same for the rows of the controls: every input by itself, and with its direction */
 std::vector<GKey> padKeys(const Chord& c) {
     const PadState& p = shownPad();
@@ -2106,7 +2133,7 @@ static GRow controlRow(int a) {
     g.label = kActs[a].label;
     std::string v;
     for (int col = 0; col < 2; col++)
-        for (const Chord& c : gBind[a][col]) v += (v.empty() ? "" : ", ") + chordName(c, true);
+        for (const Chord& c : gBind[a][col]) v += (v.empty() ? "" : ", ") + ownName(c);
     if (v.empty()) v = "-";
     g.help = std::string(kActs[a].help) + " Now: " + v + ".";
     g.inputs = true;
@@ -2154,7 +2181,7 @@ void fe10_rows_control_edit(GRows& r) {
     r.push_back(grow_info(kActs[a].label));
     for (int col = 0; col < 2; col++)
         for (const Chord& c : gBind[a][col]) {
-            GRow g = grow_action(chordName(c, true), [a, c] {
+            GRow g = grow_action(ownName(c), [a, c] {
                 std::lock_guard lk2{gMtx};
                 removeInput(a, c);
                 fe10_gamemenu_select(kAddRow);

@@ -1232,9 +1232,9 @@ void fe10_rows_textures(GRows& r) {
         fe10_settings_save();
         gDirty = true;
     };
-    s.help = std::string(made ? "All textures, fonts and movies at once. Remastered: made from your game, the rest from your HD texture pack. Key: "
-                   : "All textures, fonts and movies at once. HD: from your HD texture pack. Key: ") +
-             fe10_input_bind_text(FE10_ACT_TEXFLIP, 0) + ". Custom: some of each, see Customize.";
+    s.help = std::string(made ? "All at once, movies too. Remastered: made from your game, the rest from your HD texture pack. Custom: some of each. Key: "
+                   : "All at once, movies too. HD: from your HD texture pack. Custom: some of each, see Customize. Key: ") +
+             fe10_input_bind_text(FE10_ACT_TEXFLIP, 0) + ".";
     r.push_back(s);
     r.push_back(grow_section("Customize...", "Customize Textures", "Remastered, HD or original for maps, menus, fonts, button icons and the rest, one by one."));
     r.push_back(grow_section("Unit settings...", "Unit Settings", "The battle models that stand for the units on the map: size, weapons, motions."));
