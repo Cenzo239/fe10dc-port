@@ -15,6 +15,7 @@
    The same way back into a chapter serves the checkpoints of the running map (checkpoints.cpp):
    their image is a battle save (stage 8), which fn_800CD5F4 resumes on the map. */
 #include "fe10/restart.h"
+#include "fe10/input.h"
 #include "fe10/checkpoints.h"
 #include "fe10/rewind.h"
 #include "fe10/mods.h"
@@ -343,6 +344,7 @@ void fe10_restart_dispatch(void) {
         memset(lbl_804CBFD0, 0xFF, kSlot);
         memcpy(lbl_804CBFD0, gPending.data(), gPending.size());
         gPending.clear();
+        fe10_zoom_forget();
         fn_8024BCAC();   /* fn_800CD5F4 reads the stage from the header and the rest itself */
         fprintf(stderr, "fe10-restart: entering chapter %d, stage %d\n", chapter(), lbl_80429400[0x37]);
         if (gPendingCheckpoint) {

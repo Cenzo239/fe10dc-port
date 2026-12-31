@@ -1246,11 +1246,15 @@ void fe10_zoom_put(float dist) {
     c->toDist = c->dist = dist;
     fn_8012F58C(c);
 }
-/* the game wants its own distance the next time: on a new map (the player's choice ends there, openings are made for the
-   map's own one) and in the close view of an animation */
-void fe10_zoom_game(int newMap) {
-    gZoomGame = true;
-    if (newMap) gZoomDist = 0.f;
+/* the close view of an animation: the next one is the game's own distance */
+void fe10_zoom_game(void) { gZoomGame = true; }
+/* the player's choice ends: a new chapter, a restart, a loaded checkpoint. Openings are made for the map's own distance */
+void fe10_zoom_forget(void) { gZoomDist = 0.f; }
+/* rL fn_80134B80: a map gets its distance, a new one as well as the same one after a 3D battle */
+void fe10_zoom_map(void) {
+    static int chapter;
+    if (chapter != lbl_803CAB38[0x10]) fe10_zoom_forget();
+    chapter = lbl_803CAB38[0x10];
 }
 /* rH fn_8012F5CC puts one of the game's own distances back by its number, all that fights on the map, the enemy phase
    and battle saves keep of it: where the player has zoomed within that one, it is the player's again */

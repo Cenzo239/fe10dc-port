@@ -294,7 +294,7 @@ struct CamN { u8 pad0[4]; f32 x, y, z; f32 x2, y2; u8 pad18[4]; int id; };
 extern CamN* fn_8012FCD0(void);
 extern void fn_8012F558(CamN*);
 #if TARGET_PC
-void fe10_zoom_game(int newMap);
+void fe10_zoom_map(void);
 #endif
 extern void fn_8012F5CC(CamN*, int);
 
@@ -369,8 +369,8 @@ void fn_80134B80(void* s) {
     if (c) {
         fn_8012F558(c);
         if (lbl_804CB846 >= 0) {
-#if TARGET_PC   /* a new map begins at its own distance */
-            fe10_zoom_game(1);
+#if TARGET_PC   /* a new chapter begins at its own distance */
+            fe10_zoom_map();
 #endif
             fn_8012F5CC(c, lbl_804CB846);
             {
