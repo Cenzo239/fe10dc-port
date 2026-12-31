@@ -83,7 +83,7 @@ the same as before, except that VSync is on by default; nothing in a player's se
 | Mods | one row per mod, the movies' language and subtitles, Import HD Movies, Show Mod Folder, Rescan Mod Folder |
 | Speed | Turbo speed, Turbo key, Hold ... in battle, ... pauses battle, Battle speed display, Battle scenes, Enemy phase, Exp and Level up animation |
 | Rewind and Checkpoints | Rewind, Checkpoints, Restart Chapter with Offer on Game Over (`restart.gameover`); the options stand below their switch |
-| Interface | Text with Help window (`ui.help_size`: Small 60, Medium 70, Large 85, As on the console 100 = default); Buttons and commands (Button hints = `input.hints`); Units and battles |
+| Interface | Text with Help window (`ui.help_size`: Small 60, Medium 70, Large 85, Original 100 = default); Buttons and commands (Button hints = `input.hints`); Units and battles |
 | Game Rules | Level-ups, Unlock everything (`extras.unlock`, Hard mode too), Unlock Hard mode, Always find treasure |
 | Controls | Direct movement, Scroll at the edges, Camera speed, Camera keys, Nintendo layout by label, Keys and buttons... (each control with its keys and its controller buttons as pictures, "..." when not all fit; the buttons follow Button set, on Automatic the controller used last or connected, else Xbox; `GRow::inputs`), mouse, controller layout |
 | Saves | Export Saves..., Import Saves..., Import from Dolphin, Path of Radiance save..., Show Backups, Show Save Folder ([SAVE_TRANSFER.md](SAVE_TRANSFER.md); not on iOS) |

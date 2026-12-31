@@ -1493,7 +1493,7 @@ void fe10_rows_interface(GRows& r) {
     add(grow_toggle("Instant text", "text.instant", "Whole pages appear at once, without pauses (like Text Speed Max)."));
     add(grow_choice("Auto-advance", "text.auto", {"off", "slow", "normal", "fast"}, {"Off", "Slow", "Normal", "Fast"},
                     "Pages turn by themselves after a reading pause; long pages wait longer."));
-    add(grow_choice("Help window", "ui.help_size", {"60", "70", "85", "100"}, {"Small", "Medium", "Large", "As on the console"},
+    add(grow_choice("Help window", "ui.help_size", {"60", "70", "85", "100"}, {"Small", "Medium", "Large", "Original"},
                     "The size of the window that explains an entry, a value or an item.", "100"));
     r.push_back(grow_head("Buttons and commands"));
     add(grow_choice("Button hints", "input.hints", {"all", "game", "off"}, {"All", "Game's own", "Off"},
