@@ -378,18 +378,26 @@ std::string fe10_keyicons_code(int action, const std::string& picture) {
     return gSource.narrow.find(" " + role + " ") != std::string::npos ? it->second.substr(0, 5) : it->second;
 }
 
-/* L and Z of the GameCube controller have two cells in the game's texts; for a help bar one is enough */
+/* L and Z of the GameCube controller have two cells in the game's texts; for a help bar one is enough, with two there
+   is a gap around the button. A picture without a cell of its own stands at the right end of the two (put) */
 void fe10_keyicons_short(std::string& text) {
     if (!fe10_input_cube()) return;
-    static const struct { const char* wide; int action; const char* role; } kWide[] = {
-        {"#P024#P025", FE10_ACT_CAM_MODE, "lt"}, {"#P028#P029", FE10_ACT_WII_A, "rb"}};
+    static const struct { const char *wide, *right; int action; const char* role; } kWide[] = {
+        {"#P024#P025", "#P025", FE10_ACT_CAM_MODE, "lt"}, {"#P028#P029", "#P029", FE10_ACT_WII_A, "rb"}};
+    const bool keys = fe10_keyicons_shown();
+    if (!keys && (!gSource.sheet || !gSheets)) return;   /* the game's own pictures or a pack's: as wide as they are */
     for (auto& w : kWide) {
-        const size_t at = text.find(w.wide);
+        size_t at = text.find(w.wide);
         if (at == std::string::npos) continue;
         std::string code;
-        if (fe10_keyicons_shown()) code = fe10_keyicons_code(w.action, "");
-        else if (const std::vector<std::string> in = fe10_input_pad_roles(w.action, w.role); in.size() == 1) code = fe10_keyicons_code(w.action, "pad/" + in[0]);
-        if (!code.empty()) text.replace(at, 10, code);
+        if (keys) code = fe10_keyicons_code(w.action, "");
+        else {
+            const std::vector<std::string> in = fe10_input_pad_roles(w.action, w.role);
+            if (in.size() > 1) continue;   /* a pair needs both */
+            if (!in.empty()) code = fe10_keyicons_code(w.action, "pad/" + in[0]);
+        }
+        if (code.empty()) code = w.right;
+        for (; at != std::string::npos; at = text.find(w.wide, at + code.size())) text.replace(at, 10, code);
     }
 }
 

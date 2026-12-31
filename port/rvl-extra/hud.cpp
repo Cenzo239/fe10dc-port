@@ -215,10 +215,13 @@ static void noMapMenu(std::string& t) {
 extern "C" const char* fe10_hud_help(const char* s, const char** second, float* scale, int room) {
     static std::string one, two;
     if (!s || !*s || !strstr(s, "#P")) return s;
-    if (!allowed()) return s;
-    if (covered()) return "";
-    if (hints("game")) return s;
+    if (allowed() && covered()) return "";
     one = s, two.clear();
+    if (!allowed() || hints("game")) {   /* the game's own line, only without the gap around Z */
+        fe10_keyicons_short(one);
+        return one.c_str();
+    }
+    for (size_t at; (at = one.find("  #P")) != std::string::npos;) one.erase(at, 1);   /* the title's lines have two spaces */
     const bool free = fe10_mouse_map_free() && !fe10_unitmenu_moving();
     std::string& t = second && free ? two : one;
     if (second) noMapMenu(one);   /* also while a unit is being moved */
