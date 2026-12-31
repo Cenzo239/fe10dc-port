@@ -227,6 +227,9 @@ int fn_801CEAE0(Bat*);
 void* fn_800E28AC(void*, int);
 Cam* fn_8012FCD0();
 void fn_8012F5CC(Cam*, int);
+#if TARGET_PC
+void fe10_zoom_keep(void* cam, int back);
+#endif
 void fn_8012FCC0();
 void fn_8012FCB0();
 Bat* fn_801CE7F4();
@@ -325,6 +328,9 @@ void fn_800D68C0(CamProc* p) {
 #endif
     c->f8 = p->f30;
     fn_8012F5CC(c, p->o60);
+#if TARGET_PC
+    fe10_zoom_keep(c, 1);   /* port/rvl-extra/mouse.cpp */
+#endif
     c->f68 = 3.0f;
     CamZ2(c);
     fn_8012FCC0();

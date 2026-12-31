@@ -384,6 +384,13 @@ int fe10_direct_arrive(void* unit, void* proc) {
     return 1;
 }
 
+/* no unit is selected (unitmenu.cpp): where the last one was confirmed is forgotten. Kept, a unit that is on its old
+   square again (rewind, a checkpoint, a restart) stood where it had acted as soon as it was selected */
+void fe10_direct_forget(void) {
+    gBackUnit = nullptr;
+    letGo();
+}
+
 /* rC2 fn_800539F8: the move is given up */
 void fe10_direct_cancel(void* unit) {
     gBackUnit = nullptr, gCaught = false;

@@ -356,6 +356,8 @@ void* fe10_unit_switch(void) {
     uint8_t* u = (uint8_t*)gSwitch;
     gSwitch = nullptr;
     gMove = false;   /* no unit is selected */
+    gAuto = gPick = gTargetX = -1, gDirect = false;
+    fe10_direct_forget();
     if (!u || gNow - gSwitchAt > 60) return nullptr;
     cursorTo(at(u, kX), at(u, kY));
     return u;

@@ -2,6 +2,7 @@
 #include "game/rH_80112B48/campad.h"
 extern "C" {
 #if TARGET_PC
+void fe10_zoom_step(void* cam);
 struct Opt { u32 pad1 : 15; u32 b16 : 1; u32 b15 : 1; u32 pad0 : 15; };  /* host: Wii bit-field order (tools/port/bitfix.py) */
 #else
 struct Opt { u32 pad0 : 15; u32 b15 : 1; u32 b16 : 1; u32 pad1 : 15; };
@@ -16,8 +17,12 @@ void fn_80131828(Cam* c) {
     u32 v;
     int a;
     if (lbl_804CB5B8->v48() & 0x40) {
+#if TARGET_PC   /* two more distances (port/rvl-extra/mouse.cpp) */
+        fe10_zoom_step(c);
+#else
         c->mode = (c->mode + 1) & 3;
         c->f0C = c->v18(c->mode);
+#endif
     }
     v = lbl_804CB5B8->v48();
     if (fn_80060728(lbl_803CAB38)->b16) {

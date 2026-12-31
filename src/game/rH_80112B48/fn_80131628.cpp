@@ -1,10 +1,17 @@
 /* Free camera update, mode 0: pitch and distance from the pad axes. */
 #include "game/rH_80112B48/campad.h"
 extern "C" {
+#if TARGET_PC
+void fe10_zoom_step(void* cam);
+#endif
 void fn_80131628(Cam* c) {
     if (lbl_804CB5B8->v48() & 0x40) {
+#if TARGET_PC   /* two more distances (port/rvl-extra/mouse.cpp) */
+        fe10_zoom_step(c);
+#else
         c->mode = (c->mode + 1) & 3;
         c->f0C = c->v18(c->mode);
+#endif
     }
     c->f08 -= (f32)lbl_804CB5B8->v5C() / 48.0f;
     if (c->f08 < 0.0f) c->f08 *= 0.5f;

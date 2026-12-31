@@ -173,7 +173,8 @@ float cursorX() { return *(float*)(lbl_803CAB38 + 0x934); }
 float cursorY() { return *(float*)(lbl_803CAB38 + 0x938); }
 /* the camera while the player has it; scenes move their own */
 Cam* mapCam() { return lbl_804CB820 ? nullptr : (Cam*)fn_8012FCD0(); }
-/* the nearest and furthest distance of the camera mode button */
+constexpr float kNearest = 0.7f, kFurthest = 1.6f;   /* x the game's own nearest and furthest distance */
+/* the nearest and furthest distance of the game's camera mode button */
 void camSteps(Cam* c, float& lo, float& hi) {
     lo = 1e9f, hi = 0.f;
     for (int i = 0; i < 4; i++) {
@@ -1188,7 +1189,7 @@ void fe10_mouse_zoom(float d) {
     float lo, hi;
     camSteps(c, lo, hi);
     if (!(lo > 0.f) || hi <= lo) return;
-    const float to = std::clamp(c->toDist + d * (hi - lo) / 8.f, lo * 0.7f, hi * 1.2f);
+    const float to = std::clamp(c->toDist + d * (hi - lo) / 8.f, lo * kNearest, hi * kFurthest);
     if (to == c->toDist) return;
     if (gTrace) fprintf(stderr, "fe10: zoom %.2f -> %.2f (own steps %.2f..%.2f, frame %d)\n", c->toDist, to, lo, hi, gFrame);
     c->toDist = to;
@@ -1197,6 +1198,33 @@ void fe10_mouse_zoom(float d) {
         if (gAnchor.on) gAnchor.until = gFrame + 40;
         else anchor(gU, gV, 40);
     }
+}
+/* rH fn_80131628 / fn_80131828, the camera mode button: the next distance further away, after the last the nearest.
+   The game's own ones, one nearer than those and one further away: as far as the wheel goes */
+void fe10_zoom_step(void* cam) {
+    std::lock_guard lk{gM};
+    Cam* c = (Cam*)cam;
+    float lo, hi;
+    camSteps(c, lo, hi);
+    const float all[6] = {lo * kNearest, c->step(0), c->step(1), c->step(2), c->step(3), hi * kFurthest};
+    float to = 1e9f;
+    for (float d : all)
+        if (d > c->toDist + 0.5f) to = std::min(to, d);
+    if (to > 1e8f) to = all[0];
+    if (gTrace) fprintf(stderr, "fe10: zoom step %.2f -> %.2f (own %.2f %.2f %.2f %.2f, frame %d)\n", c->toDist, to, all[1], all[2], all[3], all[4], gFrame);
+    c->toDist = to;
+    fn_8012F58C(c);
+}
+/* rK fn_800D6950 / fn_800D68C0: a fight on the map keeps only the number of the game's own distance and puts that one
+   back; the player's comes back instead */
+void fe10_zoom_keep(void* cam, int back) {
+    std::lock_guard lk{gM};
+    static float dist;
+    static int mode;
+    Cam* c = (Cam*)cam;
+    if (!back) dist = c->toDist, mode = c->mode;
+    else if (dist > 0.f && mode == c->mode) c->toDist = dist;
+    if (back) dist = 0.f;
 }
 /* the map cursor is there, free or choosing a target: the camera can be zoomed */
 int fe10_mouse_map_shown(void) { std::lock_guard lk{gM}; return gFrame - gHookFrame <= 3 && !demo(); }

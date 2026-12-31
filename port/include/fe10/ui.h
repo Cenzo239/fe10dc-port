@@ -64,6 +64,7 @@ int fe10_direct_input(void);                  /* rC2 fn_80052FC8: 0 the game's, 
 int fe10_direct_walked(const void* unit);     /* rC2 fn_8005386C */
 int fe10_direct_arrive(void* unit, void* proc);
 void fe10_direct_cancel(void* unit);          /* rC2 fn_800539F8 */
+void fe10_direct_forget(void);                /* no unit is selected */
 
 /* forecast.cpp, the weapon choice in the battle forecast */
 void fe10_forecast_draw(int over, int click); /* hud.cpp, every frame */

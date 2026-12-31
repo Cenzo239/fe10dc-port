@@ -189,7 +189,8 @@ two sets in settings.ini, or switches the camera keys off. The controller defaul
 **Mouse camera** (mouse.cpp; not run in the game yet, 2026-12-30):
 
 - **Zoom** (`fe10_mouse_zoom`): moves the target distance of the game's camera (`fn_8012FCD0()` +0x0C)
-  between 0.7 x its nearest and 1.2 x its furthest own distance, an eighth of the range per notch. The
+  between 0.7 x its nearest and 1.6 x its furthest own distance, an eighth of the range per notch. The
+  camera mode button (LT, `fe10_zoom_step`) goes through the game's own distances and these two ends. The
   ground under the pointer stays there. Small steps of a touchpad add up to notches.
 - **Edges** (`[input] mouse_edge = on|off`, "Scroll at the edges"): the pointer at the edge of the
   window moves the map, only with the focus and while the mouse was used last. In fullscreen the
