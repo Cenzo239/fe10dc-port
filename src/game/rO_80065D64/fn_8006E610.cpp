@@ -290,6 +290,9 @@ void fn_80072ACC(int x, int y, int w, int color, int p5, int p6, int f) {
 }
 extern int fn_8017F990(int, int);
 extern double fn_80295534(double);
+#if TARGET_PC
+extern float fe10_menu_pointer_scale(void);
+#endif
 void fn_800712E8(int x, int y, int f) {
 #if TARGET_PC   /* mouse pointing (port/rvl-extra/mouse.cpp): where the menu gauntlet points */
     {
@@ -324,6 +327,11 @@ void fn_800712E8(int x, int y, int f) {
             ox = (f32)t.w - sw;
         }
         fn_800800D4(1);
+#if TARGET_PC   /* ui.pointer_size (port/rvl-extra/stathelp.cpp): the fingertip, top right, stays */
+        ox += sw * (1.0f - fe10_menu_pointer_scale());
+        sw *= fe10_menu_pointer_scale();
+        sh *= fe10_menu_pointer_scale();
+#endif
         fn_80080388((f32)(x - 0x20) + ox, y + 0xC, sw, sh);
         fn_80080308();
     } else {
@@ -351,6 +359,11 @@ int ix = (f32)(x - 0x20) - d;
         f32 fx = ix;
         f32 q2 = x;
         f32 fy = iy + 0xC;
+#if TARGET_PC
+        ox2 += sw2 * (1.0f - fe10_menu_pointer_scale());
+        sw2 *= fe10_menu_pointer_scale();
+        sh2 *= fe10_menu_pointer_scale();
+#endif
         fn_80080388(fx + ox2, fy, sw2, sh2);
         fn_80080308();
     }

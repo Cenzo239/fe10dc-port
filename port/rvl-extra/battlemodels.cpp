@@ -798,6 +798,12 @@ extern "C" int fe10_battle_weapon(const void* charData, char* weapon, int wn, ch
     std::lock_guard<std::mutex> g(gPlanMutex);   /* buildPlan erases from gScaled on the loader thread */
     const char* name = mapModelName(charData);
     if (!name || !gScaled.count(name)) return -1;
+    static const bool shown = fe10_setting_bool("map.battle_models_show_weapons", 1) != 0;   /* read once, as below */
+    if (!shown) {
+        weapon[0] = 0;
+        *scale = 1.0f;
+        return 1;
+    }
     static std::string list = [] {   /* read once: called for every unit every frame */
         const char* e = getenv("FE10_BATTLE_MODELS_WEAPONS");
         return std::string(e ? e : fe10_setting("map.battle_models_weapons", ""));

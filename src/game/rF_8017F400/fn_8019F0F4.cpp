@@ -669,6 +669,16 @@ void fn_8019FE04(void)
 
 void fn_8019FE6C(void* p)
 {
+#if TARGET_PC   /* port/rvl-extra/restart_ui.cpp: 1 = the window "Restart Chapter" is up, 2 = go on to the title */
+    extern int fe10_restart_gameover(void);
+    const int port = fe10_restart_gameover();
+    if (port == 1) return;
+    if (port == 2) {
+        fn_80083B78(p);
+        fn_80252984(2000.0f);
+        return;
+    }
+#endif
     if (lbl_804CB5B8->getHeld() & 0xC00) {
         fn_80083B78(p);
         fn_80252984(2000.0f);

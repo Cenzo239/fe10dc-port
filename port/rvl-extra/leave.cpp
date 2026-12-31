@@ -97,6 +97,7 @@ constexpr uint32_t kGc = 0x803832E0, kAfterMap = 0x4E0, kFace = 0x80382918, kVis
 
 std::vector<uint8_t> gImage;   /* waits for the way out */
 int gRounds, gSkip, gTitle;
+bool gRestart;     /* the image is a restart point (Game Over), no checkpoint */
 bool gFromTitle;   /* the file menu is only passed through and stays black */
 bool gAsks;        /* it asks something first (no save file yet: "Create a new file?") and is seen */
 
@@ -174,7 +175,7 @@ void giveUp(const char* why) {
     gRounds = gSkip = gTitle = 0;
     if (gFromTitle) fn_800C835C(0, 0);
     gFromTitle = gAsks = false;
-    fe10_checkpoint_failed();
+    if (!gRestart) fe10_checkpoint_failed();   /* else the window comes back (restart_ui.cpp) */
 }
 bool fileMenuList() {   /* the main list waits for a choice */
     if (!find(0x803887F8) || !lbl_804CB934) return false;
@@ -251,7 +252,8 @@ void fe10_leave_tick(void) {
     fn_800CD4A4(0x1F);
     if (trace()) fprintf(stderr, "fe10-checkpoint: processes ended after %d rounds\n", gRounds);
     gRounds = 0;
-    fe10_restart_checkpoint(std::move(gImage));
+    if (gRestart) fe10_restart_enter(std::move(gImage));
+    else fe10_restart_checkpoint(std::move(gImage));
     gImage.clear();
 }
 /* KPADRead: buttons pressed for the player: + and 2 skip a battle or a movie */
@@ -262,7 +264,8 @@ uint32_t fe10_leave_buttons(uint32_t* trig) {
     return last = m;
 }
 }
-void fe10_leave(std::vector<uint8_t> image) {
+void fe10_leave(std::vector<uint8_t> image, bool restart) {
+    gRestart = restart;
     gImage = std::move(image);
     gRounds = gSkip = 0;
     gAsks = false;

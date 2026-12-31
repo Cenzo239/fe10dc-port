@@ -4,7 +4,8 @@
 
    Source: the replacement PNG of an installed texture mod (the HD pack has it at 160x160:
    mods/<id>/textures/.../tex1_40x40_475f6c20a69d2292_14.png), else the disc texture decoded
-   here. settings.ini [input] pointer = gauntlet | system. Main thread only (SDL events). */
+   here. settings.ini [input] pointer = gauntlet | original (always the disc's) | system, pointer_size = 60 .. 200
+   (percent). The cursor is made on the main thread only (SDL events). */
 #include "fe10/disc_image.h"
 #include "fe10/gamemenu.h"
 #include "fe10/input.h"
@@ -13,6 +14,8 @@
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_surface.h>
 
+#include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -50,10 +53,24 @@ namespace {
 
 const char* kKey = "tex1_40x40_475f6c20a69d2292_14.png";
 SDL_Cursor* gCursor;
-bool gTried, gOn = true, gLoaded;
+std::atomic<int> gMode{-1}, gSize{100};   /* FE10_POINTER_...; -1 = settings not read yet */
+std::atomic<bool> gStale{true};           /* make the cursor again */
 
-/* look for the replacement PNG in an enabled mod (textures/<sub>/ or textures/) */
+void load() {
+    if (gMode >= 0) return;
+    gSize = std::clamp(fe10_setting_int("input.pointer_size", 100), 60, 200);
+    const std::string v = fe10_setting("input.pointer", "gauntlet");
+    gMode = v == "system" ? FE10_POINTER_SYSTEM : v == "original" ? FE10_POINTER_ORIGINAL : FE10_POINTER_HD;
+}
+
+/* look for the replacement PNG in the chosen texture folder and in the enabled mods (textures/<sub>/ or textures/) */
 std::string findPng() {
+    if (const std::string ext = fe10_setting("textures.hd_folder", ""); !ext.empty())
+        for (const char* s : {"/textures/other/", "/textures/", "/other/", "/"})
+            if (FILE* f = fopen((ext + s + kKey).c_str(), "rb")) {
+                fclose(f);
+                return ext + s + kKey;
+            }
     std::string mods = fe10_mods_dir();
     DIR* d = opendir(mods.c_str());
     if (!d) return {};
@@ -145,7 +162,7 @@ SDL_Surface* decodeDisc() {
 }
 
 SDL_Cursor* make() {
-    std::string png = findPng();
+    std::string png = gMode == FE10_POINTER_ORIGINAL ? "" : findPng();
     SDL_Surface* src = png.empty() ? nullptr : fe10_load_png(png.c_str());
     const char* from = src ? png.c_str() : "disc window/route.tpl";
     if (!src) src = decodeDisc();
@@ -154,16 +171,17 @@ SDL_Cursor* make() {
         return nullptr;
     }
     SDL_FlipSurface(src, SDL_FLIP_HORIZONTAL);
-    /* 32 points; the 2x image for Retina screens */
-    SDL_Surface* base = SDL_ScaleSurface(src, 32, 32, SDL_SCALEMODE_LINEAR);
-    SDL_Surface* big = SDL_ScaleSurface(src, 64, 64, SDL_SCALEMODE_LINEAR);
+    /* 100 % = 32 points; the 2x image for Retina screens */
+    const int pt = 32 * gSize / 100;
+    SDL_Surface* base = SDL_ScaleSurface(src, pt, pt, SDL_SCALEMODE_LINEAR);
+    SDL_Surface* big = SDL_ScaleSurface(src, 2 * pt, 2 * pt, SDL_SCALEMODE_LINEAR);
     SDL_Cursor* c = nullptr;
     if (const char* d = getenv("FE10_POINTER_DUMP"); d && big) SDL_SavePNG(big, d);   /* test: the 2x image */
     if (base) {
         if (big) SDL_AddSurfaceAlternateImage(base, big);
         c = SDL_CreateColorCursor(base, 1, 1);   /* fingertip */
     }
-    fprintf(stderr, "fe10: pointer: gauntlet from %s%s\n", from, c ? "" : " failed");
+    fprintf(stderr, "fe10: pointer: gauntlet %d points from %s%s\n", pt, from, c ? "" : " failed");
     if (big) SDL_DestroySurface(big);
     if (base) SDL_DestroySurface(base);
     SDL_DestroySurface(src);
@@ -176,23 +194,36 @@ extern "C" {
 
 /* main thread, every mouse motion: the gauntlet over the game, the system arrow over the mod menu */
 void fe10_pointer_update(int modMenuOpen) {
-    if (!gLoaded) {
-        gLoaded = true;
-        gOn = strcmp(fe10_setting("input.pointer", "gauntlet"), "system") != 0;
-    }
-    if (gOn && !gTried) {
-        gTried = true;
+    load();
+    const bool on = gMode != FE10_POINTER_SYSTEM;
+    if (on && gStale.exchange(false)) {
+        SDL_Cursor* old = gCursor;
         gCursor = make();
+        if (old) {
+            SDL_SetCursor(gCursor ? gCursor : SDL_GetDefaultCursor());
+            SDL_DestroyCursor(old);
+        }
     }
-    SDL_Cursor* want = gOn && gCursor && !modMenuOpen ? gCursor : SDL_GetDefaultCursor();
+    SDL_Cursor* want = on && gCursor && !modMenuOpen ? gCursor : SDL_GetDefaultCursor();
     if (want && SDL_GetCursor() != want) SDL_SetCursor(want);
 }
 
-int fe10_pointer_gauntlet(void) { return gOn ? 1 : 0; }
-void fe10_pointer_set(int gauntlet) {
-    gLoaded = true;
-    gOn = gauntlet != 0;
-    fe10_setting_set("input.pointer", gOn ? "gauntlet" : "system");
+int fe10_pointer_mode(void) {
+    load();
+    return gMode;
+}
+void fe10_pointer_set(int mode) {
+    load();
+    gMode = mode;
+    gStale = true;
+    fe10_setting_set("input.pointer", mode == FE10_POINTER_SYSTEM ? "system" : mode == FE10_POINTER_ORIGINAL ? "original" : "gauntlet");
+    fe10_settings_save();
+}
+void fe10_pointer_set_size(int percent) {
+    load();
+    gSize = std::clamp(percent, 60, 200);
+    gStale = true;
+    fe10_setting_set_int("input.pointer_size", gSize);
     fe10_settings_save();
 }
 

@@ -114,6 +114,15 @@ void fn_800715B0(int x, int y) {
         ox = (f32)t.w - sw;
     }
     fn_800800D4(1);
+#if TARGET_PC   /* ui.pointer_size (port/rvl-extra/stathelp.cpp): the fingertip, top right, stays */
+    {
+        extern float fe10_menu_pointer_scale(void);
+        const f32 s = fe10_menu_pointer_scale();
+        ox += sw * (1.0f - s);
+        sw *= s;
+        sh *= s;
+    }
+#endif
     fn_80080388((f32)(x - 0x20) + ox, y + 0xC, sw, sh);
     fn_80080308();
 }

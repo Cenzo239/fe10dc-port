@@ -46,6 +46,7 @@ int fe10_levelup_mode(void);
 int fe10_levelup_gain(int growth, int blossom, int level, int stat);
 /* unlock_hard: 1 = Hard selectable in the new-game difficulty window without a Normal clear */
 int fe10_unlock_hard(void);
+int fe10_vsync_on(void);   /* graphics.vsync, off without a window (mods.cpp) */
 int fe10_extras_unlocked(void);   /* 1 = all Extras of the file menu open (extras.unlock) */
 
 /* ---- tempo, text, skips (gameplay.cpp; settings [speed] [battle] [text], MODS.md) ----

@@ -174,7 +174,7 @@ pages):
 | `refined-props` | round barrels, wheels and columns on the maps | ~10 min |
 | `battle-models` | map animations for "Battle models on map" | ~1 min |
 
-The battle models can also be made from inside the game: mod menu → **Mods** → **Generate Battle
+The battle models can also be made from inside the game: mod menu → **Textures** → **Unit settings** → **Generate Battle
 Models** (or **Regenerate**) runs `tools/mods/build_battle_models.py` from this checkout with
 Python 3 in the background (all CPU cores, up to 5 minutes on slower computers; the game keeps running, restart it
 afterwards). If the game was moved away from its source folder, set `[mods] source_dir = <checkout>`
@@ -199,16 +199,16 @@ replacement textures in **Dolphin's format** (`tex1_<w>x<h>_<hash>_<fmt>.png` or
 `tex1_<w>x<h>_<hash>_$_<fmt>` palette wildcards and `_mip<n>` mipmaps), so a Dolphin HD pack for
 *Radiant Dawn* (`RFEE01`) works as it is.
 
-- **In the game:** mod menu → **Mods** → **Set Mod Folder**, choose the pack's folder (unzip a `.zip`
+- **In the game:** mod menu → **Textures** → **Mod folder**, choose the pack's folder (unzip a `.zip`
   pack first) and press **Start**. The folder is used where it is, nothing is copied; **Remove** in
   the same window forgets it again.
 - **By hand:** put the pack folder into the mods folder,
-  `~/Library/Application Support/Radiant Dawn/mods/` or `%APPDATA%\Radiant Dawn\mods\` (**Mods** → **Open mods folder** shows it),
-  then **Mods** → **Rescan mods folder** or restart. Any layout works: a Dolphin `RFEE01/` folder
+  `~/Library/Application Support/Radiant Dawn/mods/` or `%APPDATA%\Radiant Dawn\mods\` (**Mods** → **Show Mod Folder** shows it),
+  then **Mods** → **Rescan Mod Folder** or restart. Any layout works: a Dolphin `RFEE01/` folder
   with subfolders, or a mod folder with `textures/portraits|illustrations|fonts|other/` and an
   optional `mod.ini` (name, description, `default = on|off`).
 - **Switching:** each pack is a row on the **Mods** page (on/off). The **Textures** page switches
-  HD/original per category (portraits, illustrations, fonts, other), and **F2** flips everything
+  HD/original for everything, **Customize** each part by itself, and **F2** flips everything
   between HD and original at once to compare.
 
 Packs made from the game are game data: keep them to yourself and never commit them (the

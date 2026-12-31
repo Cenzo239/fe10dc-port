@@ -93,7 +93,7 @@ labels. **Controls > Controller layout** brings back the Wii Remote's layout; if
 buttons before, you keep it, with your buttons.
 
 If you prefer the arrow keys for the camera and WASD for the cursor, switch **Controls > Camera keys (map)**.
-Every key and controller button can be changed in the mod menu under **Controls > Button Bindings**.
+Every key and controller button can be changed in the mod menu under **Controls > Keys and buttons**.
 
 ## What's new compared to the original
 

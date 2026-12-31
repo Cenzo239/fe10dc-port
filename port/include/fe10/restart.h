@@ -23,11 +23,14 @@ void fe10_restart_frame(void);              /* once per frame: checkpoints in th
 int fe10_restart_have(int point);           /* 1: this chapter can be restarted from there */
 int fe10_restart_ready(void);               /* 1: free map cursor, a restart may begin now */
 int fe10_restart_go(int point);             /* leave the map and restart; 0 = refused */
+int fe10_restart_go_gameover(int point);    /* the same from the Game Over screen */
 int fe10_restart_leaving(void);             /* the old map is being taken down: keep the last picture */
 
 /* ---- window (restart_ui.cpp) ---- */
 void fe10_restart_request(void);            /* open it at the next free map cursor */
 int fe10_restart_overlay_open(void);        /* any thread: the game gets no port input while 1 */
+int fe10_restart_gameover(void);            /* rF fn_8019FE6C, the Game Over screen, every frame: 0 = as the game,
+                                               1 = the window is up or the restart runs, 2 = go on to the title */
 void fe10_restart_ui_frame(int drawUi);     /* game thread, from fe10_rewind_ui_frame */
 
 #ifdef __cplusplus

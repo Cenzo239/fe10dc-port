@@ -167,6 +167,19 @@ void overlayDir(const std::string& base, const std::string& rel, int& n) {
     }
 }
 
+/* a mod of the player's own with sheets for the game's fonts: they fit only the game's font files */
+bool packFonts(const std::string& mods, const std::vector<std::string>& ids) {
+    auto dir = [](const std::string& p) {
+        struct stat st;
+        return stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+    };
+    for (const std::string& id : ids) {
+        const std::string v = fe10_mod_variant(mods.c_str(), id.c_str());
+        if (id != "sharp-font" && fe10_mod_enabled(mods.c_str(), id.c_str()) && dir(mods + id + (v.empty() ? "" : "/" + v) + "/textures/fonts")) return true;
+    }
+    const std::string ext = fe10_setting("textures.hd_folder", "");
+    return !ext.empty() && fe10_setting_bool("mods.hd-folder", 1) && (dir(ext + "/textures/fonts") || dir(ext + "/fonts"));
+}
 void applyOverlay() {
     std::string mods = std::string(fe10_mods_dir()) + "/";
     DIR* d = opendir(mods.c_str());
@@ -176,6 +189,14 @@ void applyOverlay() {
         if (e->d_name[0] != '.') ids.push_back(e->d_name);
     closedir(d);
     std::sort(ids.begin(), ids.end());
+    /* the sharp font (page "Customize Textures", mods.cpp fontSrc): Remastered goes over the other mods, Mods under them */
+    if (auto it = std::find(ids.begin(), ids.end(), "sharp-font"); it != ids.end()) {
+        const bool own = !strcmp(fe10_setting("textures.fonts", "hd"), "mods");
+        const bool off = !strcmp(fe10_setting("textures.font_files", "made"), "game") || !strcmp(fe10_setting("textures.fonts", "hd"), "original") ||
+                         (own && packFonts(mods, ids));
+        ids.erase(it);
+        if (!off) ids.insert(own ? ids.begin() : ids.end(), "sharp-font");
+    }
     int n = 0;
     for (const std::string& id : ids)
         if (fe10_mod_enabled(mods.c_str(), id.c_str())) {

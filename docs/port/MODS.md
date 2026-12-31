@@ -51,7 +51,7 @@ Unknown keys survive a save, so older and newer builds can share the file.
 
 ## Adding texture packs (texpack.cpp, 2026-11-28)
 
-Since 2026-12-23 the menu entry is **Mods > Set Mod Folder** (modbuild.cpp, MOD_MENU.md
+Since 2026-12-23 the menu entry is **Textures > Mod folder** (until 2026-12-31 Mods > Set Mod Folder) (modbuild.cpp, MOD_MENU.md
 "Rework"): the chosen folder is used in place (`[textures] hd_folder`), nothing is copied. The
 copy installer below remains for `--fe10-install-texpack`.
 
@@ -191,7 +191,7 @@ frames. `FE10_SHOT` captures the EFB, which does not include the ImGui overlay.
 | `resolution` | `window` (default: the window's pixels, Retina), `1` (the game's 640x448-class frame buffer), `2`, `3`, `4` | live (`VISetFrameBufferScale`) |
 | `msaa` | `4` (default since 2026-12-30), `1` (WebGPU allows only 1 or 4 samples) | at start |
 | `anisotropy` | `1`, `4`, `16` (default 16) | at start |
-| `vsync` | `on`, `off` (default off, as before) | live; turbo switches it off while active |
+| `vsync` | `on`, `off` (default on since 2026-12-31) | live; turbo switches it off while active, and runs without a window (`FE10_OFFSCREEN`) never use it |
 | `aspect` | `16:9` (default: the game's own widescreen mode, docs/port/WIDESCREEN.md), `4:3` (pillarbox), `stretch` (fill the window, the old behaviour) | stretch/4:3 live, 16:9 on/off at start |
 | `black_borders` | `on`, `off` (default off): black instead of the ornamental side panels of 4:3 scenes in 16:9 (WIDESCREEN.md) | live |
 
@@ -452,7 +452,7 @@ Each mod that `build_all.py` or `build_battle_models.py` makes from the player's
 own: `tools/mods/mod_versions.tsv` says what the current scripts make, `version = N` in the
 built mod's `mod.ini` what the player has. When the installed number is lower (the game was
 updated in the mod menu or by hand), the page "Rebuild Your Mods?" comes once before the game and
-offers only the affected mods; after "Later" the mod menu's **Mods** page keeps the entry. Nothing
+offers only the affected mods; after "Later" the mod menu's **Textures** page keeps the entry. Nothing
 is shown when nothing changed. Left out: mods the player has switched off (on the page before the
 game), HD texture packs, own mods, links to mods of a package. `hd-movies` has no number: its
 films are the player's own and converted one by one.
@@ -484,6 +484,17 @@ of `textures/<cat>/` while that category is set to original (button-icons: its g
 original icons, 4x bilinear). Mods without `categories = ignore` simply drop out as before.
 The game-style menu loads its icon.cms glyphs with category 4 (gamemenu.cpp).
 
+## Texture areas (2026-12-31)
+
+A pack may hold everything but portraits, illustrations, fonts, icons and labels in `other` (or, as a Dolphin pack,
+simply everything). `port/rvl-extra/texture_areas.inc` says by the hash in the file name which part of the game a
+texture is: `[textures] maps, arenas, menus, pointer, cursor, characters = hd|original`; without a value of its own
+each follows `other`. Files of `other` that belong to portraits, illustrations, icons or labels follow those switches;
+what the table does not know counts as `characters`. After a pack's folder is loaded, `apply()` (mods.cpp) takes the
+files of the areas set to original out again. Mods that also bring game files (`files/`) are not split. The table is made by
+`tools/mods/texture_areas.py` from the list of all disc textures (`texkeys.py`); it holds no game data, only half of
+each hash.
+
 ## Text label category (2026-12-10)
 
 Many UI words are not font text but small pictures in the window/ sheets: "Time"/"Clear" on the
@@ -513,8 +524,8 @@ the headings of the unit list, Buddy, Bonus and Relations, and their 16:9 twins 
 Sans, TeX Gyre Pagella and Schola (free fonts, not in the repository:
 `fetch_fonts.py` fetches them by address and SHA-256 at packaging). `labels.json` holds the places and sizes,
 measured once with `fit_text_labels.py`; the letters come out at 8x with two smaller levels. An HD pack with
-lettering of its own wins over it. MAX and HALF over a laguz are cells of the icon sheet: the button-icons mod
-draws them (`set_words`).
+lettering of its own wins over it only with Text graphics on Mods (since 2026-12-31). MAX and HALF over a laguz
+are cells of the icon sheet: the button-icons mod draws them (`set_words`).
 
 Category `labels` (`[textures] labels = hd | original`, menu row "Text labels (Time, Turn, HP ...)",
 also flipped by F2): the hd-textures pack holds them in `textures/labels/` and no longer in

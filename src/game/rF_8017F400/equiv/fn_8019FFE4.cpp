@@ -73,6 +73,9 @@ extern u8* fn_800CD204(int);
 extern void* fn_80006A0C(void*, int);
 extern void fn_801BC88C(void* a, int b, GXColor c, int d, u32 fl, f32 f1, f32 f2, f32 f3, f32 f4, f32 f5, f32 f6, f32 f7, f32 f8);
 extern void fn_8019FF0C(void);
+#if TARGET_PC
+extern float fe10_help_scale(void);   /* port/rvl-extra/stathelp.cpp: ui.help_size */
+#endif
 extern IInfo* fn_801116B8(Slot*);
 extern const char* fn_8010FECC(int, int);
 extern char* fn_800D0864(const char*);
@@ -188,6 +191,11 @@ void fn_8019FFE4(HWin* e, void* proc) {
     }
     if (e->x10c < 112.0f) { sx = e->x10c / 112.0f; w = 112.0f; }
     if (e->x110 < 57.0f) { sy = e->x110 / 57.0f; h = 57.0f; }
+#if TARGET_PC
+    const f32 size = fe10_help_scale();
+    sx *= size;
+    sy *= size;
+#endif
     fn_8007E154();
     fn_8007E5C0(e->xf4, e->xf8, 2.0f, 0.0f, 0.0f, sx, sy, 0.0f);
     fn_8007E164();
@@ -212,6 +220,13 @@ void fn_8019FFE4(HWin* e, void* proc) {
     x = 15.0f + e->xf4;
     y = 20.0f + e->xf8;
     fn_8007E154();
+#if TARGET_PC
+    if (size != 1.0f) {   /* the text in the window's own space */
+        x = 15;
+        y = 20;
+        fn_8007E4E4(e->xf4, e->xf8, 1.0f, size);
+    } else
+#endif
     fn_8007E4E4(0.0f, 0.0f, 1.0f, 1.0f);
     fn_8007E174(0, 0x13);
     fn_8007E74C((void*)fn_8019FF0C, 0);

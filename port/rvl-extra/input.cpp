@@ -354,6 +354,8 @@ std::string chordName(const Chord& c, bool label) {
     return s;
 }
 
+std::string ownName(const Chord& c);   /* for the pages with the controls: a button by its name on the set shown, "Pad LB" */
+
 std::vector<Chord> parseList(const std::string& v) {
     std::vector<Chord> out;
     size_t a = 0;
@@ -606,7 +608,7 @@ void setTurbo(bool on) {
     if (gTurboOn.exchange(on) == on) return;
     applyTurbo(on);
     /* vsync would cap turbo at the display rate */
-    aurora_enable_vsync(on ? false : fe10_setting_bool("graphics.vsync", 0) != 0);
+    aurora_enable_vsync(on ? false : fe10_vsync_on() != 0);
     if (on && gTurboFactor < 1.f) fprintf(stderr, "fe10: turbo on (max)\n");
     else fprintf(stderr, "fe10: turbo %s (%.1fx)\n", on ? "on" : "off", on ? gTurboFactor : 1.f);
 }
@@ -834,7 +836,7 @@ void saveNote() {
 /* the new input goes to action a, away from the action that had it */
 void assign(int a, const In& in) {
     const Chord c{in};
-    const std::string n = inLabel(in);
+    const std::string n = ownName(c);
     /* a name settings.ini cannot hold (a key SDL has no name for) would be lost at the next start */
     if (parseList(chordName(c, false)) != std::vector<Chord>{c}) {
         gCapNote = "This key cannot be used.";
@@ -914,7 +916,7 @@ void defaultFor(int a) {
     for (int col = 0; col < 2; col++)
         for (const Chord& c : parseList(defList(a, col))) {
             const int u = userOf(c);
-            if (u >= 0 && u != a) kept += (kept.empty() ? "" : ", ") + chordName(c, true);
+            if (u >= 0 && u != a) kept += (kept.empty() ? "" : ", ") + ownName(c);
             else v[col].push_back(c);
         }
     std::swap(gBind[a][0], v[0]);
@@ -929,7 +931,7 @@ void defaultFor(int a) {
 }
 void removeInput(int a, const Chord& c) {
     for (auto& v : gBind[a]) drop(v, c);
-    gCapNote = chordName(c, true) + " removed.";
+    gCapNote = ownName(c) + " removed.";
     saveNote();
 }
 void resetAll() {
@@ -1580,8 +1582,8 @@ void fe10_input_menu(void) {
         ch |= ImGui::Checkbox("Cursor follows the mouse without clicking", &hover);
         ImGui::EndDisabled();
         if (ch) fe10_mouse_set(mouse, hover);
-        bool g = fe10_pointer_gauntlet() != 0;
-        if (ImGui::Checkbox("Gauntlet as mouse pointer", &g)) fe10_pointer_set(g);
+        bool g = fe10_pointer_mode() != FE10_POINTER_SYSTEM;
+        if (ImGui::Checkbox("Gauntlet as mouse pointer", &g)) fe10_pointer_set(g ? FE10_POINTER_HD : FE10_POINTER_SYSTEM);
     }
     int dp = gUpright ? 1 : 0;
     ImGui::TextUnformatted("Directions:");
@@ -1739,6 +1741,12 @@ std::string fe10_input_bind_text(int a, int col) {
 
 /* ---- the hint line at the bottom of the game-style menu ---- */
 namespace {
+/* the controller whose buttons are shown: the one used last, else a connected one, else as an Xbox one */
+const PadState& shownPad() {
+    static const PadState kAny;
+    if (auto it = gPads.find(gLastPad); it != gPads.end()) return it->second;
+    return gPads.empty() ? kAny : gPads.begin()->second;
+}
 std::string padText(const In& in, PadState::Style st) {
     static const struct { In::Kind kind; int code; const char* name[3]; } kNames[] = {   /* Xbox, PlayStation, Nintendo */
         {In::PadBtn, SDL_GAMEPAD_BUTTON_BACK, {"View", "Share", "-"}},
@@ -1801,6 +1809,56 @@ GKey padKey(const Chord& c, const PadState& p) {
     }
     return k;
 }
+std::string ownName(const Chord& c) {
+    const PadState& p = shownPad();
+    int set = p.style;   /* "Button set" of the page Customize Textures, on Automatic the controller's own */
+    if (fe10_setting_bool("mods.button-icons", 1)) {
+        const std::string v = fe10_setting("mods.button-icons.variant", "auto");
+        set = v == "Xbox" ? PadState::Xbox : v == "PlayStation" ? PadState::PlayStation : v == "Switch" ? PadState::Nintendo : set;
+    }
+    static const struct { const char *role, *name[3]; } kFace[] = {
+        {"pad/south", {"A", "Cross", "A"}}, {"pad/east", {"B", "Circle", "B"}}, {"pad/west", {"X", "Square", "X"}}, {"pad/north", {"Y", "Triangle", "Y"}}};
+    std::string s;
+    for (const In& in : c) {
+        std::string n;
+        if (in.kind == In::PadBtn || (in.kind == In::PadAxis && in.code > SDL_GAMEPAD_AXIS_RIGHTY)) {
+            const std::string role = padPicture(in, p);
+            for (auto& f : kFace)
+                if (role == f.role) n = f.name[set];
+            if (n.empty()) n = padText(in, (PadState::Style)set);
+            if (n.compare(0, 5, "D-Pad") != 0 && n.compare(0, 7, "L-Stick") != 0 && n.compare(0, 7, "R-Stick") != 0) n = (s.empty() ? "Pad " : "") + n;
+        } else {
+            n = inLabel(in);
+        }
+        s += (s.empty() ? "" : "+") + n;
+    }
+    return s;
+}
+/* the same for the rows of the controls: every input by itself, and with its direction */
+std::vector<GKey> padKeys(const Chord& c) {
+    const PadState& p = shownPad();
+    std::vector<GKey> out;
+    for (const In& in : c) {
+        GKey k = padKey({in}, p);
+        if (in.kind == In::PadBtn && in.code >= SDL_GAMEPAD_BUTTON_DPAD_UP && in.code <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
+            k.dir = in.code - SDL_GAMEPAD_BUTTON_DPAD_UP + 1;   /* up, down, left, right */
+            k.shape = k.dir <= 2 ? GKey::DpadV : GKey::DpadH;
+            k.picture = "pad/dpad";
+        } else if (in.kind == In::PadAxis && in.code <= SDL_GAMEPAD_AXIS_RIGHTY) {
+            const bool right = in.code >= SDL_GAMEPAD_AXIS_RIGHTX, x = in.code == SDL_GAMEPAD_AXIS_LEFTX || in.code == SDL_GAMEPAD_AXIS_RIGHTX;
+            k.shape = GKey::Face;
+            k.text = right ? "R" : "L";
+            k.picture = right ? "pad/rs" : "pad/ls";
+            if (in.dir) k.dir = x ? (in.dir > 0 ? 4 : 3) : (in.dir > 0 ? 2 : 1);
+        } else if (in.kind == In::PadBtn && (in.code == SDL_GAMEPAD_BUTTON_LEFT_STICK || in.code == SDL_GAMEPAD_BUTTON_RIGHT_STICK)) {
+            k.text = in.code == SDL_GAMEPAD_BUTTON_LEFT_STICK ? "L3" : "R3";
+            if (in.code == SDL_GAMEPAD_BUTTON_LEFT_STICK) k.picture = "pad/ls";
+        }
+        k.plus = !out.empty();
+        out.push_back(k);
+    }
+    return out;
+}
 GKey keyOf(const Chord& c) {
     GKey k;
     k.text = chordName(c, true);
@@ -1813,9 +1871,7 @@ std::vector<GKey> fe10_input_hint(int a, int b) {
     std::lock_guard lk{gMtx};
     std::vector<GKey> out;
     if (gLastDev == DEV_TOUCH || (gLastDev == DEV_NONE && fe10_touch_enabled())) return out;
-    static const PadState kAny;
-    auto it = gPads.find(gLastPad);
-    const PadState& p = it != gPads.end() ? it->second : kAny;
+    const PadState& p = shownPad();
     const Chord* first[2] = {};
     bool pad = gLastDev == DEV_PAD;
     if (pad && (gBind[a][1].empty() || (b >= 0 && gBind[b][1].empty()))) pad = false;   /* only on the keyboard */
@@ -1891,9 +1947,7 @@ std::string fe10_input_prompt(int a) {
    of them, else its first binding with a picture (two buttons for a pair held together); none: no button */
 std::vector<std::string> fe10_input_pad_roles(int a, const std::string& usual) {
     std::lock_guard lk{gMtx};
-    static const PadState kAny;
-    auto it = gPads.find(gLastPad);
-    const PadState& p = it != gPads.end() ? it->second : kAny;
+    const PadState& p = shownPad();
     std::vector<std::string> first;
     for (const Chord& c : gBind[a][1]) {
         std::vector<std::string> v;
@@ -1907,23 +1961,24 @@ std::vector<std::string> fe10_input_pad_roles(int a, const std::string& usual) {
 }
 const char* fe10_input_pad_style(void) {
     std::lock_guard lk{gMtx};
-    auto it = gPads.find(gLastPad);
-    const auto st = it != gPads.end() ? it->second.style : PadState::Xbox;
+    const auto st = shownPad().style;
     return st == PadState::PlayStation ? "PlayStation" : st == PadState::Nintendo ? "Switch" : "Xbox";
 }
 
 void fe10_rows_turbo(GRows& r) {
-    r.push_back(reloading(grow_choice("Turbo speed", "speed.turbo_factor", {"1.5", "2", "3", "4", "max"},
-                                      {"1.5x", "2x", "3x", "4x", "Max"},
-                                      "How fast the game runs while turbo is on. Max pushes your computer to its "
-                                      "limit (full load, more heat and power use) and mutes the sound.")));
+    float f;
     {
         std::lock_guard lk{gMtx};
-        static const float kF[] = {1.5f, 2.f, 3.f, 4.f, 0.f};
-        for (int i = 0; i < 5; i++)
-            if (std::fabs(gTurboFactor - kF[i]) < 0.01f) r.back().cur = i;
+        f = gTurboFactor;
     }
-    r.push_back(reloading(grow_choice("Turbo button", "speed.turbo_mode", {"hold", "toggle"}, {"Hold", "Toggle"},
+    /* Max is offered in the Advanced View only */
+    const std::vector<GMore> more = f < 0.01f ? std::vector<GMore>{{"max", "Max"}} : std::vector<GMore>{};
+    r.push_back(reloading(grow_choice_more("Turbo speed", "speed.turbo_factor", {"1.5", "2", "3", "4"}, {"1.5x", "2x", "3x", "4x"},
+                                           "How fast the game runs while turbo is on.", "max", more)));
+    static const float kF[] = {1.5f, 2.f, 3.f, 4.f, 0.f};
+    for (int i = 0; i < (int)r.back().names.size(); i++)
+        if (std::fabs(f - kF[i]) < 0.01f) r.back().cur = i;
+    r.push_back(reloading(grow_choice("Turbo key", "speed.turbo_mode", {"toggle", "hold"}, {"Toggle", "Hold"},
                                       "Hold: turbo while the button is held. Toggle: press once to switch on, again to switch "
                                       "off. Keyboard: " + fe10_input_bind_text(FE10_ACT_TURBO, 0) +
                                           ", controller: " + fe10_input_bind_text(FE10_ACT_TURBO, 1) + ".",
@@ -1978,55 +2033,62 @@ static GRow cameraKeysRow(void) {
     return r;
 }
 
+/* part of the page "Interface" (mods.cpp) */
+void fe10_rows_interface_buttons(GRows& r) {
+    const bool mouse = fe10_mouse_enabled();
+    r.push_back(grow_toggle("On-screen buttons", "input.buttons",
+                            "Buttons for the mouse at the bottom of the map: next unit, danger zone, end turn, camera ... with "
+                            "their keys. A controller hides them.", 1));
+    r.back().enabled = mouse;
+    r.push_back(grow_choice("Unit commands", "input.unit_menu", {"beside", "game"}, {"Beside the unit", "Game's own"},
+                            "Beside the unit: with the mouse its commands are there as soon as you select it. Game's own: "
+                            "the menu of the original, after the move.", "beside"));
+    r.back().enabled = mouse;
+}
+
 void fe10_rows_controls(GRows& r) {
-    r.push_back(cameraKeysRow());
-    r.push_back(grow_choice("Camera speed", "input.camera_speed", {"slow", "normal", "fast"}, {"Slow", "Normal", "Fast"},
-                            "How fast the camera keys and the edges of the window move the map.", "fast"));
     r.push_back(grow_toggle("Direct movement", "input.direct_move",
                             "With a controller or the keys, a selected unit walks at once where you steer it. Off: you point at "
                             "a square with the cursor, as in the original.", 1));
-    r.push_back(reloading(grow_toggle("Custom bindings", "input.layer",
-                                      "On: the bindings of this menu. Off: Aurora's own default mapping.", 1)));
+    GRow m;
+    m.kind = GRow::Toggle;
+    m.names = {"Off", "On"};
+    const bool mouse = fe10_mouse_enabled();
+    GRow w = m;
+    w.label = "Scroll at the edges";
+    w.cur = fe10_mouse_edge_on() ? 1 : 0;
+    w.enabled = mouse;
+    w.set = [](int v) { fe10_mouse_edge_set(v); };
+    w.help = "The mouse at the edge of the window moves the map. In fullscreen it stays on this screen while you play a map.";
+    r.push_back(w);
+    r.push_back(grow_choice("Camera speed", "input.camera_speed", {"slow", "normal", "fast"}, {"Slow", "Normal", "Fast"},
+                            "How fast the camera keys and the edges of the window move the map.", "fast"));
+    r.push_back(cameraKeysRow());
     {
-        GRow m;
-        m.kind = GRow::Toggle;
-        m.label = "Mouse control";
-        m.names = {"Off", "On"};
-        m.cur = fe10_mouse_enabled() ? 1 : 0;
-        m.set = [](int v) { fe10_mouse_set(v, fe10_mouse_hover()); };
-        m.help = "Left click moves the cursor to the tile or entry under the mouse and confirms. Off: left click is just Confirm.";
-        r.push_back(m);
-        GRow h = m;
-        h.label = "Cursor follows the mouse";
-        h.cur = fe10_mouse_hover() ? 1 : 0;
-        h.enabled = m.cur != 0;
-        h.set = [](int v) { fe10_mouse_set(fe10_mouse_enabled(), v); };
-        h.help = "The map cursor and menu hand follow the mouse without clicking.";
-        r.push_back(h);
-        GRow b = grow_toggle("Buttons on the map", "input.buttons",
-                             "Buttons for the mouse at the bottom of the map: next unit, danger zone, end turn, camera ... with "
-                             "their keys. A controller hides them.", 1);
-        b.enabled = m.cur != 0;
-        r.push_back(b);
-        GRow c = grow_choice("Unit commands", "input.unit_menu", {"beside", "game"}, {"At once", "After move"},
-                             "At once: with the mouse a unit's commands are beside it as soon as you select it. After move: "
-                             "as in the original.", "beside");
-        c.enabled = m.cur != 0;
-        r.push_back(c);
-        GRow w = m;
-        w.label = "Scroll at the edges";
-        w.cur = fe10_mouse_edge_on() ? 1 : 0;
-        w.enabled = m.cur != 0;
-        w.set = [](int v) { fe10_mouse_edge_set(v); };
-        w.help = "The mouse at the edge of the window moves the map. In fullscreen it stays on this screen while you play a map.";
-        r.push_back(w);
-        GRow g = m;
-        g.label = "Gauntlet mouse pointer";
-        g.cur = fe10_pointer_gauntlet() ? 1 : 0;
-        g.set = [](int v) { fe10_pointer_set(v); };
-        g.help = "Shows the game's gauntlet as the mouse pointer instead of the system arrow.";
-        r.push_back(g);
+        GRow l = reloading(grow_choice("Nintendo layout by label", "input.pad_labels", {"position", "label"}, {"Off", "On"},
+                                       "On: A confirms and B cancels on a Switch controller too, as printed. "
+                                       "Off: the bottom button confirms, as on Xbox.", "label"));
+        l.set = [s = l.set](int i) {
+            s(i);
+            std::lock_guard lk{gMtx};
+            for (auto& [id, p] : gPads) memset(p.btn, 0, sizeof p.btn);
+        };
+        r.push_back(l);
     }
+    r.push_back(grow_section("Keys and buttons...", "Keys and Buttons", "Every control with its keys and buttons. Confirm on one changes it."));
+    m.label = "Mouse control";
+    m.cur = mouse ? 1 : 0;
+    m.set = [](int v) { fe10_mouse_set(v, fe10_mouse_hover()); };
+    m.help = "Left click moves the cursor to the tile or entry under the mouse and confirms. Off: left click is just Confirm.";
+    r.push_back(m);
+    GRow h = m;
+    h.label = "Cursor follows mouse";
+    h.cur = fe10_mouse_hover() ? 1 : 0;
+    h.enabled = mouse;
+    h.set = [](int v) { fe10_mouse_set(fe10_mouse_enabled(), v); };
+    h.help = "The map cursor and menu hand follow the mouse without clicking.";
+    h.indent = 1;
+    r.push_back(h);
     {
         GRow g;
         g.kind = GRow::Choice;
@@ -2048,21 +2110,13 @@ void fe10_rows_controls(GRows& r) {
                  "Buttons you changed yourself stay.";
         r.push_back(g);
     }
-    if (!gCube)
+    if (!gCube) {
         r.push_back(reloading(grow_choice("Directions", "input.dpad", {"sideways", "upright"}, {"Sideways", "Upright"},
                                           "How screen directions map onto the Wii Remote's D-pad (sideways is the game's default).")));
-    {
-        GRow l = reloading(grow_choice("Nintendo controllers", "input.pad_labels", {"label", "position"}, {"By label", "By position"},
-                                       "By label: A confirms and B cancels on a Switch controller too, as printed. "
-                                       "By position: the bottom button confirms, as on Xbox."));
-        auto s = l.set;
-        l.set = [s](int i) {
-            s(i);
-            std::lock_guard lk{gMtx};
-            for (auto& [id, p] : gPads) memset(p.btn, 0, sizeof p.btn);
-        };
-        r.push_back(l);
+        r.back().indent = 1;
     }
+    r.push_back(reloading(grow_toggle("Custom bindings", "input.layer",
+                                      "On: the bindings of this menu. Off: Aurora's own default mapping.", 1)));
     std::lock_guard lk{gMtx};
     if (gPads.empty()) r.push_back(grow_info("No controller connected."));
     for (auto& [id, p] : gPads)
@@ -2071,7 +2125,7 @@ void fe10_rows_controls(GRows& r) {
     r.push_back(grow_info("This menu: " + mk + " / controller " + mp + " (button pairs: hold half a second)."));
 }
 
-/* page "Button Bindings": every control with its inputs; Confirm opens "Change Control" */
+/* page "Keys and Buttons": every control with its inputs; Confirm opens "Change Control" */
 /* one control with its inputs; Confirm opens it on the page "Change Control" (gMtx held) */
 static GRow controlRow(int a) {
     GRow g;
@@ -2079,23 +2133,13 @@ static GRow controlRow(int a) {
     g.label = kActs[a].label;
     std::string v;
     for (int col = 0; col < 2; col++)
-        for (const Chord& c : gBind[a][col]) v += (v.empty() ? "" : ", ") + chordName(c, true);
+        for (const Chord& c : gBind[a][col]) v += (v.empty() ? "" : ", ") + ownName(c);
     if (v.empty()) v = "-";
     g.help = std::string(kActs[a].help) + " Now: " + v + ".";
-    if (!fe10_gamemenu_value_fits(v)) {   /* the first key and the first button, then as many as fit: "X, A / Cross +4" */
-        std::vector<std::string> in;
-        for (int col = 0; col < 2; col++)
-            for (const Chord& c : gBind[a][col]) in.push_back(chordName(c, true));
-        const size_t keys = gBind[a][0].size();
-        if (keys > 1 && keys < in.size()) std::rotate(in.begin() + 1, in.begin() + keys, in.begin() + keys + 1);
-        for (size_t n = in.size() - 1; n > 0; n--) {
-            v.clear();
-            for (size_t i = 0; i < n; i++) v += (i ? ", " : "") + in[i];
-            v += " +" + std::to_string(in.size() - n);
-            if (fe10_gamemenu_value_fits(v)) break;
-        }
-    }
-    g.names = {v};
+    g.inputs = true;
+    for (const Chord& c : gBind[a][0]) g.keys.push_back(keyOf(c));
+    for (const Chord& c : gBind[a][1])
+        for (const GKey& k : padKeys(c)) g.buttons.push_back(k);
     g.act = [a] {
         {
             std::lock_guard lk2{gMtx};
@@ -2137,11 +2181,12 @@ void fe10_rows_control_edit(GRows& r) {
     r.push_back(grow_info(kActs[a].label));
     for (int col = 0; col < 2; col++)
         for (const Chord& c : gBind[a][col]) {
-            GRow g = grow_action(chordName(c, true), [a, c] {
+            GRow g = grow_action(ownName(c), [a, c] {
                 std::lock_guard lk2{gMtx};
                 removeInput(a, c);
                 fe10_gamemenu_select(kAddRow);
             }, "Confirm takes it away from this control.");
+            g.keys = col ? padKeys(c) : std::vector<GKey>{keyOf(c)};
             g.names = {"Remove"};
             if (fixedInput(c)) g.enabled = false, g.names = {"Fixed"}, g.help = "Left and right click stay as they are.";
             else if (lastKey(a, c)) g.enabled = false, g.names = {"Needed"}, g.help = "The menus need a key here. Add another one first.";

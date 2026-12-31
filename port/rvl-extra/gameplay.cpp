@@ -31,7 +31,7 @@ extern "C" int fe10_levelup_mode(void) {
 /* rules.unlock_hard (default on): Hard can be picked in the new-game difficulty window
    (fn_80194D58 input, fn_8019A82C draw) without a game cleared on Normal. The original locks
    it until system flags bit 2 is set; the save is not changed. */
-extern "C" int fe10_unlock_hard(void) { return fe10_setting_bool("rules.unlock_hard", 1); }
+extern "C" int fe10_unlock_hard(void) { return fe10_setting_bool("rules.unlock_hard", 1) || fe10_setting_bool("extras.unlock", 0); }
 
 /* extras.unlock (default off): the Extras of the file menu (fn_8019AEA8) without a cleared game, every
    track of the Sound Room and every topic of the replay rooms. Only what these screens read changes,

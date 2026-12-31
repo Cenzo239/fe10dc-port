@@ -18,6 +18,7 @@
    settings. */
 #include "fe10/setup.h"
 #include "fe10/gamemenu.h"
+#include "fe10/stathelp.h"
 #include "fe10/ui.h"
 #include "fe10/input.h"
 #include "fe10/keyicons.h"
@@ -28,7 +29,9 @@
 
 #include <aurora/imgui.h>
 #include <imgui.h>
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_surface.h>
+#include <SDL3/SDL_timer.h>
 
 #include <algorithm>
 #include <atomic>
@@ -307,8 +310,8 @@ Tex loadTpl(const char* path, int idx, bool white, int cat = 3) {
 
 struct Glyph {
     uint16_t sheet = 0, x = 0, y = 0;
-    uint8_t w = 0, h = 0, yo = 0, adv = 0;
-    int8_t xo = 0;
+    uint8_t w = 0, h = 0, adv = 0;
+    int8_t xo = 0, yo = 0;   /* yo < 0: below the line ("_") */
 };
 struct Font {
     bool ok = false;
@@ -341,7 +344,7 @@ void loadFont() {
         Glyph g;
         uint16_t code = be16(&b[o]);
         g.sheet = be16(&b[o + 2]), g.x = be16(&b[o + 4]), g.y = be16(&b[o + 6]);
-        g.w = b[o + 8], g.h = b[o + 9], g.xo = (int8_t)b[o + 10], g.yo = b[o + 11], g.adv = b[o + 12];
+        g.w = b[o + 8], g.h = b[o + 9], g.xo = (int8_t)b[o + 10], g.yo = (int8_t)b[o + 11], g.adv = b[o + 12];
         gFont.glyphs[code] = g;
     }
     gFont.sheets.assign(count, Tex{});
@@ -463,7 +466,7 @@ Art gArt;
 
 std::string texSignature() {
     std::string s;
-    for (const char* k : {"textures.fonts", "textures.other", "textures.icons", "textures.labels", "mods.hd-textures", "mods.sharp-font", "mods.button-icons",
+    for (const char* k : {"textures.fonts", "textures.other", "textures.menus", "textures.pointer", "textures.icons", "textures.labels", "textures.buttons", "mods.hd-textures", "mods.sharp-font", "mods.button-icons",
                           "mods.button-icons.variant"})
         s += std::string(fe10_setting(k, "")) + "|";
     return s;
@@ -614,6 +617,61 @@ void drawKey(ImDrawList* dl, const GKey& k, float x, float y, float h) {
         label(kCol[std::clamp(k.color, 0, 4)], 0);
     }
 }
+/* ---- the pictures of a control's inputs in the rows (layout: the Path of Radiance port's) ---- */
+float inputW(const GKey& k, float h) { return keyW(k, h) + (k.dir ? h * 0.52f : 0.f) + (k.plus ? h * 0.5f : 0.f); }
+void drawInput(ImDrawList* dl, const GKey& k, float x, float y, float h, ImU32 col) {
+    const float cy = y + h * 0.5f;
+    if (k.plus) {
+        const float cx = x + h * 0.2f, r = h * 0.12f, th = std::max(1.f, h * 0.07f);
+        dl->AddLine(ImVec2(cx - r, cy), ImVec2(cx + r, cy), col, th);
+        dl->AddLine(ImVec2(cx, cy - r), ImVec2(cx, cy + r), col, th);
+        x += h * 0.5f;
+    }
+    if (k.dir) {   /* in front: which way the d-pad or stick is pushed */
+        const float cx = x + h * 0.22f, a = h * 0.2f, s = k.dir == 1 || k.dir == 3 ? -1.f : 1.f;
+        if (k.dir <= 2) dl->AddTriangleFilled(ImVec2(cx, cy + s * a), ImVec2(cx - a, cy - s * a), ImVec2(cx + a, cy - s * a), col);
+        else dl->AddTriangleFilled(ImVec2(cx + s * a, cy), ImVec2(cx - s * a, cy - a), ImVec2(cx - s * a, cy + a), col);
+        x += h * 0.52f;
+    }
+    drawKey(dl, k, x, y, h);
+}
+/* up to right, at most maxW wide: keys, then buttons. Too many: the first key and the first button, then as many
+   as fit, then "..." (the help text names all). The width taken; dl null: only that */
+float drawInputs(ImDrawList* dl, const std::vector<GKey>& keys, const std::vector<GKey>& buttons, float right, float y, float h, float gap,
+                 float sc, float maxW, ImU32 col) {
+    using Group = std::vector<const GKey*>;   /* what is held together */
+    std::vector<Group> all;
+    size_t nKeys = 0;
+    for (const auto* v : {&keys, &buttons}) {
+        for (size_t i = 0; i < v->size(); i++) {
+            if (!i || !(*v)[i].plus) all.emplace_back();
+            all.back().push_back(&(*v)[i]);
+        }
+        if (v == &keys) nKeys = all.size();
+    }
+    const float ty = y + (h - gFont.lineH * sc) * 0.5f;
+    const std::string more = toGame(all.empty() ? "-" : "...");
+    auto width = [&](size_t n) {
+        float w = -gap;
+        for (size_t i = 0; i < n; i++) {
+            w += gap;
+            for (const GKey* k : all[i]) w += inputW(*k, h);
+        }
+        return n < all.size() || all.empty() ? w + gap + textW(more, sc) : w;
+    };
+    size_t n = all.size();
+    if (width(n) > maxW) {
+        if (nKeys > 1 && nKeys < n) std::rotate(all.begin() + 1, all.begin() + nKeys, all.begin() + nKeys + 1);
+        while (n > 1 && width(n) > maxW) n--;
+    }
+    const float taken = width(n);
+    if (!dl) return taken;
+    float x = right - taken;
+    for (size_t i = 0; i < n; i++, x += gap)
+        for (const GKey* k : all[i]) drawInput(dl, *k, x, y, h, col), x += inputW(*k, h);
+    if (n < all.size() || all.empty()) text(dl, x, ty, sc, more, col);
+    return taken;
+}
 /* centred on cx, h = size of the glyphs, sc = text scale, gap between the hints; smaller when
    long key names do not fit into maxW */
 void drawHints(ImDrawList* dl, const std::vector<Hint>& hs, float cx, float y, float h, float sc, float gap, float maxW) {
@@ -673,28 +731,33 @@ struct Page {
 };
 void rowsSpeed(GRows& r) {
     fe10_rows_turbo(r);
-    fe10_rows_tempo(r);
     fe10_rows_encounter(r);
+    fe10_rows_tempo(r);
 }
 void rowsMain(GRows& r);
-void rowsControls(GRows& r);
+/* a page is found by its title (grow_section, fe10_gamemenu_go) */
 const Page kPages[] = {
     {"Mod Settings", rowsMain},
     {"Graphics", fe10_rows_graphics},
     {"Textures", fe10_rows_textures},
+    {"Customize Textures", fe10_rows_customize},
+    {"Unit Settings", fe10_rows_units},
     {"Mods", fe10_rows_mods},
     {"Speed", rowsSpeed},
     {"Rewind and Checkpoints", fe10_rows_rewind},
+    {"Interface", fe10_rows_interface},
     {"Game Rules", fe10_rows_rules},
-    {"Controls", rowsControls},
-    {"Button Bindings", fe10_rows_bindings},
+    {"Controls", fe10_rows_controls},
+    {"Keys and Buttons", fe10_rows_bindings},
+    {"Change Control", fe10_rows_control_edit},
     {"Touch", fe10_rows_touch},
     {"Saves", fe10_rows_saves},
-    {"Change Control", fe10_rows_control_edit},
+    {"Export Saves", fe10_rows_export},
+    {"Path of Radiance Save", fe10_rows_por},
     {"Updates", fe10_rows_updates},
 };
 constexpr int kNumPages = sizeof kPages / sizeof kPages[0];
-enum { P_MAIN = 0, P_BINDINGS = 8, P_TOUCH = 9, P_SAVES = 10, P_UPDATES = 12 };
+constexpr int P_MAIN = 0;
 
 int gPage;
 int gSel[kNumPages];
@@ -716,55 +779,46 @@ void go(int page) {
     sound("SFX_SYS_SELECT1");
 }
 void rowsMain(GRows& r) {
-    auto sec = [&](int p, const char* help) {
-        GRow s;
-        s.kind = GRow::Section;
-        s.label = kPages[p].title;
-        s.help = help;
-        s.act = [p] { go(p); };
-        r.push_back(s);
-    };
-    sec(1, "Resolution, aspect ratio, anti-aliasing, texture filter, fullscreen and VSync.");
-    sec(2, "The texture categories, sharp fonts and button icons.");
-    sec(3, "Hidden items, portraits, battle models, HD movies, other installed mods and the danger zone's colour.");
-    if (!fe10_modbuild_rebuild(nullptr).empty()) r.back().names = {"Rebuild"};
-    sec(4, "Turbo, the speed of battles, enemy phases and level-ups, instant text and auto-advance.");
-    sec(5, "Undo your last actions on the map, or save any moment of your turn and load it again later.");
-    sec(7, "Change keys and buttons, camera keys, camera speed, mouse.");
-    sec(6, "How level-ups decide stat gains.");
+    auto sec = [&](const char* page, const std::string& help) { r.push_back(grow_section(page, page, help)); };
+    sec("Graphics", "Resolution, aspect ratio, CRT filter, anti-aliasing, shadows and VSync.");
+    sec("Textures", "HD or original: maps, units, menus, fonts, button icons and more. Your HD texture folder.");
+    if (fe10_textures_outdated()) r.back().names = {"Rebuild"};
+    sec("Mods", "Your installed mods, each with its own switch, and the HD movies.");
+    sec("Speed", "Turbo, and the speed of battles, enemy phases and level-ups.");
+    sec("Rewind and Checkpoints", "Undo your last actions, save any moment of your turn, or start the chapter again.");
+    sec("Interface", "Text, button hints, the commands of a unit, and what the windows and the map show.");
+    sec("Game Rules", "How level-ups decide stat gains, and what is unlocked.");
+    sec("Controls", "Direct movement, camera, mouse and controller, and every key and button.");
 #if !defined(FE10_IOS)
+    sec("Saves", "Export your saves to files and import saves (also from Dolphin or a Wii).");
     const std::string update = fe10_update_value();
-    sec(P_UPDATES, update.empty() ? "Look for a newer version of the game and install it."
+    sec("Updates", update.empty() ? "Look for a newer version of the game and install it."
                                   : "There is a newer version of the game: see what is new and install it.");
     if (!update.empty()) r.back().names = {update};
+    if (fe10_touch_enabled())
 #endif
-#if !defined(FE10_IOS)
-    sec(P_SAVES, "Export your saves to files and import saves (also from Dolphin or a Wii).");
-#endif
-#if defined(FE10_IOS)
-    sec(P_TOUCH, "On-screen touch controls.");
-#else
-    if (fe10_touch_enabled()) sec(P_TOUCH, "On-screen touch controls.");
-#endif
+        sec("Touch", "On-screen touch controls.");
     r.push_back(grow_action("Advanced View", [] {
         gClassic = true;
         sound("SFX_SYS_SELECT1");
     }, "The complete settings window for mouse and keyboard (every option on one page)."));
-}
-
-void rowsControls(GRows& r) {
-    GRows c;
-    fe10_rows_controls(c);
-    /* the toggles, then the bindings page, then the notes */
-    size_t k = 0;
-    while (k < c.size() && c[k].kind != GRow::Info) r.push_back(c[k++]);
-    GRow s;
-    s.kind = GRow::Section;
-    s.label = "Button Bindings";
-    s.help = "Keys and controller buttons for every action, including this menu.";
-    s.act = [] { go(P_BINDINGS); };
-    r.push_back(s);
-    for (; k < c.size(); k++) r.push_back(c[k]);
+#if !defined(FE10_IOS)
+    static uint64_t asked;   /* once more within five seconds */
+    const bool sure = asked && SDL_GetTicks() - asked < 5000;
+    GRow quit = grow_action("Quit Game", [sure] {
+        sound("SFX_SYS_SELECT1");
+        if (!sure) {
+            asked = SDL_GetTicks();
+            return;
+        }
+        fprintf(stderr, "fe10-menu: quit\n");
+        SDL_Event e{};
+        e.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&e);
+    }, "Closes the game. What you have not saved is lost. Asks once more.");
+    if (sure) quit.names = {"Sure? Again"};
+    r.push_back(quit);
+#endif
 }
 
 /* ------------------------------------------------------------------ open / close */
@@ -856,7 +910,9 @@ struct Layout {
     float sc, rowH, helpY;
 };
 
+constexpr float kIndent = 16.f;   /* one step of GRow::indent */
 constexpr float kPanelW = 520.f, kTextSc = 1.05f, kValueMax = 0.45f;   /* widest panel, menu text, share of the values */
+constexpr float kInputsW = 222.f, kKeySlot = 50.f;   /* GRow::inputs; GRow::keys before a name */
 float valueW(const GRows& rows, float sc, float u, float panelW) {
     float w = 0;
     for (const GRow& r : rows)
@@ -880,7 +936,7 @@ void traceCut() {
         for (const GRow& r : rows) {
             if (size_t k = wrapText(toGame(r.help), 0.92f, W - 70.f).size(); k > 3) cut(p, "help", r.help, k - 3.f);
             if (r.kind == GRow::Info) continue;
-            const float lw = W - 84.f - (r.names.empty() ? 0.f : valW + 10.f);
+            const float lw = W - 84.f - r.indent * kIndent - (r.inputs ? drawInputs(nullptr, r.keys, r.buttons, 0, 0, gFont.lineH * sc + 2.f, 4.f, sc, kInputsW, 0) + 26.f : r.names.empty() ? 0.f : valW + 10.f) - (r.inputs || r.keys.empty() ? 0.f : kKeySlot);
             if (float w = textW(toGame(r.label), sc); w > lw) cut(p, "name", r.label, w - lw);
             for (const std::string& v : r.names)
                 if (float w = textW(toGame(v), sc); w > valW - 26.f) cut(p, "value", r.label + " = " + v, w - valW + 26.f);
@@ -978,9 +1034,9 @@ void drawAndHandle(bool drawUi, bool input = true) {
         const GRow& r = rows[i];
         std::string g = toGame(r.label);
         if (r.kind == GRow::Info) {
-            float isc = u * 0.95f;
-            lines[i] = r.wrap || textW(g, isc) > (valR - labelX) ? wrapText(g, isc, valR - labelX) : std::vector<std::string>{g};
-            rh[i] = lines[i].size() * gFont.lineH * isc + 3 * u;
+            float isc = u * 0.95f, room = valR - labelX - r.indent * kIndent * u;
+            lines[i] = r.wrap || textW(g, isc) > room ? wrapText(g, isc, room) : std::vector<std::string>{g};
+            rh[i] = lines[i].size() * gFont.lineH * isc + (r.head ? 7 : 3) * u;
         } else {
             lines[i] = {g};
             rh[i] = L.rowH;
@@ -1069,17 +1125,32 @@ void drawAndHandle(bool drawUi, bool input = true) {
         float top = L.rowTop + ry[i] - scroll;
         if (top < L.rowTop - 1 * u || top + rh[i] > L.rowBot + 1 * u) continue;   /* whole rows only */
         bool on = (int)i == sel;
+        float lx0 = labelX + r.indent * kIndent * u;
         if (r.kind == GRow::Info) {
             float isc = u * 0.95f;
             for (size_t k = 0; k < lines[i].size(); k++)
-                text(dl, labelX, top + k * gFont.lineH * isc, isc, lines[i][k], r.warn ? kWarn : on ? kWhite : kGrey);
+                text(dl, lx0, top + (r.head ? 4 * u : 0) + k * gFont.lineH * isc, isc, lines[i][k], r.warn ? kWarn : r.head ? kGold : on ? kWhite : kGrey);
             continue;
         }
         if (on) bar(dl, L.x0 + 30 * u, top, L.x1 - 16 * u, top + L.rowH, IM_COL32(255, 255, 255, 70));
         float ty = top + (L.rowH - gFont.lineH * L.sc) * 0.5f;
         ImU32 lc = !r.enabled ? kGrey : kWhite;
-        float lw = r.names.empty() ? valR - labelX : valR - labelX - valW - 10 * u;
-        text(dl, labelX, ty, L.sc, ellipsize(lines[i][0], L.sc, lw), lc);
+        const float kh = L.rowH - 4 * u, ky = top + (L.rowH - kh) * 0.5f;   /* pictures of keys and buttons */
+        float taken = 0;
+        if (r.inputs) {
+            taken = drawInputs(dl, r.keys, r.buttons, valR - 16 * u, ky, kh, 4 * u, L.sc, kInputsW * u, on ? kGold : kDim);
+        } else if (!r.keys.empty()) {
+            float x = lx0, slot = 0;
+            for (const GKey& k : r.keys) drawInput(dl, k, x, ky, kh, kDim), x += inputW(k, kh);
+            for (const GRow& q : rows) {   /* the names of the page begin at one place, behind the widest picture */
+                float w = 0;
+                if (!q.inputs) for (const GKey& k : q.keys) w += inputW(k, kh);
+                slot = std::max(slot, w);
+            }
+            lx0 += slot + 8 * u;
+        }
+        float lw = r.inputs ? valR - lx0 - taken - 26 * u : r.names.empty() ? valR - lx0 : valR - lx0 - valW - 10 * u;
+        text(dl, lx0, ty, L.sc, ellipsize(lines[i][0], L.sc, lw), lc);
         /* value */
         if (r.kind == GRow::Toggle || r.kind == GRow::Choice) {
             std::string v = toGame(r.cur >= 0 && r.cur < (int)r.names.size() ? r.names[r.cur] : "");
@@ -1109,9 +1180,9 @@ void drawAndHandle(bool drawUi, bool input = true) {
         }
         /* the gauntlet, bobbing like the game's */
         if (on && gArt.hand) {
-            float hs = 40 * u;   /* the texture at the game's own size (40x40) */
+            const float full = 40 * u, hs = full * fe10_menu_pointer_scale();   /* 100 % = the game's own size (40x40) */
             float bob = std::sin(gAnim * 0.16f) * 2.5f * u;
-            float hx = L.x0 + 2 * u + bob, hy = top + L.rowH * 0.5f - hs * 0.42f;
+            float hx = L.x0 + 2 * u + bob + full - hs, hy = top + L.rowH * 0.5f - full * 0.42f;
             img(dl, gArt.hand, hx, hy, hx + hs, hy + hs, 0, 0, 40, 40);
         }
     }
@@ -1149,10 +1220,6 @@ void drawAndHandle(bool drawUi, bool input = true) {
 } // namespace
 
 /* ------------------------------------------------------------------ row helpers */
-
-bool fe10_gamemenu_value_fits(const std::string& text) {
-    return textW(toGame(text), kTextSc) <= kPanelW * kValueMax - 26.f;
-}
 
 GRow grow_info(const std::string& t, bool warn) {
     GRow r;
@@ -1196,6 +1263,23 @@ GRow grow_choice(const std::string& label, const char* key, std::vector<std::str
     };
     r.help = help;
     return r;
+}
+GRow grow_head(const std::string& t) {
+    GRow r = grow_info(t);
+    r.head = true;
+    return r;
+}
+GRow grow_section(const std::string& label, const char* page, const std::string& help) {
+    GRow r = grow_action(label, [page] { fe10_gamemenu_go(page); }, help);
+    r.kind = GRow::Section;
+    return r;
+}
+GRow grow_choice_more(const std::string& label, const char* key, std::vector<std::string> vals, std::vector<std::string> names,
+                      const std::string& help, const char* def, const std::vector<GMore>& more) {
+    const std::string cur = fe10_setting(key, def);
+    for (const GMore& m : more)
+        if (cur == m.val) vals.push_back(m.val), names.push_back(m.name);
+    return grow_choice(label, key, vals, names, help, def);
 }
 GRow grow_action(const std::string& label, std::function<void()> act, const std::string& help) {
     GRow r;
@@ -1352,8 +1436,8 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
         text(dl, lx, ty, sc, ellipsize(toGame(it.label), sc, tagR - lx - tw), it.dim ? kGrey : kWhite);
         if (!tag.empty()) text(dl, tagR - textW(tag, sc * 0.9f), ty + 1 * u, sc * 0.9f, tag, on ? kGold : kDim);
         if (on && gArt.hand) {
-            float hs = 40 * u, bob = std::sin(p.anim * 0.16f) * 2.5f * u;
-            float hx = x0 + 0 * u + bob, hy = top + rowH * 0.5f - hs * 0.42f;
+            const float full = 40 * u, hs = full * fe10_menu_pointer_scale(), bob = std::sin(p.anim * 0.16f) * 2.5f * u;
+            float hx = x0 + bob + full - hs, hy = top + rowH * 0.5f - full * 0.42f;
             img(dl, gArt.hand, hx, hy, hx + hs, hy + hs, 0, 0, 40, 40);
         }
     }
@@ -1409,6 +1493,7 @@ void fe10_filemenu_help(char* text, int size, const char* confirm) {
     /* the help bar glyphs are "#Pxxx" cells of window/icon.cms; 0x60.. = Wii Remote row, Minus = 0x73
        (0x20.. = GameCube) */
     if (!confirm || (strncmp(confirm, "#P06", 4) != 0 && strncmp(confirm, "#P02", 4) != 0)) return;   /* GameCube: our Select, the same cell */
+    if (strcmp(fe10_setting("input.hints", "all"), "all") != 0) return;
     const char* add = "  #P073Mod Settings";
     size_t len = strlen(text);
     if (len + strlen(add) + 1 <= (size_t)size) memcpy(text + len, add, strlen(add) + 1);

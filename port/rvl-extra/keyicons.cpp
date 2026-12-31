@@ -295,6 +295,16 @@ ImgPtr cut(const Img& sheet, const Cell& c) {
     for (int y = 0; y < c.h; y++) memcpy(&im->px[(size_t)y * im->w * 4], &sheet.px[((size_t)(c.y + y) * sheet.w + c.x + a) * 4], (size_t)im->w * 4);
     return im;
 }
+/* n rows less at the top and at the bottom, where they are empty */
+ImgPtr trimRows(const ImgPtr& im, int n) {
+    for (int y = 0; y < n; y++)
+        for (int x = 0; x < im->w; x++)
+            if (im->px[((size_t)y * im->w + x) * 4 + 3] > 8 || im->px[((size_t)(im->h - 1 - y) * im->w + x) * 4 + 3] > 8) return im;
+    auto out = std::make_shared<Img>();
+    out->w = im->w, out->h = im->h - 2 * n;
+    out->px.assign(im->px.begin() + (long)((size_t)n * im->w * 4), im->px.begin() + (long)((size_t)(im->h - n) * im->w * 4));
+    return out;
+}
 ImgPtr padButton(const std::string& role) {
     auto [it, fresh] = gKit.pictures.try_emplace("pad/" + role);
     if (fresh)
@@ -303,7 +313,9 @@ ImgPtr padButton(const std::string& role) {
 }
 }  // namespace
 
-void fe10_keyicons_source(const std::string& mod, const std::string& style) {
+static bool gSheets;   /* false: the game has the button pictures of a pack, its cells are not known */
+void fe10_keyicons_source(const std::string& mod, const std::string& style, bool sheets) {
+    gSheets = sheets;
     if (mod == gSource.mod && style == gSource.style) return;
     gSource = {};
     gSource.mod = mod, gSource.style = style;
@@ -316,9 +328,16 @@ bool fe10_keyicons_picture(const std::string& name, float h, unsigned long long*
     if (fresh) {
         if (name.compare(0, 4, "pad/") == 0) {
             auto c = gSource.cells.find(name.substr(4));
-            if (gSource.sheet && c != gSource.cells.end()) it->second = cut(*gSource.sheet, c->second);
-        } else if (auto f = gSource.keys.find(name); f != gSource.keys.end()) {
-            it->second = png(f->second);
+            if (gSource.sheet && c != gSource.cells.end()) {
+                it->second = cut(*gSource.sheet, c->second);
+                /* LB has no wide cell as RB, LT and RT (1.25 cells there): without the empty rows it is as large */
+                if (it->second && c->second.w == c->second.h && c->first == "lb")
+                    it->second = trimRows(it->second, c->second.h / 10);
+            }
+        } else {
+            auto f = gSource.keys.find(name);
+            if (f == gSource.keys.end()) f = gSource.keys.find("Mouse " + name);   /* "Wheel Up" */
+            if (f != gSource.keys.end()) it->second = png(f->second);
         }
     }
     const ImgPtr im = it->second;
@@ -352,7 +371,7 @@ std::string fe10_keyicons_code(int action, const std::string& picture) {
                 if (c.role == role && c.y / c.h == 2) return c.full > c.h ? kCode.at(role) : kCode.at(role).substr(0, 5);
         return "";
     }
-    if (picture.compare(0, 4, "pad/") != 0 || !gSource.sheet) return "";
+    if (picture.compare(0, 4, "pad/") != 0 || !gSource.sheet || !gSheets) return "";
     const std::string role = picture.substr(4);
     const auto it = kCode.find(role);
     if (it == kCode.end() || !gSource.cells.count(role)) return "";

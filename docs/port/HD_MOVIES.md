@@ -16,7 +16,7 @@ mods/
       s3.webm
 ```
 
-The mods folder is opened by **Open mods folder** in the mod menu (page Mods). Any folder name
+The mods folder is opened by **Show Mod Folder** in the mod menu (page Mods). Any folder name
 works, and you only need files for the movies you want to replace. A file is looked for when its
 movie starts, so no restart is needed.
 
