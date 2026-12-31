@@ -192,7 +192,8 @@ two sets in settings.ini, or switches the camera keys off. The controller defaul
   between 0.7 x its nearest and 1.6 x its furthest own distance, an eighth of the range per notch. The
   camera mode button (LT, `fe10_zoom_step`) goes through the game's own distances and these two ends. The
   game keeps only the number of its own distance (fights on the map, enemy phase, battle saves); `fe10_zoom_own` puts
-  the player's back. Beyond the furthest own one the map's fog moves along (`fe10_zoom_fog`). The
+  the player's back. A new map and an animation's close view begin at the game's own (`fe10_zoom_game`); a rewind keeps
+  the player's. Beyond the furthest own one the map's fog moves along (`fe10_zoom_fog`). The
   ground under the pointer stays there. Small steps of a touchpad add up to notches.
 - **Edges** (`[input] mouse_edge = on|off`, "Scroll at the edges"): the pointer at the edge of the
   window moves the map, only with the focus and while the mouse was used last. In fullscreen the

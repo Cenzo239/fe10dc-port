@@ -312,6 +312,9 @@ void fn_80257340(void*, int);
 int fn_80257628(void*);
 SubEntry* fn_8010AF20(int);
 CamH* fn_8012FCD0();
+#if TARGET_PC
+void fe10_zoom_game(int newMap);
+#endif
 void fn_8012F5CC(void*, int);
 int fn_80008EB4(void*);
 int fn_80008C98(void*, int);
@@ -814,6 +817,9 @@ static inline void quakeTick(ModelProc* p, AnimHost* h) {
         }
         if (fn_80008EB4(h)) {
             if (fn_80008C98(h, 0xF)) {
+#if TARGET_PC   /* the animation's close view, not the player's */
+                fe10_zoom_game(0);
+#endif
                 fn_8012F5CC(fn_8012FCD0(), 0);
             }
             if (fn_80008C98(h, 0x10)) {

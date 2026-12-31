@@ -30,6 +30,7 @@
 #include "fe10/rewind.h"
 #include "fe10/checkpoints.h"
 #include "fe10/mods.h"
+#include "fe10/input.h"
 #include "fe10/replacefile.h"
 
 #include <cmath>
@@ -815,8 +816,10 @@ int restoreTo(int i, bool force) {
     std::vector<uint32_t> scenery = openScenery();
     dropTrapModels();
     MemStream r{};
+    const float zoom = fe10_zoom_get();
     fn_8008A48C(&r, s.data.data());
     fn_8024C434(&r);
+    fe10_zoom_put(zoom);   /* the player's view stays as it is now */
     r.vtbl = lbl_80380940;
     memcpy(lbl_803CAB38 + kFlagNames, s.flagNames, kFlagNamesSize);
     memcpy(lbl_80429400, hdr, kHeaderSize);

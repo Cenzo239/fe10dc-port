@@ -102,6 +102,9 @@ int fe10_mouse_edge_on(void);           /* [input] mouse_edge */
 void fe10_mouse_edge_set(int on);
 void fe10_zoom_step(void* cam);         /* rH: the camera mode button */
 float fe10_zoom_own(int mode, float dist);   /* rH: the distance for one of the game's own */
+float fe10_zoom_get(void);              /* where the map camera is going, 0 = no map */
+void fe10_zoom_put(float dist);
+void fe10_zoom_game(int newMap);   /* the next one is the game's own again */
 float fe10_zoom_fog(const void* fog);   /* rA: the fog of the map from further away */
 void fe10_mouse_zoom(float notches);    /* game thread: map camera, < 0 nearer */
 int fe10_mouse_map_shown(void);         /* 1 while the map cursor is there, free or choosing a target */

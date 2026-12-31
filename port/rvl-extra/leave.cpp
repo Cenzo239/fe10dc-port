@@ -81,6 +81,8 @@ void fn_80079978(void* p);                    /* free */
 int fn_800C3974(void);                        /* CmFreeScript: drop the last event script */
 void fn_800C3B1C(void);                       /* CmWakeupScripts */
 int fn_800A2C44(const char* name);            /* CmbMessUnload */
+extern void* lbl_804CB908[2];                 /* the maps of a narration (rF) */
+void fn_80184324(void* map);                  /* GMapDelete */
 void fn_800C835C(int kind, int ms);           /* fade: 0 clear, 1 black, 2 from black, 3 to black */
 int fn_800C7F90(void);                        /* a fade runs */
 int fn_800C7FA0(void);                        /* black */
@@ -146,6 +148,8 @@ void endTutorial() {
     if (lbl_804CB62C) fn_800A2C44("tut");
 }
 void endProcesses(Proc* gc) {
+    for (void*& m : lbl_804CB908)   /* with its process alone the slot would stay, and the next narration would look in it */
+        if (m) fn_80184324(m);
     for (int i = 0; i < 0x100; i++) {
         Proc* p = pool(i);
         if (!p->script || (p->flags & 3) || p == gc) continue;

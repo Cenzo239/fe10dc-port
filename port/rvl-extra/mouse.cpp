@@ -178,6 +178,7 @@ Cam* mapCam() { return lbl_804CB820 ? nullptr : (Cam*)fn_8012FCD0(); }
 constexpr float kNearest = 0.7f, kFurthest = 1.6f;   /* x the game's own nearest and furthest distance */
 float gZoomDist;   /* the player's last choice, and the number of the game's own distance it belongs to */
 int gZoomMode;
+bool gZoomGame;
 /* the nearest and furthest distance of the game's camera mode button */
 void camSteps(Cam* c, float& lo, float& hi) {
     lo = 1e9f, hi = 0.f;
@@ -1234,9 +1235,27 @@ float fe10_zoom_fog(const void* fog) {
     camSteps(c, lo, hi);
     return std::max(c->dist - hi, 0.f) * tile;
 }
+/* over a rewind */
+float fe10_zoom_get(void) {
+    Cam* c = mapCam();
+    return c ? c->toDist : 0.f;
+}
+void fe10_zoom_put(float dist) {
+    Cam* c = mapCam();
+    if (!c || dist <= 0.f) return;
+    c->toDist = c->dist = dist;
+    fn_8012F58C(c);
+}
+/* the game wants its own distance the next time: on a new map (the player's choice ends there, openings are made for the
+   map's own one) and in the close view of an animation */
+void fe10_zoom_game(int newMap) {
+    gZoomGame = true;
+    if (newMap) gZoomDist = 0.f;
+}
 /* rH fn_8012F5CC puts one of the game's own distances back by its number, all that fights on the map, the enemy phase
    and battle saves keep of it: where the player has zoomed within that one, it is the player's again */
 float fe10_zoom_own(int mode, float dist) {
+    if (gZoomGame) return gZoomGame = false, dist;
     return gZoomDist > 0.f && gZoomMode == mode ? gZoomDist : dist;
 }
 /* the map cursor is there, free or choosing a target: the camera can be zoomed */

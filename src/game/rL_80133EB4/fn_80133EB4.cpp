@@ -293,6 +293,9 @@ extern void fn_8001A218(int, void*);
 struct CamN { u8 pad0[4]; f32 x, y, z; f32 x2, y2; u8 pad18[4]; int id; };
 extern CamN* fn_8012FCD0(void);
 extern void fn_8012F558(CamN*);
+#if TARGET_PC
+void fe10_zoom_game(int newMap);
+#endif
 extern void fn_8012F5CC(CamN*, int);
 
 void fn_8013498C(void* s) {
@@ -366,6 +369,9 @@ void fn_80134B80(void* s) {
     if (c) {
         fn_8012F558(c);
         if (lbl_804CB846 >= 0) {
+#if TARGET_PC   /* a new map begins at its own distance */
+            fe10_zoom_game(1);
+#endif
             fn_8012F5CC(c, lbl_804CB846);
             {
                 f32 t = lbl_804CB848 / 64.0f;
