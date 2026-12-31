@@ -5,12 +5,12 @@ of the status screen, the words of the help bar on the map, the letters of the p
 labels.json says for every texture which word stands where in which font (measured once with fit_text_labels.py:
 sizes and places in pixels of the original). The letters are drawn from the font, the outline and the drop shadow
 from the letters; the colours come from the player's own disc, row by row, so gradients stay. No picture of the
-game is in the repository. After the Path of Radiance port (tools/mods/text_labels of fe9-port).
+game is in the repository. painted.json and painted.py: the same for words painted on a picture. symbols.py: the symbols of the terrain window. After the Path of Radiance port (tools/mods/text_labels of fe9-port).
 
 Output: OUTDIR/textures/labels/tex1_*.png at 8x, with the 4x and 2x size (_mip1, _mip2) as for the fonts. An HD
 pack with lettering of its own wins over them (mods.cpp).
 
-Fonts: Libertinus Sans Bold (SIL Open Font License), TeX Gyre Pagella and Schola (GUST Font License).
+Fonts: Libertinus Sans and Serif (SIL Open Font License), TeX Gyre Pagella, Schola and Chorus (GUST Font License).
 
 usage: build_text_labels.py FILES OUTDIR FONTS_DIR [--only TEXT]
 Needs Pillow and numpy.
@@ -25,11 +25,14 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "formats"))
 sys.path.insert(0, os.path.join(HERE, ".."))
+import painted  # noqa: E402
+import symbols  # noqa: E402
 from lz10 import load  # noqa: E402
 from texkeys import keys_for  # noqa: E402
 from tpl import _iter_tpls  # noqa: E402
@@ -37,7 +40,12 @@ from tpl import _iter_tpls  # noqa: E402
 K = 8                                       # output pixels per pixel of the original
 LUM = np.array([.299, .587, .114], "f4")
 FACES = {"sans": "LibertinusSans-Bold.otf", "serif": "texgyrepagella-bold.otf", "serifi": "texgyrepagella-bolditalic.otf",
-         "banner": "texgyreschola-bolditalic.otf", "sansi": "LibertinusSans-Italic.otf", "century": "texgyreschola-bold.otf"}
+         "banner": "texgyreschola-bolditalic.otf", "sansi": "LibertinusSans-Italic.otf", "century": "texgyreschola-bold.otf",
+         "script": "texgyrechorus-mediumitalic.otf", "slant": "LibertinusSerif-Regular.otf", "slants": "LibertinusSans-Bold.otf",
+         "plain": "LibertinusSans-Regular.otf"}
+SLANT = {"slant": .22, "slants": .2}        # upright letters leaned to the right
+LARGE = 100000                              # pixels of the game's picture from which on 4x is enough
+FATTER = {"script", "plain"}                      # the strokes 1/8 pixel wider on every side
 FONTS = ""
 
 
@@ -52,16 +60,20 @@ def face(name, size, thread):
     return ImageFont.truetype(os.path.join(FONTS, FACES[name]), size, layout_engine=ImageFont.Layout.BASIC)
 
 
-def word(text, name, size, xs, track):
+def word(text, name, size, xs, track, gap=0):
     """the word as coverage at 8x, cut to its ink"""
     f = face(name, size * K, threading.get_ident())
     p = int(size * K) + 8
-    adv = [f.getlength(text[:i]) + i * track * K for i in range(len(text))]
-    im = Image.new("L", (math.ceil(f.getlength(text) + abs(track) * K * len(text)) + 2 * p, 3 * p))
+    adv = [f.getlength(text[:i]) + i * track * K + gap * size * K * text[:i].count(" ") for i in range(len(text))]
+    im = Image.new("L", (math.ceil(f.getlength(text) + abs(track) * K * len(text) + abs(gap) * size * K * text.count(" ")) + 2 * p, 3 * p))
     d = ImageDraw.Draw(im)
     for ch, x in zip(text, adv):
         d.text((p + x, p), ch, font=f, fill=255)
     im = im.crop(im.getbbox())
+    if name in SLANT:
+        w = int(im.height * SLANT[name]) + 1
+        im = im.transform((im.width + w, im.height), Image.AFFINE, (1, SLANT[name], -w, 0, 1, 0), Image.BICUBIC)
+        im = im.crop(im.getbbox())
     return im.resize((max(1, round(im.width * xs)), im.height), Image.BOX if xs < 1 else Image.BILINEAR)
 
 
@@ -219,6 +231,19 @@ def render(im, lab, pool=None):
     return Image.fromarray((out * 255).round().clip(0, 255).astype("u1"), "RGBA")
 
 
+def letters(part, shape, rise):
+    """a word of painted.json as coverage at 8x"""
+    text, box, font, size, xs, track, x, y, gap = part
+    page = Image.new("L", (shape[1] * K, shape[0] * K))
+    page.paste(word(text, font, size, xs, track, gap), (round(x * K), round(y * K)))
+    if font in FATTER:
+        page = page.filter(ImageFilter.MaxFilter(3))
+    if rise:                                # the line climbs to the right
+        c = (box[0] + box[2]) / 2 * K
+        page = page.transform(page.size, Image.AFFINE, (1, 0, 0, rise, 1, -rise * c), Image.BICUBIC)
+    return np.asarray(page, "f4") / 255
+
+
 def shrink(im):
     """half the size, colours weighted by how much is there"""
     a = np.asarray(im, "f4")
@@ -247,14 +272,19 @@ def main():
     ap.add_argument("out")
     ap.add_argument("fonts")
     ap.add_argument("--only")
+    ap.add_argument("--pack", help="only for an HD pack of your own: its pictures (tex1_*.png) under the painted words")
     a = ap.parse_args()
     files, FONTS = os.path.realpath(a.files), a.fonts
     with open(os.path.join(HERE, "labels.json"), encoding="utf-8") as f:
         labels = {k: v for k, v in json.load(f).items() if not a.only or a.only in k}
+    with open(os.path.join(HERE, "painted.json"), encoding="utf-8") as f:
+        paints = {k: v for k, v in json.load(f).items() if not a.only or a.only in k}
+    with open(os.path.join(HERE, "symbols.json"), encoding="utf-8") as f:
+        signs = {k: v for k, v in json.load(f).items() if not a.only or a.only in k}
     d = os.path.join(a.out, "textures", "labels")
     os.makedirs(d, exist_ok=True)
     with ThreadPoolExecutor(max(1, min(8, os.cpu_count() or 2))) as ex:
-        names = sorted({k.rsplit("#", 1)[0] for k in labels})
+        names = sorted({k.rsplit("#", 1)[0] for k in list(labels) + list(paints) + list(signs)})
         src = dict(zip(names, ex.map(lambda s: pictures(files, s), names)))
 
         def picture(k):
@@ -272,7 +302,45 @@ def main():
                 out.save(os.path.join(d, key + tail + ".png"))
                 out = shrink(out)
         list(ex.map(one, labels))
-    print("%d words and letters redrawn at %dx" % (len(labels), K))
+        done, pack = {}, {}
+        if a.pack:
+            pack = {n: os.path.join(r, n) for r, _, ns in os.walk(a.pack) for n in ns if n.startswith("tex1_") and "_mip" not in n}
+
+        def two(k):
+            s, i = k.rsplit("#", 1)
+            key, lab = src[s][int(i)][1], paints[k]
+            im = picture(k)
+            base = pack.get(key + ".png")
+            if a.pack and not base:
+                return
+            empty = None
+            if base:
+                with Image.open(base) as f:
+                    base = np.asarray(f.convert("RGBA"), "f4")
+                if "clean" in lab:                      # the same picture without the word, as the pack has it
+                    s, i = lab["clean"].rsplit("#", 1)
+                    empty = pack.get(src[s][int(i)][1] + ".png")
+                    if empty:
+                        with Image.open(empty) as f:
+                            empty = np.asarray(f.convert("RGBA"), "f4")
+            words = [(p[1], None if p[2] is None else letters(p, im.shape, lab.get("rise", 0))) for p in lab["parts"]]
+            out = painted.paint(im, words, lab, picture(lab["clean"]) if "clean" in lab else None, base, empty)
+            if im.shape[0] * im.shape[1] > LARGE:       # a page as large as the screen: 4x is plenty
+                out = shrink(out)
+            for tail in ("", "_mip1", "_mip2"):
+                out.save(os.path.join(d, key + tail + ".png"))
+                out = shrink(out)
+        for k, name in signs.items() if not a.pack else ():
+            s, i = k.rsplit("#", 1)
+            out = symbols.draw(name, picture(k))
+            for tail in ("", "_mip1", "_mip2"):
+                out.save(os.path.join(d, src[s][int(i)][1] + tail + ".png"))
+                out = shrink(out)
+        for k in paints:                    # a 16:9 picture can be the same as the other one
+            done.setdefault(src[k.rsplit("#", 1)[0]][int(k.rsplit("#", 1)[1])][1], k)
+        with ThreadPoolExecutor(3) as big:  # large pictures: not all at once
+            list(big.map(two, done.values()))
+    print("%d words and letters redrawn at %dx, %d pictures with words, %d symbols" % (len(labels), K, len(done), len(signs)))
 
 
 if __name__ == "__main__":

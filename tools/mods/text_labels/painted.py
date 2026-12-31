@@ -1,0 +1,271 @@
+"""Sharp words that are painted on a picture (a strip of parchment, a bar, a glow): used by build_text_labels.py.
+
+painted.json says which word stands where in which font (measured with fit_painted.py). For each word:
+  1. the surface under it is closed: shade from around the word, grain of the picture from beside it, or taken
+     from the same surface without a word where the disc has one ("clean"),
+  2. glow, light edge and shadow are measured on the original (how much of each explains the pixels around the
+     letters) and made again from the new letters,
+  3. the letters come from the font, in the colours of the original. "trace" words are too special for a font:
+     the outline of the original's own letters is followed instead.
+The base is the player's own picture enlarged, or the picture of an HD pack (build_text_labels.py --pack).
+"""
+import math
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+K = 8
+LUM = np.array([.299, .587, .114], "f4")
+
+
+def blur(a, s):
+    """gaussian over the first two axes"""
+    r = int(3 * s + 1)
+    k = np.exp(-np.arange(-r, r + 1) ** 2 / (2 * s * s)).astype("f4")
+    k /= k.sum()
+    a = np.asarray(a, "f4")
+    for ax in (0, 1):
+        n = a.shape[ax]
+        p = np.take(a, np.clip(np.arange(-r, n + r), 0, n - 1), ax)
+        out = np.zeros_like(a)
+        for i, w in enumerate(k):
+            out += w * (p[i:i + n] if ax == 0 else p[:, i:i + n])
+        a = out
+    return a
+
+
+def soft(a, s):
+    """blur for large s: on a smaller copy"""
+    f = max(1, int(s // 3))
+    h, w = a.shape[:2]
+    if f == 1 or min(h, w) < 4 * f:
+        return blur(a, s)
+    return resize(blur(resize(a, w // f, h // f, Image.BOX), s / f), w, h, Image.BILINEAR)
+
+
+def resize(a, w, h, how=Image.BICUBIC):
+    a = np.asarray(a, "f4")
+    if a.shape[:2] == (h, w):
+        return a
+    if a.ndim == 2:
+        return np.asarray(Image.fromarray(a).resize((w, h), how))
+    return np.stack([np.asarray(Image.fromarray(a[..., i]).resize((w, h), how)) for i in range(a.shape[2])], 2)
+
+
+def cells(a):
+    return a.reshape(a.shape[0] // K, K, a.shape[1] // K, K, *a.shape[2:]).mean((1, 3))
+
+
+def up(a):
+    return resize(a, a.shape[1] * K, a.shape[0] * K)
+
+
+def shift(a, dx, dy):
+    h, w = a.shape[:2]
+    return a[np.clip(np.arange(h) - dy, 0, h - 1)][:, np.clip(np.arange(w) - dx, 0, w - 1)]
+
+
+def grow(m, r):
+    """m (0..1) made larger by r pixels"""
+    if r < 1:
+        return m
+    im = Image.fromarray((np.clip(m, 0, 1) * 255).astype("u1"))
+    while r > 0:
+        n = min(r, 8)
+        im = im.filter(ImageFilter.MaxFilter(2 * n + 1))
+        r -= n
+    return np.asarray(im, "f4") / 255
+
+
+def shade(im, ok):
+    """the picture where ok, and a smooth surface through it elsewhere (coarse to fine)"""
+    h, w = ok.shape
+    if min(h, w) <= 2 or ok.min() > 0:
+        return np.divide((im * ok[..., None]).sum((0, 1)), max(ok.sum(), 1e-6)) * np.ones_like(im) if ok.min() <= 0 else im
+    H, W = (h + 1) // 2, (w + 1) // 2
+    o = resize(ok, W, H, Image.BOX)
+    s = resize(im * ok[..., None], W, H, Image.BOX) / np.maximum(o, 1e-6)[..., None]
+    low = resize(shade(s, np.minimum(o * 4, 1) * (o > 1e-4)), w, h, Image.BILINEAR)
+    return im * ok[..., None] + low * (1 - ok[..., None])
+
+
+def close(im, hole, rough=1.):
+    """im (h, w, 4) with the hole (0..1) closed; k pixels per original pixel come from the caller's sizes"""
+    solid = (hole < .02).astype("f4")
+    if solid.min() > 0:
+        return im
+    low = shade(im, solid)
+    for _ in range(3):                                  # the steps of the coarse levels smoothed away
+        low = im * solid[..., None] + soft(low, 6) * (1 - solid[..., None])
+    s = 10
+    wide = soft(im * solid[..., None], s) / np.maximum(soft(solid, s), 1e-3)[..., None]
+    fine = (im - wide) * solid[..., None]
+    acc, have = np.zeros_like(im), np.zeros_like(solid)
+    h, w = solid.shape
+    lim = 2.2 * np.sqrt((fine ** 2).sum((0, 1)) / max(solid.sum(), 1))
+    line = (np.abs(fine) > lim * 1.6).any(-1).astype("f4")
+    # not from the edge of the hole, and grain only: the lines of a damask, a crack or a border stay out
+    inner = np.maximum(grow(1 - solid, 6), grow(line, 3)) < .5
+    order = []
+    for n in range(1, 40):
+        for dy in (0, h // 9, -h // 9, h // 5, -h // 5):
+            order += [(n * w // 41 + 11, dy), (-n * w // 41 - 7, dy)]
+    order.sort(key=lambda d: abs(d[0]) + 3 * abs(d[1]))
+    for dx, dy in order:
+        need = (have < .5) & (solid < .5)
+        if not need.any():
+            break
+        yy, xx = np.nonzero(need)
+        sy, sx = yy - dy, xx - dx
+        good = (sy >= 0) & (sy < h) & (sx >= 0) & (sx < w)
+        yy, xx, sy, sx = yy[good], xx[good], sy[good], sx[good]
+        g = inner[sy, sx]
+        acc[yy[g], xx[g]] = fine[sy[g], sx[g]]
+        have[yy[g], xx[g]] = 1
+    e = np.clip(blur(hole, 2) * 1.6, 0, 1)[..., None]
+    e = np.maximum(e, 1 - solid[..., None])
+    return im * (1 - e) + (low + np.clip(acc, -lim, lim) * rough) * e
+
+
+def outline(im, box, how):
+    """the original's own letters: their outline at 8x, with sharp corners"""
+    x0, y0, x1, y1 = box
+    a = im[..., 3] / 255 if how.get("by", "alpha") == "alpha" else im[..., :3] @ LUM / 255
+    lo, hi = how["range"]
+    m = np.zeros_like(a)
+    m[y0:y1, x0:x1] = np.clip((a[y0:y1, x0:x1] - lo) / (hi - lo), 0, 1)
+    s, edge = how.get("smooth", 2.6), how.get("edge", .1)
+    u = up(m)
+    cut = lambda v: np.clip((v - .5) / edge / 2 + .5, 0, 1)
+    for _ in range(how.get("rounds", 6)):               # the outline is moved until its mean is the original
+        u = u + .55 * blur(up(m - cells(cut(blur(u, s)))), s)
+    return cut(blur(u, s))
+
+
+def cells4(a):
+    return resize(a, a.shape[1] // K, a.shape[0] // K, Image.BOX).reshape(a.shape[0] // K, a.shape[1] // K, -1)
+
+
+def colours(im, bg, g1, lab, pic=None):
+    """what the letters are painted with, premultiplied: one colour, one per row, or the picture's own"""
+    h, w = g1.shape
+    if lab.get("own") == "picture":                     # the picture as it is, its own rim included
+        m = np.clip((pic[..., 3:] - 40) / 60, 0, 1)
+        far = resize(soft(cells4(pic * m), 1.5) / np.maximum(soft(cells4(m)[..., 0], 1.5), 1e-3)[..., None], w * K, h * K)
+        c = np.where(m > 0, pic * 255 / np.maximum(pic[..., 3:], 40), 0) * m + far * 255 / np.maximum(far[..., 3:], 40) * (1 - m)
+        return np.dstack([c[..., :3], np.full(m.shape[:2], 255, "f4")]).clip(0, 255)
+    if lab.get("own"):                                  # metal: the picture itself, pulled over the edge
+        q = np.clip((g1 - .6) / .4, 0, 1)[..., None]
+        s = lab["own"]
+        d = blur(q, s)
+        c = blur(im * q, s) / np.maximum(d, 1e-3)
+        far = soft(im * q, 8) / np.maximum(soft(q, 8), 1e-4)
+        t = np.clip(d * 6, 0, 1)
+        return up(c * t + far * (1 - t))
+    sure = g1 >= max(.45, np.quantile(g1[g1 > .3], .62))
+    px = im[sure]
+    v = px[:, :3] @ LUM
+    ref = bg[sure][:, :3] @ LUM
+    q = np.quantile(v, .3 if v.mean() < ref.mean() else .7)
+    one = np.median(px[(v <= q) if v.mean() < ref.mean() else (v >= q)], 0)
+    if lab.get("mid"):
+        one = np.median(px, 0)
+    if not lab.get("rows"):
+        return np.broadcast_to(one, (h * K, w * K, 4))
+    num, den = np.zeros((h, 4), "f4"), np.zeros(h, "f4")
+    for y in range(h):
+        on = g1[y] > .72
+        if on.any():
+            c = np.median(im[y][on], 0)
+            t = np.clip(abs(c[:3] @ LUM - ref.mean()) / max(abs(one[:3] @ LUM - ref.mean()), 1), 0, 1) ** 4
+            num[y], den[y] = c * on.sum() * t, on.sum() * t         # a row of thin strokes says little
+    s = lab["rows"]
+    num, den = blur(num[:, None], s)[:, 0], blur(den[:, None], s)[:, 0]
+    r = np.where(den[:, None] > .05, num / np.maximum(den, 1e-6)[:, None], one)
+    y8 = (np.arange(h * K) + .5) / K - .5
+    r = np.stack([np.interp(y8, np.arange(h), r[:, i]) for i in range(4)], 1)
+    return np.broadcast_to(r[:, None], (h * K, w * K, 4))
+
+
+def around(g, lab):
+    """what may lie around letters, at 8x: a light or dark edge on two sides, a narrow and a wide glow"""
+    out = []
+    if not lab.get("no_edge"):
+        out += [blur(shift(g, 8, 8), 3), blur(shift(g, -6, -6), 3)]
+    if lab.get("drop"):
+        out += [shift(g, round(lab["drop"][0] * K), round(lab["drop"][1] * K))]
+    for s in lab.get("glow", (1., 2.6)):
+        out.append(np.minimum(soft(g, s * K) * (1 + s), 1))
+    return out
+
+
+def paint(im, words, lab, clean=None, pack=None, empty=None):
+    """im: the original (h, w, 4) 0..255; words: [(box, letters at 8x or None = traced)]; -> the picture at 8x"""
+    im = np.asarray(im, "f4")
+    H, W = im.shape[:2]
+    pre = im.copy()
+    pre[..., :3] *= pre[..., 3:] / 255
+    base = im if pack is None else np.asarray(pack, "f4")
+    big = resize(base * np.dstack([base[..., 3:] / 255] * 3 + [np.ones_like(base[..., 3:])]), W * K, H * K).clip(0, 255)
+    if empty is not None:
+        empty = resize(empty * np.dstack([empty[..., 3:] / 255] * 3 + [np.ones_like(empty[..., 3:])]), W * K, H * K).clip(0, 255)
+    pad = lab.get("pad", 24)
+    for box, g in words:
+        if g is None:
+            g = outline(im, box, lab["trace"])
+        x0, y0, x1, y1 = max(0, box[0] - pad), max(0, box[1] - pad), min(W, box[2] + pad), min(H, box[3] + pad)
+        S1, S8 = (slice(y0, y1), slice(x0, x1)), (slice(y0 * K, y1 * K), slice(x0 * K, x1 * K))
+        g = g[S8]
+        i1, b8, g1 = pre[S1], big[S8], cells(g)
+        r = lab.get("reach", 3)
+        hole1 = np.clip(grow(np.clip(g1 * 3, 0, 1), r), 0, 1)
+        lim = np.zeros_like(hole1)                      # nothing outside the word's box is touched
+        lim[box[1] - y0:box[3] - y0, box[0] - x0:box[2] - x0] = 1
+        if clean is None and not lab.get("loose") and (g1 > .6).any():
+            # the old letters go as well where the new ones do not cover them
+            v = i1[..., :3] @ LUM
+            d = v - close(np.dstack([v] * 4), np.maximum(hole1, .9 * lim), 0)[..., 0]
+            top = np.median(d[(g1 > .6)])
+            old = ((d / top if abs(top) > 4 else d * 0) > .3).astype("f4")
+            hole1 = np.maximum(hole1, grow(old * lim * (grow(hole1, 6) > .5), 2))
+        hole1 *= lim
+        hole8 = np.clip(resize(hole1, *b8.shape[1::-1], Image.BILINEAR) * 1.0, 0, 1)
+        if lab.get("loose"):
+            keep = np.float32([0, 0, 0, bool(lab.get("black"))]) * 255
+            c1, c8 = i1 * (1 - lim[..., None]) + lim[..., None] * keep, keep * resize(lim, *b8.shape[1::-1], Image.NEAREST)[..., None] + b8 * (1 - resize(lim, *b8.shape[1::-1], Image.NEAREST)[..., None])
+        elif clean is not None:
+            q = clean.astype("f4").copy()
+            q[..., :3] *= q[..., 3:] / 255
+            c1 = q[S1]
+            hole1 = np.maximum(hole1, grow((np.abs(i1 - c1).max(-1) > 6) * lim, 1) * lim)
+            hole8 = np.clip(resize(hole1, *b8.shape[1::-1], Image.BILINEAR), 0, 1)
+            c8 = b8 * (1 - hole8[..., None]) + (up(q[S1]) if empty is None else empty[S8]) * hole8[..., None]
+        else:
+            inside = np.clip(blur(lim, 1.5) * 2.2 - 1.1, 0, 1) * lim    # fades out at the edge of the box
+            h8 = blur(hole8, 6) * np.clip(resize(inside, *b8.shape[1::-1], Image.BILINEAR), 0, 1)
+            h8 = np.maximum(h8, np.clip(blur(g, 4) * 3, 0, 1))[..., None]
+            c1 = close(i1, hole1, 1.)
+            c8 = b8 * (1 - h8) + close(b8, hole8, lab.get("rough", .7)) * h8
+            hole8 = h8[..., 0]
+        # what the halo adds: least squares over the pixels beside the letters
+        L8 = [b * hole8 for b in around(g, lab)]        # farther out the picture still has its own
+        ring = (g1 < .2) & (lim > 0) & (grow(np.clip(g1 * 3, 0, 1), 7) > .5)
+        halo8 = np.zeros_like(c8)
+        if L8 and ring.sum() > 20:
+            A = np.stack([cells(b)[ring] for b in L8], 1)
+            c = np.linalg.solve(A.T @ A + .02 * len(A) * np.eye(A.shape[1]), A.T @ (i1 - c1)[ring]).astype("f4")
+            halo8 = sum(b[..., None] * v for b, v in zip(L8, c))
+        under = c8 + halo8
+        under[..., 3] = under[..., 3].clip(0, 255)
+        under[..., :3] = np.minimum(under[..., :3].clip(0, 255), under[..., 3:])
+        ink = colours(i1, c1, g1, lab, b8)
+        big[S8] = under * (1 - g[..., None]) + ink * g[..., None]
+    al = big[..., 3:]
+    rgb = np.divide(big[..., :3] * 255, al, out=np.zeros_like(big[..., :3]), where=al > .5)
+    if (al < 1).any():                                  # no black in the empty parts: it would shine through at the edges
+        n = resize(np.dstack([big[..., :3], big[..., 3]]), W, H, Image.BOX)
+        s = soft(n, 3)
+        fill = resize(s[..., :3] * 255 / np.maximum(s[..., 3:], .05), W * K, H * K, Image.BILINEAR)
+        t = np.clip(al / 24, 0, 1)
+        rgb = rgb * t + fill * (1 - t)
+    return Image.fromarray(np.dstack([rgb, al]).round().clip(0, 255).astype("u1"), "RGBA")

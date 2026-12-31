@@ -39,6 +39,12 @@ def main(argv):
     with open(os.path.join(here, "text_labels", "labels.json"), encoding="utf-8") as f:
         labels = json.load(f)
     labels = labels.get("labels", labels)
+    # A word painted on a picture (painted.json) stays with its picture: an HD pack brings a better one. "loose": only
+    # the word is in the texture. "picture": something else is in it as well.
+    with open(os.path.join(here, "text_labels", "painted.json"), encoding="utf-8") as f:
+        labels = set(labels) | {k for k, v in json.load(f).items() if v.get("loose") and not v.get("picture")}
+    with open(os.path.join(here, "text_labels", "symbols.json"), encoding="utf-8") as f:
+        labels |= set(json.load(f))
     best = {}
     with open(argv[0], encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f, delimiter="\t"):

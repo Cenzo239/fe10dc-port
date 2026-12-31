@@ -527,6 +527,16 @@ measured once with `fit_text_labels.py`; the letters come out at 8x with two sma
 lettering of its own wins over it only with Text graphics on Mods (since 2026-12-31). MAX and HALF over a laguz
 are cells of the icon sheet: the button-icons mod draws them (`set_words`).
 
+Since version 5 (2026-12-31) the words painted on a picture as well (`painted.py`; `painted.json`, measured by
+`fit_painted.py` from the word list `painted_words.json`): the headings on the parchment strips and pages (Conversation,
+Options, Records ...), Lv in the bars, the speech bubbles, Hit/Dmg/Crt, the ranks. Script is set in TeX Gyre Chorus,
+Critical in Libertinus Serif leaned to the right; Level up, 1st to 5th and the blue digits have no free font that comes
+near, so the outline of the player's own picture is traced. The surface under an old word is closed from the picture around
+it. `symbols.py` draws the three 16x16 symbols of the terrain window (avoid, defence, resistance) as clean shapes.
+A texture with nothing but a word in it counts as lettering (`texture_areas.py`, `"loose"`); a word on a picture belongs to
+the picture, so with an HD pack the pack's picture is shown there. `build_text_labels.py --pack DIR` sets the same words
+over the pictures of a pack of your own.
+
 Category `labels` (`[textures] labels = hd | original`, menu row "Text labels (Time, Turn, HP ...)",
 also flipped by F2): the hd-textures pack holds them in `textures/labels/` and no longer in
 `other/`, so Original shows the game's own pixel lettering.

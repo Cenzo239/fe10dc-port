@@ -20,12 +20,15 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODS = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
 sys.path.insert(0, MODS)
+import fit_painted  # noqa: E402
 import textgfx as t  # noqa: E402
 
 FACES = {"sans": "LibertinusSans-Bold.otf", "serif": "texgyrepagella-bold.otf", "serifi": "texgyrepagella-bolditalic.otf",
-         "banner": "texgyreschola-bolditalic.otf", "sansi": "LibertinusSans-Italic.otf", "century": "texgyreschola-bold.otf"}
-INSTEAD = {"rounded": "sans", "helvnm": "sans", "helvb": "sans", "avenird": "sans", "palab": "serif", "palabi": "serifi", "baskbi": "banner"}
+         "banner": "texgyreschola-bolditalic.otf", "sansi": "LibertinusSans-Italic.otf", "century": "texgyreschola-bold.otf",
+         "script": "texgyrechorus-mediumitalic.otf"}
+INSTEAD = {"rounded": "sans", "helvnm": "sans", "helvb": "sans", "avenird": "sans", "palab": "serif", "palabi": "script", "baskbi": "banner"}
 
 BANNER = 35.8, .92      # the middle of what the 33 letters give one by one
 
@@ -76,7 +79,10 @@ def main():
             fix = dict(sx=1., sy=1.) if s.get("fill") == "dark" else None
             if name.startswith("yme"):      # the letters of a banner: one size and width, or they differ in weight
                 fix = dict(size=BANNER[0] * t.S, xs=BANNER[1])
-            q, e = t.fit_line(st, a0, f0, bb, fix)
+            if st["font"] == "script":      # several starts: H and P would end up in one another
+                q, e = fit_painted.place(st, a0, bb)
+            else:
+                q, e = t.fit_line(st, a0, f0, bb, fix)
             fits.append((st, q))
         if s.get("uniform"):
             idx = [i for i, x in enumerate(parts) if len(x[0]) == 1]
