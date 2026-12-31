@@ -36,6 +36,8 @@ const char* fe10_hud_help(const char* s, const char** second, float* scale, int 
 
 /* unitmenu.cpp */
 void fe10_unitmenu_frame(void);               /* every frame */
+int fe10_unitmenu_now(void);                  /* ... their number */
+void fe10_squares_frame(void);                /* forecast.cpp */
 void fe10_unitmenu_draw(int over, int click); /* the button (id) under the pointer / clicked */
 void fe10_unitmenu_paint(void);               /* rF fn_801912E0: the list, drawn by the game */
 int fe10_unitmenu_shown(void);
@@ -73,6 +75,7 @@ void fe10_forecast_foe(const void* choice, const void* proc);   /* rB fn_8004046
 int fe10_forecast_action(int next);     /* FE10_ACT_*: the control for the next or the previous weapon */
 int fe10_forecast_input(const void* choice, const void* proc);  /* rK fn_800D025C; 1: work it out again */
 void fe10_forecast_end(const void* choice, int result);         /* ... 5 chosen, 9 back */
+int fe10_forecast_weapon(void* slot, int x, int y, const char* name);  /* rB fn_8003DD6C: 1 the name is drawn, with its uses */
 void fe10_forecast_shown(const void* proc, int x, int y, int alpha);   /* rB fn_800405A4 */
 int fe10_unit_reaches(int x, int y);          /* rC fn_8004FFF8.cpp: the selected unit has a weapon for the enemy there */
 }

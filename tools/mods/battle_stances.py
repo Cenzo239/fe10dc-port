@@ -787,11 +787,198 @@ def cloth_in(key, bs, raw, motion):
     return br.write_ga(a, [(i, f, {k: (br.unwrap(x) if 3 <= k < 6 else x) for k, x in c.items()}) for i, (f, c) in sorted(tr.items())], s, e)
 
 
+# capes that hang straight down from the shoulders while the map motion bends the body forward, so that the back and
+# the skirt came through (dodge, hit, tired, spell; Micaiah as Light Priestess and Light Sage, 2026-12-31):
+# key -> passes, one after the other. A pass: (joints that turn back, what they have to clear, room, height and width in
+# which a point of the body counts, the pieces of a strand turn together, only the strands behind the chest and only in
+# motions where something comes through)
+_CAPE = ((r"Mant\d", r"Hips|Spine|Skirt|Cover|(Left|Right)(UpLeg|Leg|Foot|ToeBase)", 0.06, 0.35, 0.42, False),
+         # the hair lies on the cape, not under it (the strands are thicker than their joints, they may sink in a little)
+         (r"Hair\d", r"Mant|Cape|Spine", -0.3, 0.10, 0.30, True))
+CAPE_CLEAR = {"mikaya3": _CAPE + ((r"Back_Acce", r"Mant", 0.08, 0.20, 0.20, False),), "mikaya2": _CAPE}
+
+
+def _cape(pat, over=None, under=r"$x", room=0.06, wide=0.42):
+    """passes for the cape's strands named pat (those that start behind the chest) and for the cloth that lies on it"""
+    out = ((pat, under + "|" + _UNDER, room, 0.35, wide, False, True),)
+    return out + ((over, pat, 0.03, 0.20, 0.30, False, True),) if over else out
+
+
+# what a cape must not let through: everything but the cloth that lies on it, the head and the arms
+_UNDER = (r"(?!.*([Mm]an?t|Muf|[Hh]air|[FfHh]oo?d|[Ee]ri\d|C_eri|L_eri|R_eri|[Ss]ode|_head_|_top_|_hand_|[Ss]hield|_Wing|bandana|"
+          r"Acce|ribon|pierce|BG|SW|SP|[Ss]hol|_sho$|Shoulder|Himo|[Bb]elt[LR]?_)|(Left|Right)(Arm|Fore|Hand)|(Left|Right|Back)?Cape)")
+CAPE_CLEAR.update({
+    "armor3_c": _cape(r"Mant\d"), "armor3_g": _cape(r"Mant\d"), "armor3_m": _cape(r"Mant\d"), "armor3_t": _cape(r"Mant\d"),
+    "fighter2": _cape(r"Mant\d"), "fighter2_n": _cape(r"Mant\d"),
+    "mage1_f": _cape(r"([RL]_)?Ma?ntle\d"), "mage2_f_c": _cape(r"magMant\d"), "mage2_f_t": _cape(r"[RLC]_([SF]_)?Mantle\d", r"[RL]_[BS]_Hood\d", room=0.3, wide=0.8),
+    "mage2_t_e": _cape(r"magMant\d", r"(Left|Right|Back)?Cape\d", wide=0.65), "mage2_t_p": _cape(r"[RLC]_([SF]_)?Mantle\d", r"[RL]_[BS]_Hood\d"),
+    "mage3_c": _cape(r"magMant\d", r"BackCape\d"), "mage3_e": _cape(r"magMant\d", r"BackCape\d", room=0.15, wide=0.8),
+    "mage3_p": _cape(r"Mant\d", r"(Left|Right|Back)Cape\d"), "mage3_t": _cape(r"Mant\d", r"(Left|Right|Back)Cape\d"),
+    "mage3_u": _cape(r"Mant\d", r"(Left|Right|Back)Cape\d"), "nasir": _cape(r"Cape_\d", under=r"(Left|Right)(Shoulder|Arm)"),
+    "priest2": _cape(r"Mant_\d", room=0.15, wide=0.8), "priest2_f": _cape(r"Mant\d"), "priest2_k": _cape(r"Mant_\d"),
+    "priest3_f": _cape(r"(Left|Right)Mant\d"),
+    "priest3_l": _cape(r"(Left|Right)_Mant\d"), "priest3_o": _cape(r"(Left|Right)_Mant\d"),
+    "thief1": _cape(r"thiMant\d"), "thief3_h": _cape(r"(Left|Right)Muf\d"), "thief3_s": _cape(r"Mant\d"),
+    "zelgius": _cape(r"mant_\d|joint[1-5]$"),
+})
+KEYS = set(STANCES) | set(HAIR) | set(CLOTH_TILT) | set(CAPE_CLEAR)   # the forms this tool changes
+TURN = [0.05 * i for i in range(27)]   # radians
+
+
+@functools.lru_cache(2)
+def body(files, sub):
+    return gmodel.GModel(br.open_pack(os.path.join(files, *sub.split("/"), "pack.cmp")).get("body.gs"))
+
+
+@functools.lru_cache(8)
+def solid(files, sub, pat):
+    """the points of the model that hang mostly on joints named pat: [(vertex, node, on the envelope?)]"""
+    mo, bs, out = body(files, sub), scene(files, sub), {}
+    for me in mo.meshes:
+        for tri in me.triangles():
+            for v in tri:
+                i = v["pos"]
+                n = me.node if me.uses_envelope or not me.palette else me.palette[v.get("pnmtx", 0) // 3]
+                if (i, n, me.uses_envelope) not in out:
+                    on = max(mo.envelope.vertices[i]["influences"], key=lambda q: q[1])[0] if me.uses_envelope else n
+                    out[i, n, me.uses_envelope] = bool(re.match(pat, bs.nodes[on].name))
+    return [k for k, x in out.items() if x]
+
+
+def cape_clear(files, sub, raw, pat, block, room, high, wide, whole, behind=False):
+    """raw with the strands of joints named pat turned backwards as far as the body needs it, piece by piece"""
+    mo, bs, pts = body(files, sub), scene(files, sub), solid(files, sub, block)
+    a = gmodel.GAnim(raw)
+    s, e = a.start_frame, a.end_frame
+    n = e - s + 1
+    fl, ch = a.channels(s, e)
+    hip, rest = next(x.index for x in bs.nodes if x.name == "Hips"), bs.world_matrices()
+    cloak = [x for x in bs.nodes if re.match(pat, x.name)]
+    kid = {x.parent: x.index for x in cloak}
+    cols = [[x.index] for x in cloak if not re.match(pat, bs.nodes[x.parent].name)]
+    for c in cols:
+        while c[-1] in kid:
+            c.append(kid[c[-1]])
+    if behind:   # not the strands at the sides and in front
+        chest = next(x.index for x in reversed(bs.nodes) if re.match(r"Spine\d?$", x.name))
+        cols = [c for c in cols if br.pos(rest[c[0]])[2] < br.pos(rest[chest])[2] - 0.15]
+    turn = lambda g, d: [d[0], math.cos(g) * d[1] - math.sin(g) * d[2], math.sin(g) * d[1] + math.cos(g) * d[2]]  # noqa: E731
+    add = lambda u, v, f=1.0: [x + y * f for x, y in zip(u, v)]  # noqa: E731
+
+    def frame(t):
+        w = bs.world_matrices(a.sample(s + t))
+        return w, br.yaw_m(br.mul(br.rot(w[hip]), br.tr(br.rot(rest[hip]))))
+
+    def need(t):
+        """turn of every piece in this frame"""
+        w, y = frame(t)
+        yt, sk, mix = br.tr(y), bs.skin_matrices(w), {}
+        if mo.envelope:   # (GEnvelope.skinned, only for the points that count)
+            mats = {i: gmodel.mat_mul(w[i], bs.nodes[i].inv_bind) for i in mo.envelope.bone_nodes()}
+        near = {}   # by height
+        for i, k, on in pts:
+            if on:
+                v = mo.envelope.vertices[i]
+                m = mix.get(v["batch"])
+                if m is None:
+                    m = mix[v["batch"]] = mo.envelope.blend_matrix(v["influences"], mats)
+                q = gmodel.mat_apply(m, v["pos"])
+            else:
+                q = mo.positions[i]
+            q = br.mul_v(yt, gmodel.mat_apply(sk[k], q) if 0 <= k < len(sk) else q)
+            for b in range(int((q[1] - high) // high), int((q[1] + high) // high) + 1):
+                near.setdefault(b, []).append(q)
+        for q in near.values():
+            q.sort(key=lambda x: x[2])   # the first that counts is the one farthest back
+
+        def inside(p, tall):
+            for q in near.get(int(p[1] // high), ()):
+                if p[2] - q[2] + room <= 0:
+                    break
+                if abs(q[0] - p[0]) < wide and abs(q[1] - p[1]) < tall:
+                    return p[2] - q[2] + room
+            return 0.0
+        out = []
+        for c in cols:
+            p = [br.mul_v(yt, br.pos(w[i])) for i in c]
+            ds = [add(v, u, -1.0) for u, v in zip(p, p[1:])]
+            row, at = [], p[0]
+            for piece in ([list(range(len(ds)))] if whole else [[k] for k in range(len(ds))]):
+                best = (1e9, 0.0)
+                for g in TURN:
+                    q, bad = at, 0.0
+                    for k in piece:
+                        d = turn(g, ds[k])
+                        bad += sum(inside(add(q, d, f), high * (0.5 if k == 0 else 1.0)) for f in (0.34, 0.67, 1.0))
+                        q = add(q, d)
+                    best = min(best, (bad * 8 + g, g))
+                    if not bad:
+                        break
+                row += [best[1]] * len(piece)
+                for k in piece:
+                    at = add(at, turn(best[1], ds[k]))
+            out.append(row)
+        if whole:   # (all strands too, else the hair comes apart)
+            m = max(r[0] for r in out)
+            out = [[m] * len(r) for r in out]
+        return out
+
+    keys = sorted(set(range(0, n, 3)) | {n - 1})
+    if behind:   # nothing comes through: as it is
+        full, room = room, 0.0
+        if not any(g for t in keys for r in need(t) for g in r):
+            return raw
+        room = full
+    got = [need(t) for t in keys]
+    if max(g for f in got for r in f for g in r) == 0:
+        return raw
+    # over the time: the most of the neighbours, then their mean, so it starts early and never jerks
+    many = range(len(keys))
+    top = [[[max(got[u][c][k] for u in many if abs(u - t) < 2) for k in range(len(r))] for c, r in enumerate(got[t])] for t in many]
+    mean = lambda x: sum(x) / len(x)  # noqa: E731
+    even = [[[mean([top[u][c][k] for u in many if abs(u - t) < 2]) for k in range(len(r))] for c, r in enumerate(top[t])] for t in many]
+    j = 0
+    for t in range(n):
+        while j + 2 < len(keys) and keys[j + 1] <= t:
+            j += 1
+        k0, k1 = (j, j + 1) if len(keys) > 1 else (0, 0)
+        f = (t - keys[k0]) / float(max(1, keys[k1] - keys[k0]))
+        w, y = frame(t)
+        for c, strand in enumerate(cols):
+            up = br.rot(w[bs.nodes[strand[0]].parent])
+            for k, i in enumerate(strand):
+                q = min(k, len(strand) - 2)
+                g = even[k0][c][q] * (1 - f) + even[k1][c][q] * f if q >= 0 else 0.0
+                r = br.mul(y, br.mul([[1, 0, 0], [0, math.cos(g), -math.sin(g)], [0, math.sin(g), math.cos(g)]], br.tr(y)))
+                m = br.mul(r, br.rot(w[i]))
+                eu = br.track_euler(bs.nodes[i], br.mul(br.tr(up), m))
+                up = m
+                fl[i] = fl.get(i, 0) | 0x10
+                for x in range(3):
+                    ch.setdefault(i, {}).setdefault(3 + x, [0.0] * n)[t] = eu[x]
+    return br.sort_tracks(br.write_ga(a, [(i, fl[i], {k: (br.unwrap(x) if 3 <= k < 6 else x) for k, x in c.items()}) for i, c in sorted(ch.items())], s, e))
+
+
+def capes(files, motions, key, zu):
+    for f in sorted(os.listdir(os.path.join(motions, key))):
+        if f.endswith(".ga") and not f.startswith("bat_"):   # the battle scene's own motions move the cape themselves
+            path = os.path.join(motions, key, f)
+            with open(path, "rb") as h:
+                raw = out = h.read()
+            for how in CAPE_CLEAR[key]:
+                out = cape_clear(files, "zu/" + zu, out, *how)
+            if out != raw:
+                with open(path, "wb") as h:
+                    h.write(out)
+
+
 def build(files, motions, key, zu):
     if key in HAIR:
         hair(files, motions, key, zu)
     if key in CLOTH_TILT:
         cloth_tilt(files, motions, key, zu)
+    if key in CAPE_CLEAR:
+        capes(files, motions, key, zu)
     if key not in STANCES:
         return []
     choice, rate, opt = STANCES[key]
@@ -857,9 +1044,9 @@ def main(argv=None):
             if "=" in ln and not ln.startswith("#"):
                 key, rest = ln.rstrip("\n").split("=", 1)
                 plan[key] = rest.split(":", 1)[0]
-    only = a.only.split(",") if a.only else sorted(set(STANCES) | set(HAIR))
+    only = a.only.split(",") if a.only else sorted(KEYS)
     for key in only:
-        if key not in plan or not (key in STANCES or key in HAIR):
+        if key not in plan or key not in KEYS:
             continue   # (a test build of a few models)
         print("%s <- %s: %s" % (key, plan[key], " ".join(build(a.files, a.motions, key, plan[key]))), flush=True)
 

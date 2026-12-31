@@ -339,12 +339,20 @@ void fn_8013E314(void* x, void* parent) { ((P30*)fn_800811E4(lbl_80386378, paren
 void fn_8013F138(void) {}
 
 void fn_8013F1C4(void) {
+#if TARGET_PC   /* they are there already: Attack without its weapon menu (port/rvl-extra/forecast.cpp) */
+    extern int fe10_squares_on(void);
+    if (fe10_squares_on()) return;
+#endif
     P30* p = (P30*)fn_80081050(lbl_803863E8, 4);
     p->x30 = 0;
     lbl_804CB700 |= 0x400;
 }
 
 void fn_8013F204(void) {
+#if TARGET_PC
+    extern int fe10_squares_off(void);
+    if (fe10_squares_off()) return;
+#endif
     fn_800846BC(lbl_803863E8);
     lbl_804CB700 &= ~0x400;
 }

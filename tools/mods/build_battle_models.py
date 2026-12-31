@@ -102,7 +102,7 @@ def one_model(a, k, todo):
     with open(ut, "w", encoding="utf-8", newline="\n") as f:
         f.writelines(ln + "\n" for ln in lines)
     # standing and running like in battle, where the review chose it, and then the attacks
-    for tool, keys in ((battle_stances, set(battle_stances.STANCES) | set(battle_stances.HAIR)), (battle_attacks, battle_attacks.ATTACKS)):
+    for tool, keys in ((battle_stances, battle_stances.KEYS), (battle_attacks, battle_attacks.ATTACKS)):
         lst = sorted(q for q in (ln.split("=", 1)[0] for ln in lines) if q in keys)
         if lst:
             tool.main([out, "--files", a.files, "--only", ",".join(lst)])
