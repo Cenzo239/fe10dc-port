@@ -209,7 +209,7 @@ if ($Release) {
         Copy-Item -LiteralPath (Join-Path $Root "tools\mods\button_icons\kenney\$n") -Destination (Join-Path $tb "kenney") -Recurse
     }
     $tl = Join-Path $tm "text_labels"; New-Item -ItemType Directory -Force -Path $tl | Out-Null
-    foreach ($n in "build_text_labels.py", "labels.json") { Copy-Item -LiteralPath (Join-Path $Root "tools\mods\text_labels\$n") -Destination $tl }
+    foreach ($n in "build_text_labels.py", "painted.py", "symbols.py", "labels.json", "painted.json", "symbols.json") { Copy-Item -LiteralPath (Join-Path $Root "tools\mods\text_labels\$n") -Destination $tl }
     & $pyb -B -I (Join-Path $Root "tools\mods\text_labels\fetch_fonts.py") (Join-Path $mb "fonts") $DlDir   # free fonts of the lettering
     if ($LASTEXITCODE) { throw "the fonts of the lettering could not be fetched" }
     Copy-Item -Path (Join-Path $Root "tools\formats\*.py") -Destination $tf

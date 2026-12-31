@@ -119,7 +119,7 @@ if (( RELEASE )); then
   ditto "$ROOT/tools/mods/button_icons/kenney/Nintendo Switch" "$MB/tools/mods/button_icons/kenney/Nintendo Switch"   # CC0
   cp "$ROOT/tools/mods/button_icons/kenney/License.txt" "$MB/tools/mods/button_icons/kenney/"
   mkdir -p "$MB/tools/mods/text_labels" "$MB/fonts"
-  cp "$ROOT"/tools/mods/text_labels/{build_text_labels.py,labels.json} "$MB/tools/mods/text_labels/"
+  cp "$ROOT"/tools/mods/text_labels/{build_text_labels.py,painted.py,symbols.py,labels.json,painted.json,symbols.json} "$MB/tools/mods/text_labels/"
   "$PYB" -B -I "$ROOT/tools/mods/text_labels/fetch_fonts.py" "$MB/fonts" "$ROOT/build/release-dl"   # free fonts of the lettering
   cp "$ROOT"/tools/formats/*.py "$MB/tools/formats/"
   # texkeys.py's XXH64 helper, prebuilt (no compiler on the player's Mac); no folder of this
