@@ -6,7 +6,9 @@
  *   Keyboard/cells.tsv                the sheets' texture keys, and which button goes into which cell
  * This file puts the pictures of the inputs that are bound now into the sheets and hands them to
  * Aurora as the textures' replacement: every help text of the game then names the player's own keys.
- * Mouse buttons are shown for Confirm and Back while the mouse is in use, keys otherwise. */
+ * Mouse buttons are shown for Confirm and Back while the mouse is in use, keys otherwise.
+ * The controllers' sets are finished sheets of the default controls. Where the player has bound another
+ * button, its picture is put over that cell the same way (padContent). */
 #include "fe10/gamemenu.h"
 #include "fe10/input.h"
 #include "fe10/keyicons.h"
@@ -86,6 +88,7 @@ Img scaled(const Img& in, int w, int h) {
 struct Cell { int x, y, w, h, full; std::string role; };   /* full: the width before the squeeze for 16:9 */
 struct Sheet { std::string file, key; std::vector<Cell> cells; ImgPtr im; };
 struct Kit {
+    std::string style;                                              /* a controller's set; empty: the keys */
     fs::path dir;                                                   /* empty: not built */
     std::map<std::string, std::pair<std::string, std::string>> keys;   /* input -> its picture, its wide picture */
     std::map<std::string, ImgPtr> pictures;                         /* by file */
@@ -100,10 +103,10 @@ std::vector<std::string> split(const std::string& l) {
         else if (c != '\r') v.back() += c;
     return v;
 }
-void loadKit(const std::string& folder) {
-    if (gKit.dir == folder) return;
+void loadKit(const std::string& folder, const std::string& style) {
+    if (gKit.dir == folder && gKit.style == style) return;
     gKit = {};
-    gKit.dir = folder;
+    gKit.dir = folder, gKit.style = style;
     std::ifstream keys(gKit.dir / "keys" / "keys.tsv"), cells(gKit.dir / "cells.tsv");
     for (std::string l; std::getline(keys, l);)
         if (auto v = split(l); v.size() >= 2 && l.compare(0, 2, "# ") != 0) gKit.keys[v[0]] = {v[1], v.size() > 2 ? v[2] : ""};
@@ -121,7 +124,9 @@ ImgPtr picture(const fs::path& file) {
     if (fresh) it->second = png(file);
     return it->second;
 }
+ImgPtr padButton(const std::string& role);
 ImgPtr keyPicture(const std::string& input, bool wide) {
+    if (!gKit.style.empty()) return padButton(input);
     auto it = gKit.keys.find(input);
     if (it == gKit.keys.end()) it = gKit.keys.find("Mouse " + input);   /* "Wheel Up" */
     if (it == gKit.keys.end()) return nullptr;
@@ -132,9 +137,16 @@ ImgPtr keyPicture(const std::string& input, bool wide) {
 /* ---- the icon sheets ---- */
 /* what stands in a cell: inputs, and how they are arranged */
 struct Content {
-    enum { One, Column, Row, Cross } how = One;
+    enum { One, Column, Row, Cross, Keep } how = One;   /* Keep: what the sheet has there */
     std::vector<std::string> in;
 };
+/* which control the game means by a button of the Wii Remote (row 3) or of the GameCube controller (row 1) */
+const std::map<std::string, int> kAct = {
+    {"south", FE10_ACT_CONFIRM}, {"east", FE10_ACT_CANCEL}, {"west", FE10_ACT_WII_A}, {"north", FE10_ACT_WII_B},
+    {"start", FE10_ACT_PLUS}, {"back", FE10_ACT_MINUS}, {"lt", FE10_ACT_STATUS}, {"guide", FE10_ACT_MENU}};
+const std::map<std::string, int> kCube = {   /* X, Y, Z, L */
+    {"south", FE10_ACT_CONFIRM}, {"east", FE10_ACT_CANCEL}, {"west", FE10_ACT_NEXT_UNIT}, {"north", FE10_ACT_STATUS}, {"rb", FE10_ACT_WII_A},
+    {"start", FE10_ACT_PLUS}, {"back", FE10_ACT_MENU}, {"lt", FE10_ACT_CAM_MODE}, {"rt", FE10_ACT_MINUS}, {"guide", FE10_ACT_MENU}};
 /* the game sees a sideways Wii Remote (row 3 of the sheet); mapping.tsv names its buttons by the
    controller's: south = Wii 2 = Confirm, east = Wii 1 = Back ... */
 Content content(const std::string& role, int row) {
@@ -144,13 +156,6 @@ Content content(const std::string& role, int row) {
         if (auto it = kPort.find(role); it != kPort.end()) return {Content::One, {fe10_input_prompt(it->second)}};
         if (role == "rs_h") return {Content::Row, {fe10_input_prompt(FE10_ACT_CAM_LEFT), fe10_input_prompt(FE10_ACT_CAM_RIGHT)}};
     }
-    static const std::map<std::string, int> kAct = {
-        {"south", FE10_ACT_CONFIRM}, {"east", FE10_ACT_CANCEL}, {"west", FE10_ACT_WII_A}, {"north", FE10_ACT_WII_B},
-        {"start", FE10_ACT_PLUS}, {"back", FE10_ACT_MINUS}, {"lt", FE10_ACT_STATUS}, {"guide", FE10_ACT_MENU}};
-    /* ... or a GameCube controller (row 1): X, Y, Z, L */
-    static const std::map<std::string, int> kCube = {
-        {"south", FE10_ACT_CONFIRM}, {"east", FE10_ACT_CANCEL}, {"west", FE10_ACT_NEXT_UNIT}, {"north", FE10_ACT_STATUS}, {"rb", FE10_ACT_WII_A},
-        {"start", FE10_ACT_PLUS}, {"back", FE10_ACT_MENU}, {"lt", FE10_ACT_CAM_MODE}, {"rt", FE10_ACT_MINUS}, {"guide", FE10_ACT_MENU}};
     const auto& act = fe10_input_cube() ? kCube : kAct;
     if (auto it = act.find(role); it != act.end()) return {Content::One, {fe10_input_prompt(it->second)}};
     const std::string u = fe10_input_prompt(FE10_ACT_UP), d = fe10_input_prompt(FE10_ACT_DOWN), l = fe10_input_prompt(FE10_ACT_LEFT),
@@ -167,6 +172,19 @@ Content content(const std::string& role, int row) {
         return {Content::Row, {cl, cr}};
     }
     return {};   /* no key does this: the cell stays empty (the game never shows it) */
+}
+/* a controller's sheet: the cells of buttons whose control lies on another button now. Row 2 stays, the port's
+   own hints take their buttons from it (fe10_keyicons_code) */
+Content padContent(const std::string& role, int row) {
+    const bool cube = fe10_input_cube();
+    const auto& act = cube ? kCube : kAct;
+    const auto it = act.find(role);
+    /* R (Minus) has no button by default and the game never names it; the Nunchuk (lt) is never there */
+    if (row != (cube ? 1 : 3) || it == act.end() || (cube ? it->second == FE10_ACT_MINUS : role == "lt")) return {Content::Keep, {}};
+    std::vector<std::string> in = fe10_input_pad_roles(it->second, role);
+    if (in.size() == 1 && in[0] == role) return {Content::Keep, {}};
+    if (in.size() > 2) in.resize(2);
+    return {in.size() == 2 ? Content::Row : Content::One, in};
 }
 void paste(Img& to, const Img& im, int x0, int y0) {
     for (int y = 0; y < im.h; y++)
@@ -186,12 +204,17 @@ void put(Img& to, const std::string& input, float x, float y, float w, float h, 
     paste(to, scaled(*p, pw, ph), (int)(x + (right ? w - pw : (w - pw) / 2) + 0.5f), (int)(y + (h - ph) / 2 + 0.5f));
 }
 std::shared_ptr<Img> compose(Sheet& sh, const std::vector<Content>& all) {
-    if (!sh.im) sh.im = png(gKit.dir / sh.file);
+    if (!sh.im) sh.im = png(gKit.style.empty() ? gKit.dir / sh.file
+                                               : gKit.dir.parent_path() / gKit.style / "textures" / "other" / (sh.key + ".png"));
     if (!sh.im) return nullptr;
     auto im = std::make_shared<Img>(*sh.im);
     for (size_t i = 0; i < all.size(); i++) {
         const Cell& c = sh.cells[i];
         const std::vector<std::string>& in = all[i].in;
+        if (all[i].how == Content::Keep) continue;
+        if (!gKit.style.empty())   /* the default's button goes */
+            for (int y = std::max(c.y, 0); y < std::min(c.y + c.h, im->h); y++)
+                for (int x = std::max(c.x, 0); x < std::min(c.x + c.w, im->w); x++) memset(&im->px[((size_t)y * im->w + x) * 4], 0, 4);
         if (in.empty()) continue;
         Img cell;
         cell.w = c.full, cell.h = c.h, cell.px.resize((size_t)c.full * c.h * 4);
@@ -204,6 +227,7 @@ std::shared_ptr<Img> compose(Sheet& sh, const std::vector<Content>& all) {
             put(cell, in[0], m + s, m + h / 2 - s, s, s);
             for (int k = 1; k < 4; k++) put(cell, in[k], m + (k - 1) * s, m + h / 2, s, s);
             break;
+        case Content::Keep: break;
         }
         paste(*im, c.full == c.w ? cell : scaled(cell, c.w, c.h), c.x, c.y);
     }
@@ -267,6 +291,12 @@ ImgPtr cut(const Img& sheet, const Cell& c) {
     for (int y = 0; y < c.h; y++) memcpy(&im->px[(size_t)y * im->w * 4], &sheet.px[((size_t)(c.y + y) * sheet.w + c.x + a) * 4], (size_t)im->w * 4);
     return im;
 }
+ImgPtr padButton(const std::string& role) {
+    auto [it, fresh] = gKit.pictures.try_emplace("pad/" + role);
+    if (fresh)
+        if (auto c = gSource.cells.find(role); gSource.sheet && c != gSource.cells.end()) it->second = cut(*gSource.sheet, c->second);
+    return it->second;
+}
 }  // namespace
 
 void fe10_keyicons_source(const std::string& mod, const std::string& style) {
@@ -320,34 +350,46 @@ std::string fe10_keyicons_code(int action, const std::string& picture) {
     }
     if (picture.compare(0, 4, "pad/") != 0 || !gSource.sheet) return "";
     const std::string role = picture.substr(4);
+    if ((role == "lt" || role == "rt") && !gShown.empty()) {   /* the wide cell of L or R shows another button: the narrow one of row 2 */
+        const Content c = padContent(role, 1);
+        if (c.how != Content::Keep) return role == "lt" ? "#P048" : "#P049";
+    }
     const auto it = kCode.find(role);
     return it != kCode.end() && gSource.cells.count(role) ? it->second : "";
 }
 
-bool fe10_keyicons_shown(void) { return !gShown.empty(); }
+bool fe10_keyicons_shown(void) { return !gShown.empty() && gKit.style.empty(); }
 
-void fe10_keyicons_frame(const std::string& folder) {
+void fe10_keyicons_frame(const std::string& folder, const std::string& style) {
     static int frame;
     static bool wasMouse;
-    static std::string sig, was;
+    static std::string sig, was, wasStyle;
     const bool mouse = fe10_input_mouse_last();
-    if (folder == was && mouse == wasMouse && ++frame % 10) return;   /* a new binding: six times a second */
-    if (folder != was && !folder.empty()) gMade.clear();
-    was = folder, wasMouse = mouse;
+    if (folder == was && style == wasStyle && mouse == wasMouse && ++frame % 10) return;   /* a new binding: six times a second */
+    if ((folder != was || style != wasStyle) && !folder.empty()) gMade.clear(), sig.clear();
+    was = folder, wasStyle = style, wasMouse = mouse;
     if (folder.empty()) {
         if (!gShown.empty()) hide(), sig.clear();
         gKit = {};   /* a mod built anew is read again */
         return;
     }
-    loadKit(folder);
+    loadKit(folder, style);
     std::vector<std::vector<Content>> all;
     std::string now;
+    bool other = style.empty();   /* a controller's sheet as it is needs no replacement */
     for (const Sheet& sh : gKit.sheets) {
         all.emplace_back();
         for (const Cell& c : sh.cells) {
-            all.back().push_back(content(c.role, c.h ? c.y / c.h : 0));
+            const int row = c.h ? c.y / c.h : 0;
+            all.back().push_back(style.empty() ? content(c.role, row) : padContent(c.role, row));
+            if (!style.empty() && all.back().back().how != Content::Keep) other = true, now += c.role + "=";
             for (const std::string& s : all.back().back().in) now += s + "\t";
         }
+    }
+    if (!other) {
+        if (!gShown.empty()) hide();
+        sig.clear();
+        return;
     }
     if (now == sig || all.empty()) return;
     sig = now;
@@ -356,7 +398,7 @@ void fe10_keyicons_frame(const std::string& folder) {
         Made made{now, {}};
         for (size_t i = 0; i < gKit.sheets.size(); i++) {
             auto im = compose(gKit.sheets[i], all[i]);
-            if (!im) return;
+            if (!im) return hide();
             /* with a level of half size: the game draws the sheet with GX_NEAR, stairs in an enlarged one;
              * Aurora filters a replacement of a few levels (patch 0012) */
             auto levels = std::make_shared<std::vector<uint8_t>>(im->px);

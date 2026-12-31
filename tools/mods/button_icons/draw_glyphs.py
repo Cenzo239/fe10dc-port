@@ -115,7 +115,9 @@ def shoulder(p, style, role):
     big, y0 = (22, 10) if trigger else (15, 17)
     inner = 9 if trigger else 6
     p.body(box(2, y0, 62, 49, (big, inner, 6, 7) if left else (inner, big, 7, 6)), SHELL)
-    p.text(SHOULDER[style][role], 18.5, WHITE, 32.5 if left else 31.5, 33 if trigger else 33.5)
+    # the build makes both equally high in their cells: a trigger's letters are drawn larger and in its middle,
+    # so that LT stands beside LB in a help bar in the same size and on the same line
+    p.text(SHOULDER[style][role], 22 if trigger else 18.5, WHITE, 32.5 if left else 31.5, 30.2 if trigger else 33.5)
 
 
 def stick(p, style, role):

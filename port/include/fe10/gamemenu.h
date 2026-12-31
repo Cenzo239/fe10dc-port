@@ -112,6 +112,7 @@ void fe10_rows_controls(GRows& r);
 void fe10_rows_bindings(GRows& r);
 void fe10_rows_control_edit(GRows& r);   /* the inputs of the control chosen there */
 std::string fe10_input_prompt(int action);     /* its key, or its mouse button while the mouse is used; "" without one */
+std::vector<std::string> fe10_input_pad_roles(int action, const std::string& usual);   /* its button on the controller (keyicons.cpp) */
 const char* fe10_input_pad_style(void);        /* the controller in use: "Xbox", "PlayStation" or "Switch" */
 std::string fe10_input_key_name(int action);   /* its first key, "" without one */
 GKey fe10_input_key(int action);               /* the same to draw; no text without one */
