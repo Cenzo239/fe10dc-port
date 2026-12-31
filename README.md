@@ -107,16 +107,18 @@ Open the mod menu with **F1**, **Select** (Xbox View, PlayStation Create/Share),
 - **Checkpoints**: save at any moment of your turn and load it again later, even after closing the game; export and import as files
 - **Rewind** a turn or a single action, with a choice whether the RNG rerolls
 - **Restart** the chapter from the map menu: from its start, the base or the preparations
-- **Speed:** turbo, a separate speed for the enemy phase, faster battle animations, instant text
+- **Direct movement**: the selected unit walks where you point the stick, no cursor needed
+- **Battle forecast**: change the weapon and see how many uses it has left
+- **Speed:** turbo, a separate speed for the enemy phase, faster battle animations (hold Confirm), pause in battle, instant text
 - **Mouse control** on the map and in menus: zoom, commands beside the unit, attack by clicking an enemy, buttons on the map; **keyboard controls** with your own keys
-- **Danger zone** for enemy ranges, next unit, hidden items
+- **Danger zone** for enemy ranges, next unit, hidden items, stat help with the unit's own numbers
 - **Camera** on the right stick (turn and tilt), unit status on one button
 - **Graphics:** widescreen, higher resolution, MSAA, texture filtering, CRT filter, black instead of ornamental side borders (for OLED screens)
-- **HD textures** (any Dolphin-format pack), **sharper font**, **button icons** for
+- **HD textures** (any Dolphin-format pack), **sharp fonts and lettering**, **button icons** for
   Xbox / PlayStation / Switch, **rounder map props**
 - **HD movies** from your own Blu-ray or your own WebM files, with English subtitles
   ([how to](docs/port/HD_MOVIES.md))
-- **Battle models on the map** instead of the small map models
+- **Battle models on the map** instead of the small map models, with real shadows and light
 - **Game rules:** average or maximum level-ups, Hard mode without a Normal clear
 - **Saves:** import and export Dolphin saves, and bring over your *Path of Radiance* clear data
   (a GameCube save or a save from the Path of Radiance port)
