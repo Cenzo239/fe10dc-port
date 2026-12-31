@@ -180,7 +180,8 @@ Size copy(const Camera& c) {
 /* the ground tile by tile, kTile strips each. Asking the game for heights is slow and the ground hardly
    ever changes: kept for a while */
 constexpr int kTile = 4;
-struct Tile { std::array<float, kTile * (kTile + 1) * 2 * 3> v; uint32_t when; };
+constexpr int kStrip = (kTile + 1) * 2;   /* vertices */
+struct Tile { std::array<uint8_t, kTile * (3 + kStrip * 12)> list; uint32_t when; };   /* as a display list */
 std::map<uint32_t, Tile> gTiles;
 const Tile& tile(int x, int y, uint32_t now) {
     Tile& t = gTiles[(uint32_t)(x + 0x4000) << 16 | (uint32_t)(y + 0x4000)];
@@ -194,9 +195,16 @@ const Tile& tile(int x, int y, uint32_t now) {
             const float ix = std::clamp(px, x + .001f, x + .999f), iy = std::clamp(py, y + .001f, y + .999f);
             g[j][i][0] = px, g[j][i][1] = py, g[j][i][2] = fn_801142F0(lbl_803EC898, ix, iy) - shadowTune()[4];
         }
-    float* o = t.v.data();
-    for (int j = 0; j < kTile; j++)
-        for (int i = 0; i <= kTile; i++, o += 6) memcpy(o, g[j][i], 12), memcpy(o + 3, g[j + 1][i], 12);
+    uint8_t* o = t.list.data();
+    for (int j = 0; j < kTile; j++) {
+        *o++ = GX_TRIANGLESTRIP | GX_VTXFMT0, *o++ = 0, *o++ = kStrip;
+        for (int i = 0; i < kStrip; i++)
+            for (int k = 0; k < 3; k++) {
+                uint32_t f;
+                memcpy(&f, &g[j + (i & 1)][i >> 1][k], 4);
+                for (int s = 24; s >= 0; s -= 8) *o++ = (uint8_t)(f >> s);
+            }
+    }
     return t;
 }
 /* the tiles write the mask back blurred (8 samples). depth: only where the ground is seen */
@@ -230,14 +238,10 @@ void ground(const Camera& c, const std::vector<const Tile*>& tiles, Size s, floa
     GXSetZMode(depth ? GX_TRUE : GX_FALSE, depth ? GX_LEQUAL : GX_ALWAYS, GX_FALSE);
     GXSetColorUpdate(GX_FALSE);
     GXSetAlphaUpdate(GX_TRUE);
-    for (const Tile* t : tiles)
-        for (int j = 0; j < kTile; j++) {
-            constexpr int n = (kTile + 1) * 2;
-            const float* p = t->v.data() + j * n * 3;
-            GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT0, n);
-            for (int i = 0; i < n; i++) GXPosition3f32(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
-            GXEnd();
-        }
+    static std::vector<uint8_t> list;   /* one list: every draw of its own wakes Aurora's thread */
+    list.clear();
+    for (const Tile* t : tiles) list.insert(list.end(), t->list.begin(), t->list.end());
+    GXCallDisplayList(list.data(), (u32)list.size());
 }
 int gAlpha;   /* of the unit being drawn into the mask */
 int gState;    /* the mask's state is set, 1 with a part's own texture, 2 with the white one; -1: something else was set since */
@@ -394,6 +398,7 @@ void fe10_bm_shadows(void) {
             if (parts[0]) fn_800183F0(a);
             if (parts[1]) fn_80018434(a);
             if (parts[2]) fn_80018478(a);
+            AuroraGXPublish();
             fe10_bm_shadow_on = 0;
         }
         const int bx = (int)std::floor(s.x + lx * .8f - 2.f + .5f), by = (int)std::floor(s.y + ly * .8f - 2.f + .5f);

@@ -15,10 +15,12 @@
  #include <span>
  #include <vector>
  
-@@ -23,6 +26,53 @@
+@@ -23,8 +26,55 @@
  namespace {
  constexpr Module Log{"aurora::gx::fifo"};
  
+-u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u16 vtxCount) noexcept {
+-  u16 numIndices = 0;
 +// Written in one go, not index by index: most of what a game draws is strips
 +u16* write_strip_indices(u16* out, u32 vtxStart, u32 vtxCount) noexcept {
 +  for (u32 v = 2; v < vtxCount; ++v, out += 3) {
@@ -66,9 +68,11 @@
 +  }
 +}
 +
- u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u16 vtxCount) noexcept {
-   u16 numIndices = 0;
++u32 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u16 vtxCount) noexcept {
++  u32 numIndices = 0;
    if (prim == GX_QUADS) {
+     buf.reserve_extra((vtxCount / 4) * 6 * sizeof(u16));
+ 
 @@ -64,21 +114,10 @@
        numIndices += 3;
      }
@@ -88,7 +92,7 @@
 -      }
 -      numIndices += 3;
 -    }
-+    numIndices = static_cast<u16>((static_cast<u32>(vtxCount) - 2) * 3);
++    numIndices = (static_cast<u32>(vtxCount) - 2) * 3;
 +    const size_t at = buf.size();
 +    buf.append_zeroes(numIndices * sizeof(u16));
 +    write_strip_indices(reinterpret_cast<u16*>(buf.data() + at), vtxStart, vtxCount);
@@ -105,14 +109,15 @@
        }
        g_gxState.dirty |= DirtyImmediates;
        break;
-@@ -586,10 +626,88 @@
+@@ -585,11 +625,89 @@
+   }
  
    handle_draw_unmerged(prim, fmt, vtxCount, vertRange);
- }
++}
 +
 +void raise_forget_arrays() noexcept { sForgetArrays.fetch_add(1, std::memory_order_release); }
 +void forget_array_copies() noexcept { sArrayCopies.clear(); }
- 
++
 +// The strips that follow each other in a display list (often dozens of a few vertices each) as one draw.
 +// False: nothing was read, the first one needs draw_prim.
 +static bool draw_strips(u8 cmd, GXVtxFmt fmt, ByteReader& reader) noexcept {
@@ -183,8 +188,8 @@
 +  lastDraw->indexCount += indices;
 +  gfx::detail::increment_merged_draw_count();
 +  return true;
-+}
-+
+ }
+ 
  static void handle_draw(u8 cmd, ByteReader& reader) noexcept {
    const auto fmt = static_cast<GXVtxFmt>(cmd & CP_VAT_MASK);
    const auto prim = static_cast<GXPrimitive>(cmd & CP_OPCODE_MASK);
@@ -207,12 +212,15 @@
        g_gxState.dirty |= DirtyImmediates;
      }
    } else if (subCmd == GX_AURORA_LOAD_TEXOBJ) {
-@@ -820,6 +939,8 @@
+@@ -820,6 +939,11 @@
      if (indexCount != 0) {
        push_gx_draw(prim, fmt, vtxCount, vertRange, idxRange, indexCount);
      }
 +  } else if (subCmd == GX_AURORA_SET_REUSE_ARRAYS) {
 +    sReuseArrays = reader.read<u8>() != 0;
++  } else if (subCmd == GX_AURORA_CALL_LIST) {
++    const auto* list = reinterpret_cast<const u8*>(static_cast<uintptr_t>(reader.read<u64>()));
++    process(list, reader.read<u32>());
    } else if (subCmd == GX_AURORA_DEBUG_GROUP_PUSH) {
      auto label = reader.read_string();
      gfx::push_debug_group(std::move(label));
@@ -258,7 +266,7 @@
  #include "../../gx/readback.hpp"
  
  static void GXWriteString(const char* label) {
-@@ -153,3 +154,10 @@
+@@ -153,3 +154,24 @@
  GXBool AuroraReadbackGet(AuroraReadbackStream stream, AuroraReadbackDest* dests, u32 count) {
    return aurora::gx::readback::get(stream, dests, count);
  }
@@ -269,35 +277,59 @@
 +}
 +
 +void AuroraGXForgetArrays() { aurora::gx::fifo::raise_forget_arrays(); }
++
++void AuroraGXCallListInPlace(const void* list, u32 nbytes) {
++  if (__gx->dirtyState != 0) {
++    __GXSetDirtyState();
++  }
++  if (*reinterpret_cast<u32*>(&__gx->vNum) != 0) {
++    __GXSendFlushPrim();
++  }
++  GX_WRITE_AURORA(GX_AURORA_CALL_LIST);
++  GX_WRITE_U64(reinterpret_cast<uintptr_t>(list));
++  GX_WRITE_U32(nbytes);
++}
++
++void AuroraGXPublish() { aurora::gx::fifo::publish(); }
 --- a/include/dolphin/gx/GXAurora.h
 +++ b/include/dolphin/gx/GXAurora.h
-@@ -108,6 +108,9 @@
+@@ -108,6 +108,12 @@
   */
  #define GX_AURORA_DRAW_INDEXED 0x0041
  
 +/** See AuroraGXSetReuseArrays. Followed by a u8 boolean. */
 +#define GX_AURORA_SET_REUSE_ARRAYS 0x0043
 +
++/** See AuroraGXCallListInPlace. Followed by a u64 address and a u32 size. */
++#define GX_AURORA_CALL_LIST 0x0044
++
  /** Sets whether subsequent draws wait for pipeline compilation. Followed by a u8 boolean. */
  #define GX_AURORA_SET_DRAWS_BLOCKING 0x0042
  
-@@ -233,7 +236,20 @@
-  * Overrides the automatically scaled values set by the logical GXSetScissor.
+@@ -234,6 +240,27 @@
   */
  void GXSetScissorRender(u32 left, u32 top, u32 wd, u32 ht);
-+
+ 
 +/**
 + * While true, a vertex array that was already copied for a draw of this frame is not copied again, not even
 + * after GXInvalidateVtxCache (fe10 port: the units once more, for their shadows). The arrays must not have
 + * changed since. Written into the FIFO. Defaults to false.
 + */
 +void AuroraGXSetReuseArrays(bool reuse);
- 
++
 +/**
 + * The arrays copied so far are not to be used again: memory they were in is about to be freed. Call it after
 + * AuroraGXWaitDraws, from any thread.
 + */
 +void AuroraGXForgetArrays(void);
++
++/**
++ * GXCallDisplayList for a list that stays as it is until AuroraGXWaitDraws or AuroraGXSync: it is read where
++ * it is instead of being copied into the FIFO, and the FIFO processor is not told. Call AuroraGXPublish after
++ * the last of a series, and before anything that may wait or free memory.
++ */
++void AuroraGXCallListInPlace(const void* list, u32 nbytes);
++void AuroraGXPublish(void);
 +
  void GX2SetPolygonOffset(f32 mFrontOffset, f32 mFrontScale, f32 mBackOffset, f32 mBackScale, f32 mClamp);
  

@@ -1064,7 +1064,8 @@ void fe10_GXCallDisplayList(const void* list, u32 nbytes) {
     }
     flushArrays();
     if (fe10_bm_shadow_on) fe10_bm_shadow_state();
-    GXCallDisplayList(list, nbytes);
+    if (fe10_bm_shadow_on == 1) AuroraGXCallListInPlace(list, nbytes);   /* published after each part of the figure */
+    else GXCallDisplayList(list, nbytes);
 }
 
 /* ---- texture objects ---- */
