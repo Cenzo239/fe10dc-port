@@ -66,8 +66,14 @@ public:
 #endif
 extern Cam* lbl_804CB81C;
 struct Fl { u8 pad[0x93c]; f32 x; f32 y; u8 pad2[8]; f32 z; };
+#if TARGET_PC
+f32 fe10_zoom_own(int mode, f32 dist);
+#endif
 void fn_8012F5CC(Cam* c, int m) {
     c->mode = m = m & 3;
     c->a.z = c->v4(c->mode);
+#if TARGET_PC   /* the player's distance (port/rvl-extra/mouse.cpp) */
+    c->a.z = fe10_zoom_own(m, c->a.z);
+#endif
 }
 }

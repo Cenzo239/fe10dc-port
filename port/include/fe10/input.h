@@ -101,7 +101,8 @@ void fe10_mouse_edge(float x, float y); /* game thread: the pointer at the edge 
 int fe10_mouse_edge_on(void);           /* [input] mouse_edge */
 void fe10_mouse_edge_set(int on);
 void fe10_zoom_step(void* cam);         /* rH: the camera mode button */
-void fe10_zoom_keep(void* cam, int back);   /* rK: before and after a fight on the map */
+float fe10_zoom_own(int mode, float dist);   /* rH: the distance for one of the game's own */
+float fe10_zoom_fog(const void* fog);   /* rA: the fog of the map from further away */
 void fe10_mouse_zoom(float notches);    /* game thread: map camera, < 0 nearer */
 int fe10_mouse_map_shown(void);         /* 1 while the map cursor is there, free or choosing a target */
 /* buttons drawn over the game (hud.cpp): n of x0 y0 x1 y1, 0..1 of the picture, with ids > 0 */

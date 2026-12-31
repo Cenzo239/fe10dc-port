@@ -59,6 +59,8 @@ void fn_80062230(void* gameData, float x, float y);       /* sets the camera tar
 void* fn_8000F470(void);                                  /* map camera: +0x108 its yaw in degrees */
 void* fn_8012FCD0(void);                                  /* the map camera's control: see Cam */
 void fn_8012F58C(void* cam);                              /* its mode (0..2) from its distance */
+void* fn_8013B9A8(void);                                  /* the map */
+extern signed char lbl_804CB83A, lbl_804CB83B;            /* its fog's start and end, in tiles */
 extern uint8_t lbl_804CB820;                              /* 0: the player's camera, else a scene's */
 void* fn_800CFCB4(void* list, signed char x, signed char y); /* its entry for a tile, or null */
 }
@@ -174,6 +176,8 @@ float cursorY() { return *(float*)(lbl_803CAB38 + 0x938); }
 /* the camera while the player has it; scenes move their own */
 Cam* mapCam() { return lbl_804CB820 ? nullptr : (Cam*)fn_8012FCD0(); }
 constexpr float kNearest = 0.7f, kFurthest = 1.6f;   /* x the game's own nearest and furthest distance */
+float gZoomDist;   /* the player's last choice, and the number of the game's own distance it belongs to */
+int gZoomMode;
 /* the nearest and furthest distance of the game's camera mode button */
 void camSteps(Cam* c, float& lo, float& hi) {
     lo = 1e9f, hi = 0.f;
@@ -1194,6 +1198,7 @@ void fe10_mouse_zoom(float d) {
     if (gTrace) fprintf(stderr, "fe10: zoom %.2f -> %.2f (own steps %.2f..%.2f, frame %d)\n", c->toDist, to, lo, hi, gFrame);
     c->toDist = to;
     fn_8012F58C(c);   /* where the camera mode button goes on from */
+    gZoomDist = to, gZoomMode = c->mode;
     if (gByMouse && gMid != kMidDrag) {
         if (gAnchor.on) gAnchor.until = gFrame + 40;
         else anchor(gU, gV, 40);
@@ -1214,17 +1219,25 @@ void fe10_zoom_step(void* cam) {
     if (gTrace) fprintf(stderr, "fe10: zoom step %.2f -> %.2f (own %.2f %.2f %.2f %.2f, frame %d)\n", c->toDist, to, all[1], all[2], all[3], all[4], gFrame);
     c->toDist = to;
     fn_8012F58C(c);
+    gZoomDist = to, gZoomMode = c->mode;
 }
-/* rK fn_800D6950 / fn_800D68C0: a fight on the map keeps only the number of the game's own distance and puts that one
-   back; the player's comes back instead */
-void fe10_zoom_keep(void* cam, int back) {
-    std::lock_guard lk{gM};
-    static float dist;
-    static int mode;
-    Cam* c = (Cam*)cam;
-    if (!back) dist = c->toDist, mode = c->mode;
-    else if (dist > 0.f && mode == c->mode) c->toDist = dist;
-    if (back) dist = 0.f;
+/* rA fn_800109B8: how much further away the fog of the map begins, in world units. It is measured from the camera and
+   set up for the game's own distances: from further away the whole map would darken in it */
+float fe10_zoom_fog(const void* fog) {
+    const float* range = (const float*)fog + 1;   /* start, end */
+    const uint8_t* map = (const uint8_t*)fn_8013B9A8();
+    Cam* c = mapCam();
+    if (!map || !c) return 0.f;
+    const float tile = 5.f * *(const float*)(map + 0xD0);
+    if (range[0] != lbl_804CB83A * tile || range[1] != lbl_804CB83B * tile) return 0.f;   /* not the map's fog */
+    float lo, hi;
+    camSteps(c, lo, hi);
+    return std::max(c->dist - hi, 0.f) * tile;
+}
+/* rH fn_8012F5CC puts one of the game's own distances back by its number, all that fights on the map, the enemy phase
+   and battle saves keep of it: where the player has zoomed within that one, it is the player's again */
+float fe10_zoom_own(int mode, float dist) {
+    return gZoomDist > 0.f && gZoomMode == mode ? gZoomDist : dist;
 }
 /* the map cursor is there, free or choosing a target: the camera can be zoomed */
 int fe10_mouse_map_shown(void) { std::lock_guard lk{gM}; return gFrame - gHookFrame <= 3 && !demo(); }

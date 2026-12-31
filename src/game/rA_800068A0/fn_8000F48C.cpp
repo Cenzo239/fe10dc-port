@@ -636,6 +636,9 @@ extern void fn_80307298(u32 type, f32 startz, f32 endz, f32 nearz, f32 farz, GXC
 extern void fn_80307624(u32 enable, u16 center, GXFogAdjTable* table);   /* GXSetFogRangeAdj */
 extern void fn_803074C4(GXFogAdjTable* table, u16 width, Mtx44 proj);    /* GXInitFogAdjTable */
 
+#if TARGET_PC
+extern f32 fe10_zoom_fog(const void* fog);
+#endif
 /* GFog_Apply */
 void fn_800109B8(void) {
     GFog* f = (GFog*)lbl_804CA04C;
@@ -653,7 +656,12 @@ void fn_800109B8(void) {
             GXFogAdjTable table;
             GXColor c = {f->r, f->g, f->b, 0xFF};
             GCamera* cam = lbl_804CB080;
+#if TARGET_PC   /* a map camera further away than the game's own distances (port/rvl-extra/mouse.cpp) */
+            f32 more = fe10_zoom_fog(f);
+            fn_80307298(lbl_80378768[type], f->start + more, f->end + more, cam->near, cam->far, c);
+#else
             fn_80307298(lbl_80378768[type], f->start, f->end, cam->near, cam->far, c);
+#endif
             fn_803074C4(&table, 0x260, cam->proj);
             fn_80307624(1, 0x130, &table);
         }
