@@ -143,6 +143,12 @@ const char* fn_80110F08(Slot*);
 u16** fn_80006A0C(void*, int);
 int fn_801D09F0(void);
 void fn_800E48AC(Cmd*, f32, f32, f32);
+#if TARGET_PC   /* port/rvl-extra/forecast.cpp: the uses behind the name */
+int fe10_forecast_weapon(void* slot, int x, int y, const char* name);
+#define WEAPON(x, y, n) if (!fe10_forecast_weapon(&*fn_80030CF4(au), x, y, n)) PRS(x, y, 1, n)
+#else
+#define WEAPON(x, y, n) PRS(x, y, 1, n)
+#endif
 #define B ((BU*)lbl_803C8E80)
 #define PRN(x, y, a, s, ...) fn_800CB3A8(1.0f, 0.0f, x, y, 1, a, 0, s, __VA_ARGS__)
 #define PR3(x, y, v) fn_800CB3A8(1.0f, 0.0f, x, y, 1, 1, 0, "%3d", v)
@@ -338,7 +344,7 @@ static inline void body(Arw* o, int sh, int x, int y, int alpha, int& show, char
         fn_801BCA94();
         n1 = fn_80110F08(fn_80030CF4(au));
         n2 = fn_80110F08(fn_80030CF4(du));
-        if (fn_80030CF4(au)->data) PRS(0x22, 0x24, 1, n1);
+        if (fn_80030CF4(au)->data) WEAPON(0x22, 0x24, n1);
         if (fn_80030CF4(du)->data) PRS(0x22, 0xee, 1, n2);
         if (au->x476 > 0) AR(U, 3, 38.0f - v, 1);
         if (au->x476 < 0) AR(D, 4, 44.0f + v, 2);
@@ -420,7 +426,7 @@ static inline void body(Arw* o, int sh, int x, int y, int alpha, int& show, char
         fn_801BCA94();
         n3 = fn_80110F08(fn_80030CF4(au));
         n4 = fn_80110F08(fn_80030CF4(du));
-        if (fn_80030CF4(au)->data) PRS(0x22, 0x56, 1, n3);
+        if (fn_80030CF4(au)->data) WEAPON(0x22, 0x56, n3);
         if (fn_80030CF4(du)->data) PRS(0x22, 0x15a, 1, n4);
         if (au->x476 > 0) AR(U, 3, 88.0f - v, 5);
         if (au->x476 < 0) AR(D, 4, 94.0f + v, 6);
