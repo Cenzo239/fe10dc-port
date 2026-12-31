@@ -1,0 +1,90 @@
+diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
+index 5bf9460..92774f7 100644
+--- a/lib/dolphin/gx/GXDispList.cpp
++++ b/lib/dolphin/gx/GXDispList.cpp
+@@ -59,7 +59,7 @@ void GXCallDisplayList(const void* data, u32 nbytes) {
+ 
+   // Write display list contents to the FIFO
+   aurora::gx::fifo::write_data(data, nbytes);
+-  aurora::gx::fifo::publish();
++  aurora::gx::fifo::publish_draw();
+ }
+ 
+ }
+diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
+index 260d99b..e35aee3 100644
+--- a/lib/gx/fifo.cpp
++++ b/lib/gx/fifo.cpp
+@@ -26,9 +26,14 @@ namespace {
+ constexpr Module Log{"aurora::gx::fifo"};
+ ProcessingMode sProcessingMode = ProcessingMode::Thread;
+ constexpr uint32_t kDrawBatchSize = 1;
++// Draws and display lists that may be published before a sleeping worker is woken (fe10 port). It mostly
++// catches up between two draws and sleeps; a wake for each of thousands of draws costs both threads more
++// than the draws themselves where waking is slow (Linux: a futex call and a thread switch).
++constexpr uint32_t kDrawsPerWake = 32;
+ 
+ bool sFrameActive = false;
+ uint32_t sPendingDraws = 0;
++uint32_t sDrawsSinceWake = 0;
+ std::atomic<uint64_t> sPublished{0};
+ std::atomic<uint64_t> sProcessed{0};
+ uint64_t sStreamBase = 0;
+@@ -170,7 +175,7 @@ void write_data_grow(const void* data, uint32_t length) {
+   detail::sBufferCapacity = newCapacity;
+ }
+ 
+-void publish() noexcept {
++static void publish(uint32_t drawsPerWake) noexcept {
+   if (!sFrameActive || sProcessingMode == ProcessingMode::Drain || detail::sInDisplayList) {
+     return;
+   }
+@@ -179,14 +184,22 @@ void publish() noexcept {
+   if (target > sPublished.load(std::memory_order_relaxed)) {
+     sPendingDraws = 0;
+     sPublished.store(target, std::memory_order_release);
+-    if (sProcessingMode == ProcessingMode::Thread) {
+-      wake_worker();
+-    } else {
++    if (sProcessingMode != ProcessingMode::Thread) {
+       process_to(target, std::memory_order_relaxed);
++      return;
+     }
++    ++sDrawsSinceWake;
++  }
++  if (sDrawsSinceWake >= drawsPerWake) {
++    sDrawsSinceWake = 0;
++    wake_worker();
+   }
+ }
+ 
++void publish() noexcept { publish(1); }
++
++void publish_draw() noexcept { publish(kDrawsPerWake); }
++
+ DrawDoneCallback set_draw_done_callback(DrawDoneCallback callback) noexcept {
+   return sDrawDoneCallback.exchange(callback, std::memory_order_acq_rel);
+ }
+@@ -196,7 +209,7 @@ void finish_draw() noexcept {
+     return;
+   }
+   if (++sPendingDraws >= kDrawBatchSize) {
+-    publish();
++    publish_draw();
+   }
+ }
+ 
+diff --git a/lib/gx/fifo.hpp b/lib/gx/fifo.hpp
+index 4c1a973..8eb4524 100644
+--- a/lib/gx/fifo.hpp
++++ b/lib/gx/fifo.hpp
+@@ -96,6 +96,9 @@ void finish_draw() noexcept;
+ // Makes commands written so far available to the FIFO processor.
+ void publish() noexcept;
+ 
++// The same after a draw or display list, but wakes a sleeping worker only once in a while (fe10 port)
++void publish_draw() noexcept;
++
+ using DrawDoneCallback = void (*)();
+ DrawDoneCallback set_draw_done_callback(DrawDoneCallback callback) noexcept;
+ 
