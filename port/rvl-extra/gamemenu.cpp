@@ -965,8 +965,8 @@ void drawAndHandle(bool drawUi, bool input = true) {
     L.rowTop = titleY + gFont.lineH * u * 1.35f + 10 * u;
     float helpSc = u * 0.92f;
     float helpLines = 3;   /* three lines: the longer help texts (danger zone button, generator) fit */
-    L.helpY = L.y1 - 50 * u - helpLines * gFont.lineH * helpSc;
-    L.rowBot = L.helpY - 8 * u;
+    L.helpY = L.y1 - 52 * u - helpLines * gFont.lineH * helpSc;
+    L.rowBot = L.helpY - 6 * u;
     float labelX = L.x0 + 50 * u, valR = L.x1 - 34 * u;
     /* value column: as wide as the longest value of the page (plus the arrows) */
     const float valW = valueW(rows, L.sc, u, L.x1 - L.x0);
@@ -1142,7 +1142,7 @@ void drawAndHandle(bool drawUi, bool input = true) {
         if (r.kind == GRow::Choice || r.kind == GRow::Toggle) hs.push_back({H_CHANGE, "Change"});
         hs.push_back({H_BACK, gStack.empty() ? "Close" : "Back"});
         if (r.kind != GRow::Info) hs.push_back({H_CONFIRM, "Confirm"});
-        drawHints(dl, hs, (L.x0 + L.x1) * 0.5f, L.y1 - 44 * u, 20 * u, u * 0.9f, 12 * u, L.x1 - L.x0 - 60 * u);
+        drawHints(dl, hs, (L.x0 + L.x1) * 0.5f, L.y1 - 40 * u, 20 * u, u * 0.9f, 12 * u, L.x1 - L.x0 - 60 * u);
     }
 }
 

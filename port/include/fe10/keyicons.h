@@ -6,8 +6,9 @@
 #include <string>
 
 /* every frame. folder: the button-icons mod's Keyboard kit while the button icons are set to it,
-   else "" */
-void fe10_keyicons_frame(const std::string& folder);
+   or to a controller, else "". style: that controller's variant, "" for the keyboard; its sheets are changed
+   only where the player has bound other buttons */
+void fe10_keyicons_frame(const std::string& folder, const std::string& style);
 bool fe10_keyicons_shown(void);
 std::string fe10_keyicons_code(int action, const std::string& picture);   /* for the game's help texts */
 

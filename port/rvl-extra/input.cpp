@@ -1887,6 +1887,24 @@ std::string fe10_input_prompt(int a) {
     }
     return !button.empty() && (gMouseLeads || key.empty()) ? button : key;
 }
+/* the buttons of an action on the controller, by their names in the button-icons mod: `usual` when that is one
+   of them, else its first binding with a picture (two buttons for a pair held together); none: no button */
+std::vector<std::string> fe10_input_pad_roles(int a, const std::string& usual) {
+    std::lock_guard lk{gMtx};
+    static const PadState kAny;
+    auto it = gPads.find(gLastPad);
+    const PadState& p = it != gPads.end() ? it->second : kAny;
+    std::vector<std::string> first;
+    for (const Chord& c : gBind[a][1]) {
+        std::vector<std::string> v;
+        for (const In& in : c)
+            if (const std::string t = padPicture(in, p); !t.empty()) v.push_back(t.substr(4));
+        if (v.size() != c.size()) continue;
+        if (v.size() == 1 && v[0] == usual) return v;
+        if (first.empty()) first = v;
+    }
+    return first;
+}
 const char* fe10_input_pad_style(void) {
     std::lock_guard lk{gMtx};
     auto it = gPads.find(gLastPad);

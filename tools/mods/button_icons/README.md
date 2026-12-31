@@ -36,16 +36,16 @@ games). The icons show the labels:
 **Nintendo controllers:** the port reads the labels through SDL. On a Switch Pro Controller,
 A (right) is Confirm, B (bottom) Cancel, X (top) Wii A and Y (left) Wii B. Switch:
 F1 → Controls → "Nintendo controllers by label" (`settings.ini [input] pad_labels = label |
-position`). With `position` the bottom button is Confirm as on Xbox; the Switch icons then no
-longer match. Rebinding under "Controls" still works (the Xbox name of the pressed button is
+position`). With `position` the bottom button is Confirm as on Xbox, and the icons show B for it. Rebinding under "Controls" still works (the Xbox name of the pressed button is
 stored, so "south" for A on a Switch controller).
 
 Classic Controller (the game never shows it in the port; listed for completeness) and GameCube controller: a/b/x/y → bottom/right/left/top, L/R → LB/RB (L1/R1, L/R), ZL/ZR → LT/RT
 (L2/R2, ZL/ZR), +/− → Start/Back, Home → Guide, sticks → left/right stick; GameCube L/R →
 LT/RT, Z → RB, Start → Start, C-Stick → right stick.
 
-If you change the bindings in the mod menu you still see the default icons (the icons are
-fixed textures).
+If you change a button in the mod menu, the help bars show the button you chose (keyicons.cpp puts its
+picture over the default one). Only the pictures of the GameCube controls overview, the d-pad and the
+sticks stay as they are.
 
 ## Which textures
 

@@ -227,7 +227,8 @@ two sets in settings.ini, or switches the camera keys off. The controller defaul
   are bound now, mouse buttons for Confirm and Back while the mouse is used. The mod only brings a kit
   (`Keyboard/`: pictures of the keys, the two icon sheets without their buttons, `cells.tsv`); the
   finished sheets go to Aurora as replacements. A mod built before version 2 has no kit: the Xbox
-  icons stay. `FE10_TRACE_MENU=1`: "fe10-keys: ...".
+  icons stay. `FE10_TRACE_MENU=1`: "fe10-keys: ...". A controller's set is a finished sheet of the default buttons; where the
+  player has bound others, their pictures replace the cells of the game's controller (`padContent`).
 - Runs with `FE10_BOT`, `FE10_SHOT` or `FE10_OFFSCREEN` have neither, unless `FE10_HUD=1`. Trace:
   `FE10_TRACE_MOUSE=1` ("fe10-unit: ...").
 
