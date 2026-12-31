@@ -16,6 +16,10 @@ extern "C" void fn_800531D8(void) {
 extern "C" void fn_80053298(void* p) {
     u8 a = lbl_803CA870.b0c;
     if (a != 0x25 && a != 0x2e) {
+#if TARGET_PC   /* a command chosen on the map: this menu is not seen (port/rvl-extra/unitmenu.cpp) */
+        extern int fe10_unit_auto(void);
+        if (!fe10_unit_auto())
+#endif
         fn_80253EE4(lbl_80361B8C + 0x9a, 0.0f);
         fn_80044E3C(p);
     }

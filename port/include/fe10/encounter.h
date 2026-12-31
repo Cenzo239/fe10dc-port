@@ -19,6 +19,7 @@ int fe10_encounter_keep(void);                   /* frame boundary: does the nex
 void fe10_encounter_click(int pause);            /* the mouse: 0 faster until clicked again, 1 pause */
 float fe10_encounter_factor(void);               /* clock factor asked for, 1 = none */
 int fe10_talk_running(void);                     /* gameplay.cpp: a conversation is on screen */
+int fe10_enemy_phase(void);                      /* gameplay.cpp: another army moves on the map */
 #ifdef __cplusplus
 }
 #include "fe10/gamemenu.h"

@@ -107,7 +107,8 @@ p->h = MenuH(m, p->n);
         extern void fe10_forecast_menu(void* menu);   /* the weapon menu: port/rvl-extra/forecast.cpp */
         fe10_forecast_menu(p);
         extern int fe10_forecast_skips(void* menu);
-        if (m->v74() && !fe10_forecast_skips(p)) fn_80253EE4(m->v74(), 0.0f);
+        extern int fe10_menu_skips(void* menu);
+        if (m->v74() && !fe10_forecast_skips(p) && !fe10_menu_skips(p)) fn_80253EE4(m->v74(), 0.0f);
     }
 #endif
 #if TARGET_PC   /* FE10_BOT (port/rvl-extra/bot.cpp) reads the entries of the menu just opened */

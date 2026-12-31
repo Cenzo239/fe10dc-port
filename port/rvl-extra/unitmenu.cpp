@@ -421,7 +421,7 @@ void fe10_menu_opened(void* menu) {
             if (it[0x3A] == gAuto && it[0x39] != 2) m[0xA6] = m[0xA7] = (uint8_t)i, gAct = 1;
         }
         gAuto = -1;
-        if (!gAct) gDirect = false, gTargetX = -1;
+        if (!gAct) gDirect = false, gTargetX = -1, fe10ui::sound("SFX_SYS_WINDOW_OPEN1");   /* it is seen after all */
     } else {
         gTargetX = -1;
         const uint8_t* u = unitNow();
@@ -439,6 +439,11 @@ void fe10_menu_drawn(void* menu) {
     if (allowed()) gWindowAt = gNow;
     if (ours(menu) && gBeside && gPlaced) placeMenu(false);
 }
+
+/* the unit's menu that opens now chooses by itself */
+int fe10_unit_auto(void) { return allowed() && gAuto >= 0; }
+/* this menu chooses by itself and is not seen */
+int fe10_menu_skips(void* menu) { return menu == gMapMenu || (ours(menu) && gAct == 1); }
 
 int fe10_menu_auto(void* menu) {
     uint8_t* m = (uint8_t*)menu;

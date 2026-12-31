@@ -215,7 +215,7 @@ void beginPanel(const char* title, bool wholeWindow) {
         ImGui::Begin("##modbuild", nullptr, fl);
     }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(36 * s, 28 * s));
-    ImGui::BeginChild("panel", size, ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+    ImGui::BeginChild("panel", size, ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar);
     ImGui::PopStyleVar();
     ImGui::PushFont(gFonts[Title]);
     ImGui::TextUnformatted(title);
@@ -317,7 +317,7 @@ bool button(const char* label, ButtonKind kind) {
         ImGui::RenderCheckMark(ImGui::GetWindowDrawList(), ImVec2(a.x + st.FramePadding.x, (a.y + b.y - tick) * 0.5f),
                                ImGui::GetColorU32(kWhite), tick);
     }
-    if (kind == Primary) ImGui::SetItemDefaultFocus();
+    if (kind == Primary && !(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled)) ImGui::SetItemDefaultFocus();
     ImGui::PopStyleColor(5);
     return hit;
 }

@@ -49,6 +49,8 @@ int fe10_unit_move_tick(void* proc);          /* rC2 fn_80052FC8, every frame of
 void* fe10_unit_switch(void);                 /* rC2 fn_80052B64: a unit to select next, or null */
 void fe10_menu_opened(void* menu);            /* rK fn_800D5448 */
 void fe10_menu_drawn(void* menu);             /* rK fn_800D45A8, before it is drawn */
+int fe10_unit_auto(void);                     /* rC2 fn_80053298: the menu about to open does so, without a sound */
+int fe10_menu_skips(void* menu);              /* rK fn_800D5448: it acts by itself, without a sound */
 int fe10_menu_auto(void* menu);               /* rK fn_800D4FAC: 1 choose the entry the cursor is on, 2 go back */
 void* fe10_unit_target(void* list, void* first); /* rK fn_800D042C: the entry the target choice starts on */
 int fe10_unit_command(int x, int y, int tx, int ty, int enemy);   /* the menu entry that works on (tx, ty) for the selected unit on (x, y): Attack, or one for things; -1 none */

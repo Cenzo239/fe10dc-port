@@ -165,6 +165,10 @@ void fn_8017A188(Panel* p) {
         fn_8007E174(0, 0x13);
         fn_8007E164();
         f32 sc = 0.75f;
+#if TARGET_PC   /* a help line (the unit lists): the port's buttons too, hud.cpp */
+        extern const char* fe10_hud_help(const char*, const char**, f32*, int);
+        txt = fe10_hud_help(txt, 0, &sc, 0x250);
+#endif
         int tw = fn_800CA3DC(sc, txt, -1);
         int th = fn_800CA7A4(sc, txt, -1);
 #if TARGET_PC   /* the text is the format: a '%s' in it read a stray register on the Wii; print it as is */

@@ -52,6 +52,9 @@ bool allowed() {
     return on;
 }
 
+/* the mod menu or a page like it has the input */
+bool covered() { return fe10_mods_menu_open() || fe10_rewind_overlay_open() || fe10_checkpoint_overlay_open(); }
+
 float inner(const Button& b, float x, float y, bool draw) {
     const float x0 = x;
     if (b.action >= 0)
@@ -178,11 +181,11 @@ void map() {
 /* one of them as help text: its button and what it does, gold while that is on; "" when nothing is bound to it */
 std::string hint(int action, int with, const char* label, bool on = false) {
     const std::vector<GKey> k = fe10_input_hint(action, with);
-    if (k.empty() || k[0].text == "-") return "";
+    if (k.empty() || (k[0].text == "-" && k[0].picture.empty())) return "";   /* Minus of a Switch pad is "-" too */
     const bool pad = !fe10_input_by_key();
     if (pad && k[0].shape == GKey::Cap) return "";   /* only a key does it */
     std::string t = fe10_keyicons_code(action, k[0].picture);
-    if (t.empty()) t = (with >= 0 && !pad && k.size() > 1 ? k[0].text + " " + k[1].text : with >= 0 ? k[0].text : fe10_input_name(action)) + " ";
+    if (t.empty()) t = " [" + (with >= 0 && !pad && k.size() > 1 ? k[0].text + " " + k[1].text : with >= 0 ? k[0].text : fe10_input_name(action)) + "] ";
     return t + (on ? std::string("#C01#RFF#GDC#B5A") + label + "#c" : label);
 }
 void add(std::string& t, const std::string& h) {
@@ -199,6 +202,7 @@ extern "C" const char* fe10_hud_help(const char* s, const char** second, float* 
     static std::string one, two;
     if (!s || !*s || !strstr(s, "#P")) return s;
     if (!allowed()) return s;
+    if (covered()) return "";
     one = s, two.clear();
     const bool free = fe10_mouse_map_free() && !fe10_unitmenu_moving();
     std::string& t = second && free ? two : one;
@@ -217,17 +221,19 @@ extern "C" const char* fe10_hud_help(const char* s, const char** second, float* 
 }
 
 namespace {
-/* a fight: speed and pause, with the mouse also Skip, with a controller the port's other buttons */
+/* a fight: speed, pause and skip, with a controller also the port's other buttons; the other armies' phases,
+   where the game has no help line: skip and those */
 void battle(bool mouse) {
-    if (!fe10_encounter_on() || !fe10_setting_bool("speed.display", 1)) return;
+    const bool fight = fe10_encounter_on(), others = !fight && fe10_enemy_phase() && fe10_mouse_map_seen() && !fe10_talk_running();
+    if ((!fight && !others) || !fe10_setting_bool("speed.display", 1)) return;
     const float f = (float)atof(fe10_setting("speed.hold", "3"));
     const bool fast = fe10_encounter_fast(), paused = fe10_encounter_paused(), pad = !fe10_input_by_key(), all = mouse || pad;
     std::vector<Button> v;
     char t[24];
     snprintf(t, sizeof t, "Speed %gx", fast ? f : 1.f);
-    if (f > 1.f && (all || fast)) v.push_back({kSpeed, t, all ? FE10_ACT_CONFIRM : -1, fast});
-    if (all ? fe10_setting_bool("speed.pause", 1) != 0 : paused) v.push_back({kPause, !all ? "Paused" : paused ? "Resume" : "Pause", all ? fe10_encounter_pause_action() : -1, paused});
-    if (mouse) v.push_back({kSkip, "Skip", FE10_ACT_PLUS});
+    if (fight && f > 1.f && (all || fast)) v.push_back({kSpeed, t, all ? FE10_ACT_CONFIRM : -1, fast});
+    if (fight && (all ? fe10_setting_bool("speed.pause", 1) != 0 : paused)) v.push_back({kPause, !all ? "Paused" : paused ? "Resume" : "Pause", all ? fe10_encounter_pause_action() : -1, paused});
+    if (all) v.push_back({kSkip, "Skip", FE10_ACT_PLUS});
     if (pad) v.push_back({kTurbo, "Turbo", FE10_ACT_TURBO, fe10_input_turbo() != 0}), v.push_back({kMods, "Mod Menu", FE10_ACT_MENU});
     switch (row(v, width() - kEdge, kH - kEdge - kPlate)) {
     case kSpeed: fe10_encounter_click(0); sound("SFX_SYS_SELECT1"); break;
@@ -245,8 +251,9 @@ bool fe10_hud_zone(int id, float x0, float y0, float x1, float y1) {
 }
 
 /* the game's help bars (fn_801C6D9C, fn_801D5BB0) stay away while buttons, which show the same keys, stand
-   in their place */
+   in their place, and under the mod menu and the pages like it: none of their buttons works there */
 extern "C" int fe10_hud_no_help(void) {
+    if (allowed() && covered()) return 1;
     return fe10_input_by_key() && gFrame - gRowAt <= 3;
 }
 

@@ -415,6 +415,7 @@ void fe10_talk_end(void) {
 int fe10_talk_autoskip(void) { return cfg().skipRead && gTalkWasRead; }
 
 int fe10_talk_running(void) { return gTalkHash != 0; }
+int fe10_enemy_phase(void) { return gEnemyPhase; }
 void fe10_text_char(void) { gPageChars++; }
 /* fn_80151AA0 ([A] button wait): the wait proc's timeout (0 = wait for the button) */
 int fe10_text_auto_wait(int timeout) {

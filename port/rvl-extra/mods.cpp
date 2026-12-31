@@ -1310,8 +1310,8 @@ void fe10_rows_mods(GRows& r) {
     }, "Looks for new or removed mods in the mods folder."));
     r.push_back(grow_choice("Danger zone colour", "map.danger_color", {"yellow", "green", "pink", "white", "original"},
                             {"Yellow", "Green", "Pink", "White", "Orange"},
-                            "The danger zone, every tile an enemy can attack on its next turn, is switched on the map with " +
-                                dangerButton() + ". Enemies you mark one by one stay orange, on top of it."));
+                            "Where enemies can attack next turn, switched on the map with " +
+                                dangerButton() + ". Single marked enemies stay orange."));
 }
 
 void fe10_rows_tempo(GRows& r) {

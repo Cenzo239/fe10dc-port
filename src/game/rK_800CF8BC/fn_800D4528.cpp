@@ -306,7 +306,7 @@ void fn_800D4FAC(MenuProc* p) {
             lbl_804CB728 = r;
         }
 #if TARGET_PC
-        if (weapon) r &= ~(4 | 8);   /* nobody pressed anything there: no sound of choosing or going back */
+        if (chosen) r &= ~(4 | 8);   /* nobody pressed anything there: no sound of choosing or going back */
 #endif
     }
     if (r & 4) {
