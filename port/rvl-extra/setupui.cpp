@@ -194,7 +194,15 @@ void keys(bool on) {
 }
 bool backKey() { return ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false); }
 
+/* another page in the same window ("Working..." to "Ready"): its main button is the chosen one too. ImGui does
+   that by itself only for a window that has just appeared, and Return and A press nothing before an arrow key */
+static bool gNewPage;
+
 void beginPanel(const char* title, bool wholeWindow) {
+    static std::string last;
+    static int seen = -2;
+    if (last != title || ImGui::GetFrameCount() - seen > 1) gNewPage = true, last = title;
+    seen = ImGui::GetFrameCount();
     const float s = scale();
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
     const ImGuiWindowFlags fl = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
@@ -317,7 +325,11 @@ bool button(const char* label, ButtonKind kind) {
         ImGui::RenderCheckMark(ImGui::GetWindowDrawList(), ImVec2(a.x + st.FramePadding.x, (a.y + b.y - tick) * 0.5f),
                                ImGui::GetColorU32(kWhite), tick);
     }
-    if (kind == Primary && !(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled)) ImGui::SetItemDefaultFocus();
+    if (kind == Primary && gNewPage && !(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled)) {
+        gNewPage = false;
+        ImGui::FocusItem();
+        ImGui::SetNavCursorVisible(true);
+    }
     ImGui::PopStyleColor(5);
     return hit;
 }
