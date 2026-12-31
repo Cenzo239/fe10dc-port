@@ -217,7 +217,7 @@ extern "C" const char* fe10_hud_help(const char* s, const char** second, float* 
     one = s, two.clear();
     const bool free = fe10_mouse_map_free() && !fe10_unitmenu_moving();
     std::string& t = second && free ? two : one;
-    if (free) noMapMenu(one);
+    if (second) noMapMenu(one);   /* also while a unit is being moved */
     if (free) add(t, hint(FE10_ACT_WII_B, -1, "Danger Zone", fe10_setting_bool("map.danger_zone", 0) != 0));
     if (fe10_mouse_map_seen()) add(t, hint(FE10_ACT_CAM_MODE, -1, "Zoom"));   /* also behind menus and while a target is chosen */
     if (free && !fe10_proc_running(kPreparations) && fe10_rewind_enabled() && fe10_rewind_count() > 1) add(t, hint(FE10_ACT_REWIND, -1, "Rewind"));
