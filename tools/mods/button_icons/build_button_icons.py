@@ -70,6 +70,7 @@ STYLES = ("Xbox", "PlayStation", "Switch")
 KEYBOARD = "Keyboard"
 SHOULDERS = ("lb", "rb", "lt", "rt")
 SHEETS = (("window/icon.cms", 24), ("window/icon_wide.cms", 18))   # cell width: normal, for 16:9
+SPARE = ((2, 5), (2, 7))   # row, column: the second halves of the Classic L and R, whose buttons take one cell here
 KENNEY_SET = {"Xbox": "Xbox Series", "PlayStation": "PlayStation Series", "Switch": "Nintendo Switch"}
 
 
@@ -174,6 +175,11 @@ def save_levels(im, path):
     im.convert("RGBa").resize((im.width // 2, im.height // 2), Image.BOX).convert("RGBA").save(path + "_mip1.png", optimize=True)
 
 
+def clear_spare(im, cw, scale):
+    for row, col in SPARE:
+        im.paste((0, 0, 0, 0), (col * cw * scale, row * CELL * scale, (col + 1) * cw * scale, (row + 1) * CELL * scale))
+
+
 def load_base(src_dir, hd_dir, png, w, h, scale):
     hd = os.path.join(hd_dir, png) if hd_dir else None
     if hd and os.path.exists(hd):
@@ -244,6 +250,7 @@ def main():
                     x0, y0, bw, bh = (v * KIT for v in (m["col"] * cw, m["row"] * CELL, m["span"] * cw, CELL))
                     im.paste(Image.new("RGBA", (bw, bh), (0, 0, 0, 0)), (x0, y0))
                     f.write("%d\t%d\t%d\t%d\t%d\t%s\n" % (x0, y0, bw, bh, m["span"] * CELL * KIT, m["role"]))
+                clear_spare(im, cw, KIT)
                 im.save(os.path.join(kit, name), optimize=True)
                 print(f"{KEYBOARD}: kit of {r['key']}.png (base {kind})")
 
@@ -286,6 +293,7 @@ def main():
                     g = g.resize((bw, bh), Image.LANCZOS)
                 im.paste(Image.new("RGBA", (bw, bh), (0, 0, 0, 0)), (x0, y0))
                 im.alpha_composite(g, (x0, y0))
+            clear_spare(im, cw, SCALE)
             save_levels(im, os.path.join(tex, r["key"]))
             print(f"{style}: {source}[0] -> {r['key']}.png (base {kind})")
             if source == "window/icon.cms":
