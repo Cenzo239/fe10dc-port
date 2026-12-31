@@ -110,14 +110,12 @@ def face(p, style, role):
 
 
 def shoulder(p, style, role):
-    """bumpers are flat, triggers tall; the outer corner is the round one"""
+    """one cell wide like a round button, and lower than one, so that they do not outweigh the others in a help
+    bar; the outer corner is the round one, a trigger's more than a bumper's"""
     left, trigger = role[0] == "l", role[1] == "t"
-    big, y0 = (22, 10) if trigger else (15, 17)
-    inner = 9 if trigger else 6
-    p.body(box(2, y0, 62, 49, (big, inner, 6, 7) if left else (inner, big, 7, 6)), SHELL)
-    # the build makes both equally high in their cells: a trigger's letters are drawn larger and in its middle,
-    # so that LT stands beside LB in a help bar in the same size and on the same line
-    p.text(SHOULDER[style][role], 22 if trigger else 18.5, WHITE, 32.5 if left else 31.5, 30.2 if trigger else 33.5)
+    big = 20 if trigger else 12
+    p.body(box(2, 11, 62, 53, (big, 7, 6, 8) if left else (7, big, 8, 6)), SHELL)
+    p.text(SHOULDER[style][role], 24, WHITE, 32.8 if left else 31.2, 32.6)
 
 
 def stick(p, style, role):
