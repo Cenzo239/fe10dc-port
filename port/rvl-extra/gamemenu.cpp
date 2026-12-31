@@ -1466,7 +1466,7 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
     return res;
 }
 
-void fe10_gamemenu_message(const std::string& text_, int frames, bool warn) {
+void fe10_gamemenu_message(const std::string& text_, int frames, bool warn, bool low) {
     if (!popupArt()) return;
     PicBox pb = picBox();
     float u = pb.u;
@@ -1475,7 +1475,7 @@ void fe10_gamemenu_message(const std::string& text_, int frames, bool warn) {
     float tw = textW(g, sc);
     if (const float room = pb.w - 101 * u; tw > room) sc *= std::max(0.7f, room / tw * 0.99f), tw = textW(g, sc);   /* smaller before it is cut */
     float wU = std::min(tw / u + 90.f, pb.w / u - 30.f), hU = 22 + 24 + gFont.lineH * 0.95f + 14;
-    float x0 = pb.ox + (pb.w - wU * u) * 0.5f, y0 = pb.oy + 40 * u;
+    float x0 = pb.ox + (pb.w - wU * u) * 0.5f, y0 = low ? pb.oy + pb.h - (hU + 24) * u : pb.oy + 40 * u;
     float a = std::min(1.f, std::min((frames + 1) / 6.f, 1.f));
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     frame(dl, x0, y0, x0 + wU * u, y0 + hU * u, u);

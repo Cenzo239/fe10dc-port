@@ -77,7 +77,7 @@ the same as before, except that VSync is on by default; nothing in a player's se
 | Page | Rows |
 |---|---|
 | Graphics | Internal resolution, Aspect ratio, Side pattern (`graphics.black_borders`, turned round), CRT filter, Anti-aliasing, Texture filter, Unit shadows, Unit lighting, VSync, Start in fullscreen |
-| Textures | Style (HD / Original, "Custom" while mixed; the same as F2), Customize..., Unit settings..., Mod folder..., Rebuild (only when outdated), Generate / Regenerate HD Pack... |
+| Textures | Style ("Custom" while mixed; F2 goes to the original and back), Customize..., Unit settings..., Mod folder..., Rebuild (only when outdated), Generate / Regenerate HD Pack... |
 | Textures > Customize | Maps, Battle arenas, Units on the map (`map.battle_models_on_map`), Menus and windows, Menu pointer with Size (`ui.pointer_size`, 60 to 200 %), Mouse pointer (HD, Original, Computer) with Size, Map cursor, Fonts, Text graphics, Button icons with Button set, Items and weapons, Portraits, Illustrations, Characters and effects ([MODS.md](MODS.md), "Texture areas") |
 | Textures > Unit settings | Size, Weapons (`map.battle_models_show_weapons`), Dark outline, Map motions, Generate / Regenerate Battle Models |
 | Mods | one row per mod, the movies' language and subtitles, Import HD Movies, Show Mod Folder, Rescan Mod Folder |
@@ -97,12 +97,18 @@ HD pack too). Units on the map (`battle-models`, and with it `refined-props`, wh
 Remastered or Original. Fonts and Text graphics (`sharp-font`) and Button icons (`button-icons`) have all three;
 the default is Remastered, which leaves a pack's own pictures out; Mods takes those, and Remastered for what is
 missing. The other rows are Mods or Original. **Style**: Remastered, Remastered + Mods (default), Mods + Remastered,
-Original; without a pack only Remastered and Original, and the rows that need one are grey. The texture key goes to
+Original; without a pack only Remastered and Original, and the rows that need one are grey. It switches every row of Customize that
+has a style, Units on the map, Button icons and the Mouse pointer (unless Computer) too; sizes and Button set stay. The texture key goes to
 Original and back to the style before (Custom: `textures.flip_custom`). A start with Fonts on Original loads the game's
 own font files; the sharp font then needs a restart to come back.
 Keys: `textures.fonts`, `textures.labels` = `hd` (Remastered) / `mods` / `original`; `textures.buttons` = `made` /
 `mods` beside `mods.button-icons`; `textures.font_files` = `made` / `game` (read at the start, `dvd_rvl.cpp`). A pack
 with `textures/fonts` replaces the sharp font as a whole, because its sheets fit only the game's own font files.
+
+**Restart note.** After a change that is only read at the start (16:9, anti-aliasing, texture filter, units on the map
+and their settings, font files, mods with game files) a window says so for a few seconds, also after Style and the
+texture key; not when the change goes back to what is running (`restartState`, mods.cpp: a new setting of that kind
+belongs there).
 
 Not as in the Path of Radiance port: no remastered maps, arenas and portraits yet, no On / Off for the danger zone (its
 button on the map does that), no Weapon ranks row, no

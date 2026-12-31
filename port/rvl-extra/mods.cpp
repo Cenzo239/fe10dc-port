@@ -74,6 +74,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#include <map>
 #include <set>
 #include <string>
 #include <sys/stat.h>
@@ -517,6 +518,18 @@ void apply() {
 }
 
 /* everything at once. MADE_MODS: ours, the packs for the rest (the default); MODS_MADE: the packs first */
+bool havePack();
+bool haveUnits() { return findMod(kBattleModels) || findMod(kProps); }
+/* "Units on the map": the battle models and the rounder map objects */
+bool unitsOn() {
+    const Mod* p = findMod(kProps);
+    return findMod(kBattleModels) ? fe10_setting_bool("map.battle_models_on_map", 1) != 0 : p && modOn(*p);
+}
+void setUnits(bool on) {
+    if (on && findMod(kBattleModels)) fe10_setting_set((std::string("mods.") + kBattleModels).c_str(), "on");
+    if (findMod(kProps)) fe10_setting_set((std::string("mods.") + kProps).c_str(), on ? "on" : "off");
+    fe10_setting_set("map.battle_models_on_map", on ? "on" : "off");
+}
 enum { STYLE_MADE, STYLE_MADE_MODS, STYLE_MODS_MADE, STYLE_ORIGINAL, STYLE_CUSTOM };
 void setStyle(int s) {
     const char *packs = s == STYLE_MADE_MODS || s == STYLE_MODS_MADE ? "hd" : "original",
@@ -527,12 +540,18 @@ void setStyle(int s) {
     if (s != STYLE_ORIGINAL) {
         fe10_setting_set("textures.font_files", "made");
         if (findMod(kSharpFont)) fe10_setting_set((std::string("mods.") + kSharpFont).c_str(), "on");
-        if (buttonSrc() != SRC_ORIGINAL) fe10_setting_set("textures.buttons", s == STYLE_MODS_MADE ? "mods" : "made");
     }
+    if (haveUnits()) setUnits(s != STYLE_ORIGINAL);
+    if (findMod(kButtonIcons)) {
+        fe10_setting_set((std::string("mods.") + kButtonIcons).c_str(), s == STYLE_ORIGINAL ? "off" : "on");
+        fe10_setting_set("textures.buttons", s == STYLE_MODS_MADE ? "mods" : "made");
+    }
+    if (const int p = *packs == 'h' ? FE10_POINTER_HD : FE10_POINTER_ORIGINAL; havePack() && fe10_pointer_mode() != FE10_POINTER_SYSTEM && fe10_pointer_mode() != p)
+        fe10_pointer_set(p);
     static const char* kNames[] = {"remastered", "remastered + mods", "mods + remastered", "original"};
     fprintf(stderr, "fe10: textures -> %s\n", kNames[s]);
 }
-int style() {
+int textureStyle() {
     const unsigned all = (1u << kLabelArea) - 1, packs = areaMask() & all;
     auto value = [](const char* key) {
         const char* v = fe10_setting(key, "hd");
@@ -544,18 +563,38 @@ int style() {
     if (!packs) return f == 0 ? STYLE_MADE : f == 2 ? STYLE_ORIGINAL : STYLE_CUSTOM;
     return f == 0 ? STYLE_MADE_MODS : f == 1 ? STYLE_MODS_MADE : STYLE_CUSTOM;
 }
-/* what a "Custom" style is made of, for the way back: "fonts=hd,maps=original,..." */
+/* with the rows that are no textures: units, button icons, mouse pointer (not the computer's) */
+int style() {
+    const int s = textureStyle();
+    if (s == STYLE_CUSTOM) return s;
+    if (haveUnits() && unitsOn() == (s == STYLE_ORIGINAL)) return STYLE_CUSTOM;
+    if (findMod(kButtonIcons) && buttonSrc() != (s == STYLE_ORIGINAL ? SRC_ORIGINAL : s == STYLE_MODS_MADE ? SRC_MODS : SRC_MADE)) return STYLE_CUSTOM;
+    if (const int p = fe10_pointer_mode(); havePack() && p != FE10_POINTER_SYSTEM &&
+        p != (s == STYLE_MADE_MODS || s == STYLE_MODS_MADE ? FE10_POINTER_HD : FE10_POINTER_ORIGINAL)) return STYLE_CUSTOM;
+    return s;
+}
+/* what a "Custom" style is made of, for the way back: "textures.fonts=hd,map....=on,..." */
 std::string customState() {
-    std::string s = "movies=" + std::string(fe10_setting("textures.movies", "hd"));
-    auto add = [&](const char* key, const char* v) { s += std::string(",") + key + "=" + v; };
-    for (int c = 0; c < kNumCats; c++) add(kCats[c], fe10_setting((std::string("textures.") + kCats[c]).c_str(), "hd"));
-    for (int a = 0; a < kNumParts; a++) add(kAreas[a].name, areaOn(a) ? "hd" : "original");
+    std::string s = "textures.movies=" + std::string(fe10_setting("textures.movies", "hd"));
+    auto add = [&](const std::string& key, const char* v) { s += "," + key + "=" + v; };
+    for (int c = 0; c < kNumCats; c++) add(std::string("textures.") + kCats[c], fe10_setting((std::string("textures.") + kCats[c]).c_str(), "hd"));
+    for (int a = 0; a < kNumParts; a++) add(std::string("textures.") + kAreas[a].name, areaOn(a) ? "hd" : "original");
+    add("textures.font_files", fe10_setting("textures.font_files", "made"));
+    add("textures.buttons", fe10_setting("textures.buttons", "made"));
+    for (const char* id : {kSharpFont, kButtonIcons, kProps, kBattleModels})
+        if (const Mod* m = findMod(id)) add(std::string("mods.") + id, modOn(*m) ? "on" : "off");
+    if (haveUnits()) add("map.battle_models_on_map", fe10_setting_bool("map.battle_models_on_map", 1) ? "on" : "off");
+    if (const int p = fe10_pointer_mode(); p != FE10_POINTER_SYSTEM) add("input.pointer", p == FE10_POINTER_HD ? "gauntlet" : "original");
     return s;
 }
 void setCustom(const std::string& s) {
     for (size_t a = 0; a < s.size();) {
         const size_t b = std::min(s.find(',', a), s.size()), e = s.find('=', a);
-        if (e < b) fe10_setting_set(("textures." + s.substr(a, e - a)).c_str(), s.substr(e + 1, b - e - 1).c_str());
+        if (e < b) {
+            const std::string key = s.substr(a, e - a), v = s.substr(e + 1, b - e - 1);
+            if (key != "input.pointer") fe10_setting_set(key.c_str(), v.c_str());
+            else if (fe10_pointer_mode() != FE10_POINTER_SYSTEM) fe10_pointer_set(v == "original" ? FE10_POINTER_ORIGINAL : FE10_POINTER_HD);
+        }
         a = b + 1;
     }
     fprintf(stderr, "fe10: textures -> custom\n");
@@ -563,7 +602,7 @@ void setCustom(const std::string& s) {
 /* F2: to the original and back to what was there */
 void flipAll() {
     const int now = style();
-    if (now == STYLE_ORIGINAL) {
+    if (textureStyle() == STYLE_ORIGINAL) {   /* whatever the units are */
         const int back = fe10_setting_int("textures.flip_back", STYLE_MADE_MODS);
         const std::string own = fe10_setting("textures.flip_custom", "");
         if (back == STYLE_CUSTOM && !own.empty()) return setCustom(own);
@@ -1092,6 +1131,8 @@ static void logWindowSize(void) {
             (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) ? "fullscreen" : "window", SDL_GetCurrentVideoDriver());
 }
 
+static void restartCheck(void);
+static void restartNote(bool ui);
 void fe10_mods_frame(void) {
     fe10_watchdog_tick();
     logWindowSize();
@@ -1169,7 +1210,8 @@ void fe10_mods_frame(void) {
     if (ui) turboBadge();
     if (ui) crashBadge();
     if (ui) fe10_touch_draw();   /* touch overlay (touch.cpp), above the game and the menu */
-    if (gDirty.exchange(false)) apply();
+    if (gDirty.exchange(false)) apply(), restartCheck();
+    restartNote(ui);
 }
 int fe10_mods_menu_open(void) { return gMenu.load() || fe10_modbuild_open(); }
 void fe10_mods_menu_toggle(void) { gMenu = !gMenu.load(); }
@@ -1334,7 +1376,7 @@ void fe10_rows_textures(GRows& r) {
     s.kind = GRow::Choice;
     s.label = "Style";
     /* without a pack (or without anything of ours) two names say it all */
-    const bool made = findMod(kSharpFont) != nullptr, packs = havePack();
+    const bool made = findMod(kSharpFont) || findMod(kButtonIcons) || haveUnits(), packs = havePack();
     std::vector<int> v;
     if (made && packs) s.names = {"Remastered", "Remastered + Mods", "Mods + Remastered", "Original"}, v = {STYLE_MADE, STYLE_MADE_MODS, STYLE_MODS_MADE, STYLE_ORIGINAL};
     else s.names = {made ? "Remastered" : "Mods", "Original"}, v = {STYLE_MADE_MODS, STYLE_ORIGINAL};
@@ -1349,7 +1391,7 @@ void fe10_rows_textures(GRows& r) {
         fe10_settings_save();
         gDirty = true;
     };
-    s.help = std::string("Textures, fonts and movies at once. ") +
+    s.help = std::string("Everything at once: units, textures, fonts, movies. ") +
              (made && packs ? "Remastered: made from your game. Mods: from your mod folder. The first one goes before the other. Key: "
               : made ? "Remastered: made from your game. Key: " : "Mods: from your mod folder. Key: ") +
              fe10_input_bind_text(FE10_ACT_TEXFLIP, 0) + ".";
@@ -1374,6 +1416,51 @@ static bool havePackFonts() {
     for (const Mod& m : gMods)
         if (!ownMod(m) && modOn(m) && !m.catDir[kFonts].empty()) return true;
     return false;
+}
+/* ---- "Restart the game ...": a change that is only read at the start ----
+   What the running game was started with, next to what the settings say now. Looked at after every change
+   (menu, Style, texture key); the note comes only when the change differs from the start. */
+static std::map<std::string, std::string> restartState(void) {
+    std::map<std::string, std::string> s;
+    s["aspect"] = fe10_aspect_setting() == FE10_ASPECT_16_9 ? "wide" : "";   /* 4:3 and stretch switch live */
+    s["msaa"] = fe10_setting_int("graphics.msaa", 4) >= 4 ? "4" : "1";
+    s["anisotropy"] = std::to_string(fe10_setting_int("graphics.anisotropy", 16));
+    const Mod* bm = findMod(kBattleModels);
+    if (bm && fe10_setting_bool("map.battle_models_on_map", 1)) {
+        s["units"] = "on";
+        s["scale"] = fe10_setting("map.battle_models_scale", "1.8");
+        s["weapons"] = fe10_setting_bool("map.battle_models_show_weapons", 1) ? "on" : "off";
+        s["motions"] = !strcmp(fe10_setting("map.battle_models_motions", "map"), "battle") || !modOn(*bm) ? "battle" : "map";
+    }
+    /* the font files (dvd_rvl.cpp applyOverlay) */
+    if (madeFonts() && strcmp(fe10_setting("textures.fonts", "hd"), "original") && (strcmp(fe10_setting("textures.fonts", "hd"), "mods") || !havePackFonts()))
+        s["fonts"] = "made";
+    for (const Mod& m : gMods)   /* replaced game files */
+        if (m.hasFiles && m.id != kSharpFont && modOn(m)) s["mod " + m.id] = "on " + std::string(fe10_mod_variant(gModsDir.c_str(), m.id.c_str()));
+    return s;
+}
+static int gRestartNote = -1;   /* frames it has been shown, -1 = not */
+static void restartCheck(void) {
+    static const std::map<std::string, std::string> start = restartState();
+    static std::map<std::string, std::string> last = start;
+    const std::map<std::string, std::string> now = restartState();
+    if (now == last) return;
+    auto at = [](const std::map<std::string, std::string>& m, const std::string& k) {
+        const auto it = m.find(k);
+        return it == m.end() ? std::string() : it->second;
+    };
+    std::string what;
+    for (const auto* m : {&now, (const std::map<std::string, std::string>*)&last})   /* changed just now, and not back to what runs */
+        for (const auto& [k, v] : *m)
+            if (at(now, k) != at(last, k) && at(now, k) != at(start, k) && what.find(k + ";") == std::string::npos) what += k + ";";
+    last = now;
+    if (!what.empty()) gRestartNote = 0, fprintf(stderr, "fe10: restart needed for %s\n", what.c_str());
+    else if (now == start) gRestartNote = -1;
+}
+static void restartNote(bool ui) {
+    if (gRestartNote < 0) return;
+    if (ui) fe10_gamemenu_message("Restart the game for all changes to take effect.", gRestartNote, true, fe10_mods_menu_open());
+    if (++gRestartNote >= 270) gRestartNote = -1;
 }
 /* page "Customize Textures": key = [textures] <key> */
 static GRow texRow(const char* label, const char* key, const std::string& help) {
@@ -1430,14 +1517,12 @@ void fe10_rows_customize(GRows& r) {
         GRow g = grow_choice("Units on the map", "map.battle_models_on_map", {"on", "off"}, {"Remastered", "Original"},
                              "Remastered: the detailed models of the battle scenes, and rounder barrels, wheels and columns (restart needed). "
                              "More under Unit settings.", "on");
-        const Mod *models = findMod(kBattleModels), *props = findMod(kProps);
-        g.cur = (models ? fe10_setting_bool("map.battle_models_on_map", 1) : props && modOn(*props)) ? 0 : 1;
-        if (models || props)
-            g.set = [set = g.set, models = models != nullptr, props = props != nullptr](int v) {
-                if (models && v == 0) fe10_setting_set((std::string("mods.") + kBattleModels).c_str(), "on");
-                if (props) fe10_setting_set((std::string("mods.") + kProps).c_str(), v == 0 ? "on" : "off");
+        g.cur = unitsOn() ? 0 : 1;
+        if (haveUnits())
+            g.set = [](int v) {
+                setUnits(v == 0);
+                fe10_settings_save();
                 gDirty = true;
-                set(v);
             };
         else g.enabled = false, g.cur = 1, g.help = "The battle models are not made yet: Textures > Generate HD Pack.";
         r.push_back(g);
