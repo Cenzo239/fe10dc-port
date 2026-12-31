@@ -261,6 +261,22 @@ void fe10_bm_note_part(void* actor) {
     if (gNow && gNow->n < 3) gNow->actor[gNow->n++] = actor, gLit[actor] = gNow->when;
 }
 void fe10_bm_note_end(void) { gNow = nullptr; }
+/* A map loaded over another within the 30 pictures that casts_shadow looks back has the old units'
+   memory in use again: what goes away must be forgotten at once. */
+void fe10_bm_forget(int (*gone)(void*)) {   /* memory is dropped (fe10_bm_heap_reset); gone(actor) = it was in there */
+    gNow = nullptr;
+    gShown.clear();
+    std::erase_if(gNoted, [gone](const Noted& n) { return std::any_of(n.actor, n.actor + n.n, gone); });
+    std::erase_if(gLit, [gone](const auto& l) { return gone((void*)l.first); });
+}
+void fe10_bm_forget_unit(const void* unit) {   /* its models are released */
+    gNow = nullptr;
+    gShown.clear();
+    for (const Noted& n : gNoted)
+        if (n.unit == unit)
+            for (int i = 0; i < n.n; i++) gLit.erase(n.actor[i]);
+    std::erase_if(gNoted, [unit](const Noted& n) { return n.unit == unit; });
+}
 
 /* rE fn_800FA264, for every unit that gets a round spot: 1 = it casts its own shadow instead */
 int fe10_bm_casts_shadow(const void* unit, float x, float y, int alpha) {

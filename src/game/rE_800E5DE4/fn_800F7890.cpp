@@ -232,6 +232,8 @@ extern int fe10_battle_model_active(const void* charData);
 extern void fe10_bm_note(const void* unit, void* actor);
 extern void fe10_bm_note_part(void* actor);
 extern void fe10_bm_note_end(void);
+extern void fe10_bm_forget(int (*gone)(void*));
+extern void fe10_bm_forget_unit(const void* unit);
 
 static BMWeapon* BMW_Find(MapUnit* m) {
     for (int i = 0; i < 64; i++)
@@ -240,6 +242,7 @@ static BMWeapon* BMW_Find(MapUnit* m) {
 }
 void fe10_bm_weapon_release(MapUnit* m) {
     BMWeapon* w = BMW_Find(m);
+    fe10_bm_forget_unit(m);
     if (!w) return;
     if (w->obj) fn_80011CBC((void*)fn_80006EE0, w->obj);
     if (w->pack) fn_80011CBC((void*)fn_8023F1A8, w->pack);
@@ -394,8 +397,12 @@ static int BMW_ActorDead(void* obj, u32 lo) {
         if (BMW_Dead(*(u32*)((u8*)obj + off), lo)) return 1;
     return 0;
 }
+static u32 sDropped;
+static int BMW_Gone(void* actor) { return BMW_Dead(fe10_c32(actor), sDropped); }
 extern "C" void fe10_bm_heap_reset(void* heap) {
     u32 lo = fe10_c32(heap);
+    sDropped = lo;
+    fe10_bm_forget(BMW_Gone);
     for (int i = 0; i < 64; i++) {
         BMWeapon* w = &sBMW[i];
         if (!w->unit) continue;

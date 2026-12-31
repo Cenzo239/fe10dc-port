@@ -66,6 +66,7 @@ extern uint8_t* lbl_804CB934;     /* file menu: +4 state, +0x14 which list */
 
 Proc* fn_80083B84(void* script);              /* find */
 void fn_80081A90(Proc* p);                    /* end */
+void fn_80011B58(void* camera);               /* empties the draw lists; null: of the camera in use */
 Proc* fn_80081194(void* script, Proc* parent);/* new, the parent waits */
 void fn_80083DC4(Proc* p, int label);
 void fn_80083B78(Proc* p);                    /* end its loop */
@@ -235,6 +236,7 @@ void fe10_leave_tick(void) {
     }
     if (trace()) fe10_leave_dump("leaving");
     endProcesses(gc);
+    fn_80011B58(nullptr);   /* what they queued to be drawn (a weapon trail) is gone with them */
     gc->lock = 0;
     gc->loop = 0;
     gc->cur = gc->script + kAfterMap;
