@@ -16,7 +16,9 @@ to the step length of the map (rate) and get the map motion's sounds and dust at
 Pure Python, no packages. Game data: never commit the output.
 """
 import argparse
+import array
 import functools
+import itertools
 import math
 import os
 import re
@@ -27,6 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import battle_retarget as br  # noqa: E402
 from battle_retarget import gmodel, pack  # noqa: E402
+from lz10 import fast_lib  # noqa: E402
 
 # folder key: (choice, running rate, options). Choice = standing armed, standing unarmed, running:
 # 3 = battle motion, 2 = map motion on the battle model, 0 = the form carries no weapon
@@ -845,6 +848,27 @@ def solid(files, sub, pat):
     return [k for k, x in out.items() if x]
 
 
+@functools.lru_cache(8)
+def solid_flat(files, sub, pat):
+    """solid() for lz10_fast.c: positions, batch and node of the points; the batches' bones and weights"""
+    mo, bs = body(files, sub), scene(files, sub)
+    pos, weight, batch, node, bone, first = (array.array(c) for c in "ddiiii")
+    at, bones, nodes = {}, {}, {}           # what of the envelope and the model these points use, in this order
+    first.append(0)
+    for i, k, on in solid(files, sub, pat):
+        v = mo.envelope.vertices[i] if on else None
+        if on and v["batch"] not in at:
+            at[v["batch"]] = len(at)
+            for b, w in v["influences"]:
+                bone.append(bones.setdefault(b, len(bones)))
+                weight.append(w)
+            first.append(len(bone))
+        pos.extend(v["pos"] if on else mo.positions[i])
+        batch.append(at[v["batch"]] if on else -1)
+        node.append(nodes.setdefault(k, len(nodes)) if 0 <= k < len(bs.nodes) else -1)
+    return pos, batch, node, len(at), first, bone, weight, list(bones), list(nodes)
+
+
 def cape_clear(files, sub, raw, pat, block, room, high, wide, whole, behind=False):
     """raw with the strands of joints named pat turned backwards as far as the body needs it, piece by piece"""
     mo, bs, pts = body(files, sub), scene(files, sub), solid(files, sub, block)
@@ -922,6 +946,38 @@ def cape_clear(files, sub, raw, pat, block, room, high, wide, whole, behind=Fals
             m = max(r[0] for r in out)
             out = [[m] * len(r) for r in out]
         return out
+
+    lib, slow = fast_lib(), need
+    if lib:
+        flat, chain = solid_flat(files, sub, block), itertools.chain.from_iterable
+        bones, nodes = flat[7:]
+        ptr = lambda x: x.buffer_info()[0]  # noqa: E731
+        turns, coss, sins = (array.array("d", x) for x in (TURN, map(math.cos, TURN), map(math.sin, TURN)))
+        first = array.array("i", [0])
+        for c in cols:
+            first.append(first[-1] + len(c) - 1)
+
+        def need(t):  # noqa: F811
+            """the same in C"""
+            w, y = frame(t)
+            flatten = lambda ms: array.array("d", chain(chain(ms)))  # noqa: E731
+            back = br.tr(y)
+            env = flatten([gmodel.mat_mul(w[i], bs.nodes[i].inv_bind) for i in bones])
+            sk = flatten([gmodel.mat_mul(w[i], bs.nodes[i].inv_bind) if bs.nodes[i].flags & 2 else w[i] for i in nodes])
+            yt = flatten([back])
+            ps = [[br.mul_v(back, br.pos(w[i])) for i in c] for c in cols]
+            start = array.array("d", [x for p in ps for x in p[0]])
+            ds = array.array("d", [x for p in ps for u, v in zip(p, p[1:]) for x in add(v, u, -1.0)])
+            res = array.array("d", bytes(8 * first[-1]))
+            if lib.fe10_cape(len(flat[1]), ptr(flat[0]), ptr(flat[1]), ptr(flat[2]), flat[3], ptr(flat[4]), ptr(flat[5]), ptr(flat[6]),
+                             ptr(env), ptr(sk), ptr(yt), room, high, wide, whole,
+                             len(cols), ptr(start), ptr(first), ptr(ds), len(TURN), ptr(turns), ptr(coss), ptr(sins), ptr(res)):
+                return slow(t)
+            out = [list(res[u:v]) for u, v in zip(first, first[1:])]
+            if whole:
+                m = max(r[0] for r in out)
+                out = [[m] * len(r) for r in out]
+            return out
 
     keys = sorted(set(range(0, n, 3)) | {n - 1})
     if behind:   # nothing comes through: as it is

@@ -10,12 +10,24 @@ painted.json says which word stands where in which font (measured with fit_paint
 The base is the player's own picture enlarged, or the picture of an HD pack (build_text_labels.py --pack).
 """
 import math
+import os
+import sys
 
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "formats"))
+from lz10 import fast_lib  # noqa: E402
+
 K = 8
 LUM = np.array([.299, .587, .114], "f4")
+FAST = fast_lib()                                       # the same in C (lz10_fast.c), or False
+HOW = {Image.BOX: 0, Image.BILINEAR: 1, Image.BICUBIC: 2}
+
+
+def whole(a):
+    """a's floats one after the other in memory, for the C functions"""
+    return np.ascontiguousarray(a, "f4")
 
 
 def blur(a, s):
@@ -25,6 +37,11 @@ def blur(a, s):
     k /= k.sum()
     a = np.asarray(a, "f4")
     h, w = a.shape[:2]
+    if FAST and a.size:
+        a, out, c = whole(a), np.empty(a.shape, "f4"), a[0, 0].size
+        line = np.empty((w + 2 * r) * c, "f4")
+        FAST.fe10_gauss(a.ctypes.data, h, w, c, k.ctypes.data, r, line.ctypes.data, out.ctypes.data)
+        return out
     some = max(1, 60000 // max(1, a[0].size))           # rows at a time: what is worked on stays in the processor's cache
     for ax in (0, 1):
         out = np.zeros_like(a)
@@ -55,12 +72,43 @@ def resize(a, w, h, how=Image.BICUBIC):
     a = np.asarray(a, "f4")
     if a.shape[:2] == (h, w):
         return a
+    if SAME and how in HOW:
+        out = np.empty((h, w) + a.shape[2:], "f4")
+        a = whole(a)
+        if FAST.fe10_resize(a.ctypes.data, *a.shape[:2], a[0, 0].size, h, w, HOW[how], out.ctypes.data) == 0:
+            return out
+    return resize_pil(a, w, h, how)
+
+
+def resize_pil(a, w, h, how):
     if a.ndim == 2:
         return np.asarray(Image.fromarray(a).resize((w, h), how))
     out = np.empty((h, w, a.shape[2]), "f4")
     for i in range(a.shape[2]):
         out[..., i] = np.asarray(Image.fromarray(a[..., i]).resize((w, h), how))
     return out
+
+
+def same():
+    """does the C function give the bits of this Pillow?"""
+    r = np.random.default_rng(1)
+    for h, w, sizes in ((37, 41, ((296, 328), (19, 21), (9, 41), (37, 90), (5, 300), (300, 5))),
+                        (90, 40, ((45, 20), (30, 13), (10, 1), (11, 5))), (44, 90, ((22, 45), (24, 80), (24, 79), (24, 81)))):
+        a = r.uniform(-300, 300, (h, w, 4)).astype("f4")
+        for H, W in sizes:
+            for how in HOW:
+                out = np.empty((H, W, 4), "f4")
+                if FAST.fe10_resize(a.ctypes.data, h, w, 4, H, W, HOW[how], out.ctypes.data) or (out != resize_pil(a, W, H, how)).any():
+                    return False
+    return True
+
+
+SAME = bool(FAST) and same()
+
+
+def parts(a):
+    """a few rows at a time: large pictures without large copies in between, and faster"""
+    return (slice(y, y + 16) for y in range(0, len(a), 16))
 
 
 def cells(a):
@@ -118,14 +166,19 @@ def close(im, hole, rough=1., page=0):
         ok = solid * (np.abs(v - np.median(v[ring])) < page) if ring.any() else solid
     low = shade(im, ok)
     for _ in range(3):                                  # the steps of the coarse levels smoothed away
-        low = im * ok[..., None] + soft(low, 6) * (1 - ok[..., None])
+        low = soft(low, 6)
+        for q in parts(low):
+            low[q] = im[q] * ok[q][..., None] + low[q] * (1 - ok[q][..., None])
     s = 10
-    wide = soft(im * solid[..., None], s) / np.maximum(soft(solid, s), 1e-3)[..., None]
-    fine = (im - wide) * solid[..., None]
+    fine, there = soft(im * solid[..., None], s), soft(solid, s)
+    for q in parts(fine):
+        fine[q] = (im[q] - fine[q] / np.maximum(there[q], 1e-3)[..., None]) * solid[q][..., None]
     acc = np.zeros_like(im)
     h, w = solid.shape
     lim = 2.2 * np.sqrt((fine ** 2).sum((0, 1)) / max(solid.sum(), 1))
-    line = (np.abs(fine) > lim * 1.6).any(-1).astype("f4")
+    line = np.empty(solid.shape, "f4")
+    for q in parts(fine):
+        line[q] = (np.abs(fine[q]) > lim * 1.6).any(-1)
     # not from the edge of the hole, and grain only: the lines of a damask, a crack or a border stay out
     inner = np.maximum(grow(1 - solid, 6), grow(line, 3)) < .5
     order = []
@@ -133,7 +186,11 @@ def close(im, hole, rough=1., page=0):
         for dy in (0, h // 9, -h // 9, h // 5, -h // 5):
             order += [(n * w // 41 + 11, dy), (-n * w // 41 - 7, dy)]
     order.sort(key=lambda d: abs(d[0]) + 3 * abs(d[1]))
-    ny, nx = np.nonzero(solid < .5)                     # what still has no grain
+    if FAST:
+        at, fine, solid = np.array(order, "i4"), whole(fine), whole(solid)
+        FAST.fe10_grain(solid.ctypes.data, inner.ctypes.data, fine.ctypes.data, h, w, fine.shape[2], at.ctypes.data, len(at), acc.ctypes.data)
+        order = []
+    ny, nx = np.nonzero(solid < .5) if order else ([], [])      # what still has no grain
     for dx, dy in order:
         if not len(ny):
             break
@@ -142,9 +199,12 @@ def close(im, hole, rough=1., page=0):
         g[g] = inner[sy[g], sx[g]]
         acc[ny[g], nx[g]] = fine[sy[g], sx[g]]
         ny, nx = ny[~g], nx[~g]
-    e = np.clip(blur(hole, 2) * 1.6, 0, 1)[..., None]
-    e = np.maximum(e, 1 - solid[..., None])
-    return im * (1 - e) + (low + np.clip(acc, -lim, lim) * rough) * e
+    del fine
+    edge = blur(hole, 2)
+    for q in parts(acc):
+        e = np.maximum(np.clip(edge[q] * 1.6, 0, 1)[..., None], 1 - solid[q][..., None])
+        acc[q] = im[q] * (1 - e) + (low[q] + np.clip(acc[q], -lim, lim) * rough) * e
+    return acc
 
 
 def outline(im, box, how):
@@ -253,6 +313,7 @@ def paint_set(im, words, lab, pack=None):
     """the words of one window as one set: one colour, no glow or the same shadow for all, on a closed surface.
     lab["set"]: page = the plain surface around the words, area = the part of it that is made new"""
     im, s = np.asarray(im, "f4"), lab["set"]
+    words = [(box, q() if callable(q) else q) for box, q in words]
     H, W = im.shape[:2]
     base = im if pack is None else np.asarray(pack, "f4")
     pre = lambda q: q * np.dstack([q[..., 3:] / 255] * 3 + [np.ones_like(q[..., 3:])])
@@ -286,6 +347,10 @@ def paint_set(im, words, lab, pack=None):
 def finish(big, fill=None):
     """the premultiplied picture as an image; fill: the colour where it is empty. A few rows at a time"""
     out = np.empty(big.shape, "u1")
+    if FAST:
+        big, fill = whole(big), None if fill is None else whole(fill)
+        FAST.fe10_finish(big.ctypes.data, None if fill is None else fill.ctypes.data, big.shape[0] * big.shape[1], out.ctypes.data)
+        return Image.fromarray(out, "RGBA")
     for y in range(0, len(big), 16):
         b = big[y:y + 16]
         al = b[..., 3:]
@@ -307,13 +372,16 @@ def paint(im, words, lab, clean=None, pack=None, empty=None):
     pre = im.copy()
     pre[..., :3] *= pre[..., 3:] / 255
     base = im if pack is None else np.asarray(pack, "f4")
-    big = resize(base * np.dstack([base[..., 3:] / 255] * 3 + [np.ones_like(base[..., 3:])]), W * K, H * K).clip(0, 255)
+    big = resize(base * np.dstack([base[..., 3:] / 255] * 3 + [np.ones_like(base[..., 3:])]), W * K, H * K)
+    np.clip(big, 0, 255, out=big)
     if empty is not None:
         empty = resize(empty * np.dstack([empty[..., 3:] / 255] * 3 + [np.ones_like(empty[..., 3:])]), W * K, H * K).clip(0, 255)
     pad = lab.get("pad", 24)
     for box, g in words:
         if g is None:
             g = outline(im, box, lab["trace"])
+        elif callable(g):                               # drawn now: the letters of all words need much memory
+            g = g()
         x0, y0, x1, y1 = max(0, box[0] - pad), max(0, box[1] - pad), min(W, box[2] + pad), min(H, box[3] + pad)
         S1, S8 = (slice(y0, y1), slice(x0, x1)), (slice(y0 * K, y1 * K), slice(x0 * K, x1 * K))
         g = g[S8]
@@ -346,21 +414,26 @@ def paint(im, words, lab, clean=None, pack=None, empty=None):
             h8 = blur(hole8, 6) * np.clip(resize(inside, *b8.shape[1::-1], Image.BILINEAR), 0, 1)
             h8 = np.maximum(h8, np.clip(blur(g, 4) * 3, 0, 1))[..., None]
             c1 = close(i1, hole1, 1., lab.get("page", 0))
-            c8 = b8 * (1 - h8) + close(b8, hole8, lab.get("rough", .7), lab.get("page", 0)) * h8
+            c8 = close(b8, hole8, lab.get("rough", .7), lab.get("page", 0))
+            c8 = c8.copy() if c8 is b8 else c8
+            for q in parts(c8):
+                c8[q] = b8[q] * (1 - h8[q]) + c8[q] * h8[q]
             hole8 = h8[..., 0]
         # what the halo adds: least squares over the pixels beside the letters
         L8 = [b * hole8 for b in around(g, lab)]        # farther out the picture still has its own
         ring = (g1 < .2) & (lim > 0) & (grow(np.clip(g1 * 3, 0, 1), 7) > .5)
-        halo8 = np.zeros_like(c8)
+        halo = []
         if L8 and ring.sum() > 20:
             A = np.stack([cells(b)[ring] for b in L8], 1)
             c = np.linalg.solve(A.T @ A + .02 * len(A) * np.eye(A.shape[1]), A.T @ (i1 - c1)[ring]).astype("f4")
-            halo8 = sum(b[..., None] * v for b, v in zip(L8, c))
-        under = c8 + halo8
-        under[..., 3] = under[..., 3].clip(0, 255)
-        under[..., :3] = np.minimum(under[..., :3].clip(0, 255), under[..., 3:])
+            halo = list(zip(L8, c))
         ink = colours(i1, c1, g1, lab, b8)
-        big[S8] = under * (1 - g[..., None]) + ink * g[..., None]
+        for q in parts(b8):
+            under = c8[q] + sum(b[q][..., None] * v for b, v in halo)
+            under[..., 3] = under[..., 3].clip(0, 255)
+            under[..., :3] = np.minimum(under[..., :3].clip(0, 255), under[..., 3:])
+            b8[q] = under * (1 - g[q][..., None]) + ink[q] * g[q][..., None]
+        del c8, ink, L8, halo                           # (before the next word needs as much)
     fill = None
     if (big[..., 3] < 1).any():                         # no black in the empty parts: it would shine through at the edges
         s = soft(resize(big, W, H, Image.BOX), 3)
