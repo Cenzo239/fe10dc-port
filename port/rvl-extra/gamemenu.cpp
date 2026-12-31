@@ -1292,7 +1292,10 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
     float wU = (float)p.width;
     if (p.fit)
         for (const GPopupItem& it : p.items)
-            wU = std::max(wU, (std::max(textW(toGame(it.label), sc), textW(toGame(it.sub), subSc)) + textX) / u + 84);
+            wU = std::max(wU, (std::max(textW(toGame(it.label), sc) + (it.tag.empty() ? 0.f : textW(toGame(it.tag), sc * 0.9f) + 10 * u),
+                                        textW(toGame(it.sub), subSc)) + textX) / u + 84);
+    if (p.fit)
+        for (const std::string& t : p.fitNotes) wU = std::max(wU, textW(toGame(t), noteSc) / u + 74);
     const std::string title = toGame(p.title);
     float titleSc = u * 1.25f;
     if (p.fit) wU = std::min(std::max(wU, textW(title, titleSc) / u + 76), 600.f);

@@ -99,11 +99,13 @@ void draw() {
     p.anim = gAnim;
     p.rows = 7;
     p.width = 300;
+    p.fit = true;
     for (int k = 0; k < n; k++) {
         int snap = fe10_rewind_count() - 1 - k;
         char tag[16];
         snprintf(tag, sizeof tag, "Turn %d", fe10_rewind_turn(snap));
         p.items.push_back({fe10_rewind_what(snap), tag, false});
+        p.fitNotes.push_back(std::string("Back to: ") + fe10_rewind_label(target(k)));
     }
     p.sel = gSel;
     int undo = gSel + 1;
@@ -112,6 +114,7 @@ void draw() {
     if (lim) snprintf(b, sizeof b, "Undoes %d %s  -  %d of %d uses left", undo, undo == 1 ? "step" : "steps", std::max(0, left()), lim);
     else snprintf(b, sizeof b, "Undoes %d %s  -  unlimited uses", undo, undo == 1 ? "step" : "steps");
     p.notes.push_back(b);
+    p.fitNotes.push_back(b);
     if (left() <= 0) p.notes.push_back("No rewinds left in this chapter"), p.warnNote = 1;
     else p.notes.push_back(std::string("Back to: ") + fe10_rewind_label(target(gSel)));
     p.hints = {{0, "Select"}, {2, "Back"}, {3, "Rewind"}};
@@ -406,8 +409,8 @@ void fe10_rows_rewind(GRows& r) {
         now.enabled = c > 0;
         r.push_back(now);
         char b[128];
-        if (lim) snprintf(b, sizeof b, "This chapter: %d of %d used, %d steps saved.", fe10_rewind_uses(), lim, c);
-        else snprintf(b, sizeof b, "This chapter: %d used, %d steps saved.", fe10_rewind_uses(), c);
+        if (lim) snprintf(b, sizeof b, "This chapter: %d of %d used, %d %s saved.", fe10_rewind_uses(), lim, c, c == 1 ? "step" : "steps");
+        else snprintf(b, sizeof b, "This chapter: %d used, %d %s saved.", fe10_rewind_uses(), c, c == 1 ? "step" : "steps");
         r.push_back(grow_info(b));
     }
     fe10_rows_checkpoints(r);

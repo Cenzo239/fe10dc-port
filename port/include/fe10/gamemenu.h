@@ -81,6 +81,7 @@ struct GPopup {
     std::vector<Hint> hints;
     int anim = 0;                         /* frames since opened (fade in) */
     bool fit = false;                     /* wider than width when an entry needs it (up to 600) */
+    std::vector<std::string> fitNotes;   /* with fit: every note this window can show, so that its width stays the same */
     std::string help;                     /* wrapped text below the notes, up to three lines */
     std::string big;                      /* key of a larger picture above the list */
     bool (*load)(const std::string& key, std::vector<uint8_t>& png) = nullptr;   /* pictures, kept once loaded */
