@@ -1465,7 +1465,9 @@ static void restartCheck(void) {
 }
 static void restartNote(bool ui) {
     if (gRestartNote < 0) return;
-    if (ui) fe10_gamemenu_message("Restart the game for all changes to take effect.", gRestartNote, true, fe10_mods_menu_open());
+    const char* text = "Restart the game for all changes to take effect.";
+    if (ui && fe10_mods_menu_open()) fe10_gamemenu_help_note(text);   /* covers neither an entry nor the button hints */
+    else if (ui) fe10_gamemenu_message(text, gRestartNote, true);
     if (++gRestartNote >= 270) gRestartNote = -1;
 }
 /* page "Customize Textures": key = [textures] <key> */

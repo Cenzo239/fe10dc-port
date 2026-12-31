@@ -920,6 +920,10 @@ float valueW(const GRows& rows, float sc, float u, float panelW) {
             for (const std::string& n : r.names) w = std::max(w, textW(toGame(n), sc));
     return std::clamp(w + 48 * u, panelW * 0.22f, panelW * kValueMax);
 }
+/* a note in place of the selection's help text, and the ImGui frame it was last asked for */
+static std::string gHelpNote;
+static int gHelpNoteFrame = -100;
+
 /* FE10_TRACE_MENU: names, values and help texts of every page that do not fit (the panel is 520 units
    wide in 16:9 and 4:3; the numbers are those of drawAndHandle) */
 void traceCut() {
@@ -1201,9 +1205,10 @@ void drawAndHandle(bool drawUi, bool input = true) {
         float ly = L.helpY - 4 * u;
         dl->AddLine(ImVec2(L.x0 + 30 * u, ly), ImVec2(L.x1 - 30 * u, ly), IM_COL32(200, 190, 170, 90), std::max(1.f, u * 0.8f));
         const GRow& r = rows[sel];
-        std::vector<std::string> hl = wrapText(toGame(r.help), helpSc, L.x1 - L.x0 - 70 * u);
+        const bool note = gHelpNoteFrame >= ImGui::GetFrameCount() - 1;   /* fe10_gamemenu_help_note, for a few seconds */
+        std::vector<std::string> hl = wrapText(toGame(note ? gHelpNote : r.help), helpSc, L.x1 - L.x0 - 70 * u);
         for (size_t k = 0; k < hl.size() && k < (size_t)helpLines; k++)
-            text(dl, L.x0 + 35 * u, L.helpY + k * gFont.lineH * helpSc, helpSc, hl[k], kDim);
+            text(dl, L.x0 + 35 * u, L.helpY + k * gFont.lineH * helpSc, helpSc, hl[k], note ? IM_COL32(255, 196, 110, 255) : kDim);
     }
     /* button hints, as in the game's help bars */
     {
@@ -1466,7 +1471,11 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
     return res;
 }
 
-void fe10_gamemenu_message(const std::string& text_, int frames, bool warn, bool low) {
+void fe10_gamemenu_help_note(const std::string& text) {
+    gHelpNote = text, gHelpNoteFrame = ImGui::GetFrameCount();
+}
+
+void fe10_gamemenu_message(const std::string& text_, int frames, bool warn) {
     if (!popupArt()) return;
     PicBox pb = picBox();
     float u = pb.u;
@@ -1475,7 +1484,7 @@ void fe10_gamemenu_message(const std::string& text_, int frames, bool warn, bool
     float tw = textW(g, sc);
     if (const float room = pb.w - 101 * u; tw > room) sc *= std::max(0.7f, room / tw * 0.99f), tw = textW(g, sc);   /* smaller before it is cut */
     float wU = std::min(tw / u + 90.f, pb.w / u - 30.f), hU = 22 + 24 + gFont.lineH * 0.95f + 14;
-    float x0 = pb.ox + (pb.w - wU * u) * 0.5f, y0 = low ? pb.oy + pb.h - (hU + 24) * u : pb.oy + 40 * u;
+    float x0 = pb.ox + (pb.w - wU * u) * 0.5f, y0 = pb.oy + 40 * u;
     float a = std::min(1.f, std::min((frames + 1) / 6.f, 1.f));
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     frame(dl, x0, y0, x0 + wU * u, y0 + hU * u, u);

@@ -106,7 +106,7 @@ Keys: `textures.fonts`, `textures.labels` = `hd` (Remastered) / `mods` / `origin
 with `textures/fonts` replaces the sharp font as a whole, because its sheets fit only the game's own font files.
 
 **Restart note.** After a change that is only read at the start (16:9, anti-aliasing, texture filter, units on the map
-and their settings, font files, mods with game files) a window says so for a few seconds, also after Style and the
+and their settings, font files, mods with game files) a note says so for a few seconds (in the menu in place of the help text, on the map as a window), also after Style and the
 texture key; not when the change goes back to what is running (`restartState`, mods.cpp: a new setting of that kind
 belongs there).
 
