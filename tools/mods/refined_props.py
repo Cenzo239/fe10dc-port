@@ -29,6 +29,7 @@ import concurrent.futures
 import gc
 import math
 import multiprocessing
+import multiprocessing.util
 import os
 import struct
 import sys
@@ -860,6 +861,9 @@ def main(argv):
     if n > 1:
         order = sorted(range(len(jobs)), key=lambda i: -os.path.getsize(jobs[i][1]))
         ctx = multiprocessing.get_context("fork" if sys.platform.startswith("linux") else "spawn")
+        if sys.pycache_prefix:   # Python does not hand it on: compiled modules would land in the app and break its signature
+            own = multiprocessing.util._args_from_interpreter_flags
+            multiprocessing.util._args_from_interpreter_flags = lambda: own() + ["-X", "pycache_prefix=" + sys.pycache_prefix]
         with concurrent.futures.ProcessPoolExecutor(n, mp_context=ctx, initializer=full_speed) as ex:
             fs = {ex.submit(do_job, jobs[i], a, kinds): i for i in order}
             try:
