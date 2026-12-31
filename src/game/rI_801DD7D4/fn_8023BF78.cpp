@@ -129,9 +129,18 @@ static inline void post(FE* e, u32 fl) {
 }
 u32 fn_8023BF78(const char* name, u32 fl) {
     FE* e;
+#if TARGET_PC
+    bool held = false;
+#endif
     if ((fl & 0x80) && (fl & 0x40)) fl &= ~0x40;
     e = fn_8023DCC0(name);
     if (e != NULL) {
+#if TARGET_PC
+        /* in use from here on: fn_8023D9B8 below evicts unused entries when the table is full,
+           this one too, before it is copied */
+        inc0(e);
+        held = true;
+#endif
         FE_EV("found", e, fl)
 #if TARGET_PC
         FE_OR(e, fl);
@@ -145,6 +154,10 @@ u32 fn_8023BF78(const char* name, u32 fl) {
                     waitLoaded(e);
                     n = fn_8023D9B8();
                     fn_8023A0BC(n, name, e, fl, fn_8023BE08);
+#if TARGET_PC
+                    dec0(e);   /* the copy holds it now */
+                    held = false;
+#endif
                     e = n;
                 }
             } else {
@@ -173,6 +186,9 @@ u32 fn_8023BF78(const char* name, u32 fl) {
         else fn_8023AC14(e, name, a, fl);
     }
     waitLoaded(e);
+#if TARGET_PC
+    if (!held)
+#endif
     inc0(e);
     touch(e);
 #if TARGET_PC

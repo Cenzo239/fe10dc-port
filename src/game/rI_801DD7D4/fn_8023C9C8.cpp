@@ -113,8 +113,13 @@ void fn_8023C9C8(const char* name, u32 fl) {
                     fn_80320978((s64)5 * ((*(u32*)0x800000F8 >> 2) / 1000));
 #endif
                 }
+#if TARGET_PC
+                fn_8023A0BC(fn_8023D9B8(), name, e, fl | 0x80000, fn_8023BE08);
+                dec0(e);   /* not before: fn_8023D9B8 evicts unused entries when the table is full */
+#else
                 dec0(e);
                 fn_8023A0BC(fn_8023D9B8(), name, e, fl | 0x80000, fn_8023BE08);
+#endif
             } else {
 #if TARGET_PC
                 e->a58 = fn_8028C418(OSGetTime(), *(u32*)FE10_ABS(0x800000F8) >> 2);
