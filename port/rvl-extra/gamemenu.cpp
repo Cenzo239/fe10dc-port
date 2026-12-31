@@ -310,8 +310,8 @@ Tex loadTpl(const char* path, int idx, bool white, int cat = 3) {
 
 struct Glyph {
     uint16_t sheet = 0, x = 0, y = 0;
-    uint8_t w = 0, h = 0, yo = 0, adv = 0;
-    int8_t xo = 0;
+    uint8_t w = 0, h = 0, adv = 0;
+    int8_t xo = 0, yo = 0;   /* yo < 0: below the line ("_") */
 };
 struct Font {
     bool ok = false;
@@ -344,7 +344,7 @@ void loadFont() {
         Glyph g;
         uint16_t code = be16(&b[o]);
         g.sheet = be16(&b[o + 2]), g.x = be16(&b[o + 4]), g.y = be16(&b[o + 6]);
-        g.w = b[o + 8], g.h = b[o + 9], g.xo = (int8_t)b[o + 10], g.yo = b[o + 11], g.adv = b[o + 12];
+        g.w = b[o + 8], g.h = b[o + 9], g.xo = (int8_t)b[o + 10], g.yo = (int8_t)b[o + 11], g.adv = b[o + 12];
         gFont.glyphs[code] = g;
     }
     gFont.sheets.assign(count, Tex{});

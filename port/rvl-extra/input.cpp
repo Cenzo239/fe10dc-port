@@ -2055,7 +2055,7 @@ void fe10_rows_controls(GRows& r) {
     m.help = "Left click moves the cursor to the tile or entry under the mouse and confirms. Off: left click is just Confirm.";
     r.push_back(m);
     GRow h = m;
-    h.label = "Cursor follows the mouse";
+    h.label = "Cursor follows mouse";
     h.cur = fe10_mouse_hover() ? 1 : 0;
     h.enabled = mouse;
     h.set = [](int v) { fe10_mouse_set(fe10_mouse_enabled(), v); };

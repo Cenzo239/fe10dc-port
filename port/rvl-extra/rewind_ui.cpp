@@ -424,6 +424,14 @@ void fe10_rows_rewind(GRows& r) {
         add(grow_info(b));
     }
     fe10_rows_checkpoints(r);
+    /* always one row, also for the result of a dialog: a row more or less would move the selection */
+    bool warn;
+    if (const std::string s = fe10_checkpoints_status(&warn); !s.empty()) {
+        GRow i = grow_info(s, warn);
+        i.wrap = true;
+        i.indent = 1;
+        r.push_back(i);
+    }
     r.push_back(grow_head("Restart Chapter"));
     GRow rst = grow_action("Restart now", [] {
         fe10_mods_menu_toggle();
@@ -436,11 +444,4 @@ void fe10_rows_rewind(GRows& r) {
     r.push_back(grow_toggle("Offer on Game Over", "restart.gameover",
                             "After a Game Over, choose where to start the chapter again instead of going back to the title.", 1));
     r.back().indent = 1;
-    /* the result of a dialog goes last: a line above the entries would move the selection */
-    bool warn;
-    if (const std::string s = fe10_checkpoints_status(&warn); !s.empty()) {
-        GRow i = grow_info(s, warn);
-        i.wrap = true;
-        r.push_back(i);
-    }
 }

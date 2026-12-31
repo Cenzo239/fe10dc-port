@@ -1117,6 +1117,7 @@ void fe10_rows_graphics(GRows& r) {
     r.push_back(grow_choice_more("Internal resolution", "graphics.resolution", {kResVals, kResVals + 5}, {kResNames, kResNames + 5},
                                  "How sharp the 3D picture is drawn. Window = your screen's pixels.", "window",
                                  {{"6", "6x"}, {"8", "8x"}}));
+    r.back().names[0] = "Window";
     r.push_back(grow_choice("Aspect ratio", "graphics.aspect", {"16:9", "4:3", "stretch"}, {"16:9", "4:3", "Fill window"},
                             "16:9 is the game's own widescreen mode. Switching 16:9 on or off needs a restart."));
     r.back().cur = fe10_aspect_setting() == FE10_ASPECT_16_9 ? 0 : fe10_aspect_setting() == FE10_ASPECT_4_3 ? 1 : 2;
@@ -1133,16 +1134,16 @@ void fe10_rows_graphics(GRows& r) {
     r.push_back(grow_choice("CRT filter", "graphics.crt", {"off", "flat", "curved"}, {"Off", "Flat monitor", "Curved TV"},
                             "The picture as on a tube screen. This menu stays sharp.", "off"));
     r.push_back(grow_choice("Anti-aliasing", "graphics.msaa", {"1", "4"}, {"Off", "4x MSAA"},
-                            "Smooths jagged edges of the 3D models (restart needed). This and Unit shadows cost the most "
-                            "performance: turn them off first if the game runs slowly.", "4"));
+                            "Smoother edges of the 3D models (restart needed). This and Unit shadows cost the most performance: "
+                            "turn them off first if it runs slowly.", "4"));
     r.push_back(grow_choice("Texture filter", "graphics.anisotropy", {"1", "4", "16"}, {"Bilinear", "4x", "16x"},
                             "Keeps textures sharp at flat angles (restart needed).", "16"));
     if (fe10_setting_int("graphics.msaa", 4) != gStartMsaa || fe10_setting_int("graphics.anisotropy", 16) != gStartAniso)
         r.push_back(grow_info("Anti-aliasing / texture filter take effect after a restart.", true));
     const bool units = unitModels();
     r.push_back(grow_toggle("Unit shadows", "map.battle_models_shadow",
-                            "Units with battle models cast a soft shadow in their own shape instead of a round spot. "
-                            "This and Anti-aliasing cost the most performance: turn them off first if the game runs slowly.", 1));
+                            "The shadow has the unit's own shape, not a round spot. This and Anti-aliasing cost the most "
+                            "performance: turn them off first if it runs slowly.", 1));
     r.back().enabled = units;
     r.push_back(grow_toggle("Unit lighting", "map.battle_models_light",
                             "Light from the side gives the battle models on the map more form.", 1));
@@ -1513,14 +1514,14 @@ void fe10_rows_interface(GRows& r) {
     for (GRow& g : info) add(g);
     add(grow_toggle("Hidden items", "map.hidden_items",
                     "Marks tiles with buried treasure with a soft golden glow. Spoiler: shows every hidden item.", 1));
-    add(grow_toggle("Portraits in base menus", "ui.prep_portraits",
+    add(grow_toggle("Portraits in menus", "ui.prep_portraits",
                     "Base Items and Skills screens: the unit panel shows the unit's portrait instead of "
                     "the small turning map model.", 1));
 }
 
 void fe10_rows_rules(GRows& r) {
     r.push_back(grow_choice("Level-ups", "rules.levelups", {"original", "fixed", "max"}, {"Random", "Average", "Maximum"},
-                            "Random: as in the game. Average: no luck, stats rise as often as their growth rates say. "
+                            "Average: no luck, stats rise as often as their growth rates say. "
                             "Maximum: every stat with a growth rate rises. Stat caps still apply."));
     const bool all = fe10_extras_unlocked();
     r.push_back(grow_toggle("Unlock everything", "extras.unlock",

@@ -449,7 +449,7 @@ void fe10_rows_checkpoints(GRows& r) {
     add("Load...", openToLoad,
         "Closes this menu and opens the list. Possible at any time in a chapter, on the title screen and in the main menu.",
         any && fe10_checkpoint_can_load());
-    /* the status line is the last one of the page, mostly out of sight: the result also takes the
+    /* the status line is the last one of this part, mostly out of sight: the result also takes the
        place of the help text of these two rows, where the selection is */
     const bool result = gBusy || (!gStatus.empty() && Clock::now() < gStatusUntil);
     bool w;
