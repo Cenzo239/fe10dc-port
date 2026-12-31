@@ -99,7 +99,11 @@ int fn_8011A054(void*);
 #endif
 int fn_80290D04(char*, int, const char*, ...);
 void fn_800D0B38(int, const char*);
+#if TARGET_PC
+const char* fn_800D0864(const char*);
+#else
 void fn_800D0864(const char*);
+#endif
 #if TARGET_PC
 FE10_PROTO p32ret fn_80110F08(Slot*);
 #else
@@ -290,7 +294,11 @@ int fn_8004B2E0(void) {
     return fn_801A2224(lbl_8041EB20) ? 0x40 : 0x10;
 }
 
+#if TARGET_PC   /* a window title: the text is read from the returned pointer */
+const char* fn_8004B338(void) {
+#else
 void fn_8004B338(void) {
+#endif
     char buf[0x40];
     int n = fn_8011A054(lbl_804CB3E8);
 #if TARGET_PC
@@ -300,14 +308,22 @@ void fn_8004B338(void) {
 #endif
     buf[0x3f] = 0;
     fn_800D0B38(0, buf);
+#if TARGET_PC
+    return fn_800D0864(lbl_8037D268);
+#else
     fn_800D0864(lbl_8037D268);
+#endif
 }
 
 int fn_8004B418(void) {
     return fn_801A2224(lbl_8041EB20) ? 0x40 : 0x10;
 }
 
+#if TARGET_PC
+const char* fn_8004B4B0(void) {
+#else
 void fn_8004B4B0(void) {
+#endif
     char buf[0x40];
     Slot* s = getSlot((s8)lbl_803CA870.item);
     u16 m = s->data ? *(u16*)(s->data + 0x16) : 0;
@@ -319,6 +335,10 @@ void fn_8004B4B0(void) {
 #endif
     buf[0x3f] = 0;
     fn_800D0B38(0, buf);
+#if TARGET_PC
+    return fn_800D0864(lbl_8037D294);
+#else
     fn_800D0864(lbl_8037D294);
+#endif
 }
 }
