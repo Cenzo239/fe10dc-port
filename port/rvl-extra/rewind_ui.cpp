@@ -398,11 +398,13 @@ void fe10_rows_rewind(GRows& r) {
                                    "gives the same result.", "same");
         g.cur = fe10_rewind_same_rng() ? 1 : 0;
         r.push_back(g);
-        r.push_back(grow_action("Rewind now", [] {
+        GRow now = grow_action("Rewind now", [] {
             fe10_mods_menu_toggle();
             gReq = true;
             gReqWait = 120;
-        }, "Closes this menu and opens the rewind window (map, player phase). Button: " + fe10_input_name(FE10_ACT_REWIND) + "."));
+        }, "Closes this menu and opens the rewind window (map, player phase). Button: " + fe10_input_name(FE10_ACT_REWIND) + ".");
+        now.enabled = c > 0;
+        r.push_back(now);
         char b[128];
         if (lim) snprintf(b, sizeof b, "This chapter: %d of %d used, %d steps saved.", fe10_rewind_uses(), lim, c);
         else snprintf(b, sizeof b, "This chapter: %d used, %d steps saved.", fe10_rewind_uses(), c);
