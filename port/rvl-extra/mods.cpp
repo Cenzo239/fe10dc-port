@@ -111,6 +111,7 @@ constexpr int kNumAreas = sizeof kAreas / sizeof kAreas[0], kNumParts = 6, kChar
 constexpr const char* kButtonIcons = "button-icons"; /* tools/mods/button_icons */
 constexpr const char* kSharpFont = "sharp-font";     /* tools/mods/font_build.py */
 constexpr const char* kBattleModels = "battle-models"; /* tools/mods/build_battle_models.py */
+constexpr const char* kProps = "refined-props";      /* tools/mods/refined_props.py: goes with the battle models */
 constexpr const char* kHdFolder = "hd-folder";       /* [textures] hd_folder */
 
 struct Mod {
@@ -1213,11 +1214,15 @@ static GRow buildRow(const std::string& label, int win, const std::string& help)
 }
 bool fe10_textures_outdated(void) { return !fe10_modbuild_rebuild(nullptr).empty(); }
 
+/* what is made from the player's disc is called Remastered, what only a texture pack brings HD */
+static const char* madeName(bool made) { return made ? "Remastered" : "HD"; }
+
 void fe10_rows_textures(GRows& r) {
     GRow s;
     s.kind = GRow::Choice;
     s.label = "Style";
-    s.names = {"HD", "Original"};
+    const bool made = findMod(kSharpFont) != nullptr;
+    s.names = {madeName(made), "Original"};
     s.cur = style();
     if (s.cur == 2) s.names.push_back("Custom");
     s.set = [](int v) {
@@ -1226,10 +1231,11 @@ void fe10_rows_textures(GRows& r) {
         fe10_settings_save();
         gDirty = true;
     };
-    s.help = "Everything at once, the movies too. HD: from your HD texture pack and the mods made from your game. Key: " +
+    s.help = std::string(made ? "All textures, fonts and movies at once. Remastered: made from your game, the rest from your HD texture pack. Key: "
+                   : "All textures, fonts and movies at once. HD: from your HD texture pack. Key: ") +
              fe10_input_bind_text(FE10_ACT_TEXFLIP, 0) + ". Custom: some of each, see Customize.";
     r.push_back(s);
-    r.push_back(grow_section("Customize...", "Customize Textures", "HD or original for maps, menus, fonts, button icons and the rest, one by one."));
+    r.push_back(grow_section("Customize...", "Customize Textures", "Remastered, HD or original for maps, menus, fonts, button icons and the rest, one by one."));
     r.push_back(grow_section("Unit settings...", "Unit Settings", "The battle models that stand for the units on the map: size, weapons, motions."));
     bool pack = false;   /* switched on the Mods page */
     for (const Mod& m : gMods) pack |= isTexPack(m) && modOn(m);
@@ -1245,10 +1251,10 @@ void fe10_rows_textures(GRows& r) {
 }
 
 /* page "Customize Textures": key = [textures] <key> */
-static GRow texRow(const char* label, const char* key, const std::string& help) {
+static GRow texRow(const char* label, const char* key, const std::string& help, bool made = false) {
     int a = 0;
     while (a < kNumAreas && strcmp(kAreas[a].name, key)) a++;
-    GRow g = grow_choice(label, (std::string("textures.") + key).c_str(), {"hd", "original"}, {"HD", "Original"}, help);
+    GRow g = grow_choice(label, (std::string("textures.") + key).c_str(), {"hd", "original"}, {madeName(made), "Original"}, help);
     if (a < kNumAreas) g.cur = areaOn(a) ? 0 : 1;
     return g;
 }
@@ -1270,14 +1276,17 @@ void fe10_rows_customize(GRows& r) {
     r.push_back(texRow("Maps", "maps", "Ground, houses, trees and sky of the maps."));
     r.push_back(texRow("Battle arenas", "arenas", "The places where the battle scenes are fought."));
     {   /* key stays in [map] (older settings.ini files keep working); one switch: the models with their map
-           animations (the mod) */
-        GRow g = grow_choice("Units on the map", "map.battle_models_on_map", {"on", "off"}, {"HD", "Original"},
-                             "HD: the detailed models of the battle scenes instead of the small map models (restart needed). "
+           animations and the rounder map objects (the mods) */
+        GRow g = grow_choice("Units on the map", "map.battle_models_on_map", {"on", "off"}, {"Remastered", "Original"},
+                             "Remastered: the detailed models of the battle scenes, and rounder barrels, wheels and columns (restart needed). "
                              "More under Unit settings.", "on");
-        g.cur = fe10_setting_bool("map.battle_models_on_map", 1) ? 0 : 1;
-        if (findMod(kBattleModels))
-            g.set = [set = g.set](int v) {
-                if (v == 0) fe10_setting_set((std::string("mods.") + kBattleModels).c_str(), "on"), gDirty = true;
+        const Mod *models = findMod(kBattleModels), *props = findMod(kProps);
+        g.cur = (models ? fe10_setting_bool("map.battle_models_on_map", 1) : props && modOn(*props)) ? 0 : 1;
+        if (models || props)
+            g.set = [set = g.set, models = models != nullptr, props = props != nullptr](int v) {
+                if (models && v == 0) fe10_setting_set((std::string("mods.") + kBattleModels).c_str(), "on");
+                if (props) fe10_setting_set((std::string("mods.") + kProps).c_str(), v == 0 ? "on" : "off");
+                gDirty = true;
                 set(v);
             };
         else g.enabled = false, g.cur = 1, g.help = "The battle models are not made yet: Textures > Generate HD Pack.";
@@ -1299,7 +1308,8 @@ void fe10_rows_customize(GRows& r) {
     }
     r.push_back(texRow("Map cursor", "cursor", "The cursor on the tiles of the map."));
     {   /* the category and the mod with the vector font */
-        GRow g = texRow("Fonts", "fonts", "The game's letters, redrawn sharp from a vector font. Takes full effect after a restart.");
+        GRow g = texRow("Fonts", "fonts", "The game's letters, redrawn sharp from a vector font. Takes full effect after a restart.",
+                        findMod(kSharpFont) != nullptr);
         if (const Mod* sf = findMod(kSharpFont)) {
             if (!modOn(*sf)) g.cur = 1;
             g.set = [set = g.set](int v) {
@@ -1311,19 +1321,19 @@ void fe10_rows_customize(GRows& r) {
         r.push_back(g);
     }
     r.push_back(texRow("Text graphics", "labels", "Words drawn as pictures (Time, Turn, HP, Hit/Dmg/Crt, status tabs): a matching font or the "
-                                                  "original pixel lettering."));
+                                                  "original pixel lettering.", findMod(kSharpFont) != nullptr));
     if (const Mod* bi = findMod(kButtonIcons)) {
         GRow g;
         g.kind = GRow::Choice;
         g.label = "Button icons";
-        g.names = {"HD", "Original"};
+        g.names = {"Remastered", "Original"};
         g.cur = modOn(*bi) ? 0 : 1;
         g.set = [](int v) {
             fe10_setting_set((std::string("mods.") + kButtonIcons).c_str(), v == 0 ? "on" : "off");
             fe10_settings_save();
             gDirty = true;
         };
-        g.help = "HD: your own keys and buttons in the game's help bars. Original: the game's own pictures.";
+        g.help = "Remastered: your own keys and buttons in the game's help bars. Original: the game's own pictures.";
         r.push_back(g);
         GRow b = modChoice(*bi, "Button set", "Automatic: what you play with, the keyboard too.");
         b.names.erase(b.names.begin());   /* "Off": the row above */
@@ -1400,7 +1410,7 @@ void fe10_rows_mods(GRows& r) {
         }
     for (Mod& m : gMods) {
         if (!m.hasVideos && (m.id == kButtonIcons || m.id == kSharpFont)) continue;   /* page "Customize Textures" */
-        if (m.id == kBattleModels) continue;   /* the same: "Units on the map" */
+        if (m.id == kBattleModels || m.id == kProps) continue;   /* the same: "Units on the map" */
         if (noMovies(m)) continue;
         GRow row;
         row.kind = GRow::Toggle;
@@ -1421,8 +1431,7 @@ void fe10_rows_mods(GRows& r) {
             fe10_settings_save();
             gDirty = true;
         };
-        row.help = m.id == "refined-props" ? "Round barrels, wagon wheels and columns on the maps instead of the angular ones."
-                   : m.id == kHdFolder ? "The HD textures in the folder chosen under Textures > Mod folder."
+        row.help = m.id == kHdFolder ? "The HD textures in the folder chosen under Textures > Mod folder."
                    : !m.description.empty() ? m.description
                    : m.hasVideos ? "Movies from the mod folder \"" + m.id + "\" in place of the original ones."
                    : isTexPack(m) ? "HD texture pack in the mods folder (\"" + m.id + "\")."

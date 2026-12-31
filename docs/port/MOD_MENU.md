@@ -92,7 +92,12 @@ the same as before, except that VSync is on by default; nothing in a player's se
 | Advanced View | all settings in one window, also the values the pages leave out (6x and 8x resolution, turbo Max, every number of rewinds). A page shows such a value only while it is set |
 | Quit Game | asks once more within five seconds |
 
-Not as in the Path of Radiance port: no Remastered (there is none yet), no On / Off for the danger zone (its
+**Remastered** is what the port makes from the player's disc: Units on the map (`battle-models`, and with it
+`refined-props`, which has no row of its own), Fonts and Text graphics (`sharp-font`), Button icons
+(`button-icons`). What only a separate texture pack brings is called **HD**. A pack's own lettering still goes
+before that of `sharp-font`. The settings keys and values stay `hd` / `original`, `on` / `off`.
+
+Not as in the Path of Radiance port: no remastered maps, arenas and portraits yet, no On / Off for the danger zone (its
 button on the map does that), no Weapon ranks row, no
 skills in the unit window, no sizes of mounts and
 riders (part of the generated motions), no Reload input.ini (the controls are in settings.ini).
