@@ -212,8 +212,9 @@ two sets in settings.ini, or switches the camera keys off. The controller defaul
   and the camera are there.
 - **The port's buttons in the game's help bars** (hud.cpp `fe10_hud_help`; drawn by the game in fn_801BDF20,
   fn_801D5914 and, for the unit lists, fn_8017A188): what does something now besides what the game's own text
-  names. On the free map in a second line: danger zone, zoom, camera, rewind, turbo, mod menu; elsewhere at the end
-  of the line: zoom and camera while the map is seen, turbo, mod menu. Gold = on. The pictures are the
+  names: danger zone, rewind (free map), zoom while the map is seen, turbo, mod menu. The free map's line is a little
+  smaller and leaves the map menu's own button out (Confirm opens it too); only when it is still too long the port's
+  buttons go into a second line. The camera's stick is not named. Gold = on. The pictures are the
   button-icons mod's (`fe10_keyicons_code`); without it the button's name stands in brackets. Under the mod menu the
   bars are away.
 - **Fights and the other armies' phases** have no help bar: at the bottom right a controller or the mouse has speed,

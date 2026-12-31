@@ -208,8 +208,10 @@ std::shared_ptr<Img> compose(Sheet& sh, const std::vector<Content>& all) {
                                                : gKit.dir.parent_path() / gKit.style / "textures" / "other" / (sh.key + ".png"));
     if (!sh.im) return nullptr;
     auto im = std::make_shared<Img>(*sh.im);
+    const int k = gKit.style.empty() ? 96 : im->h / 12;   /* cells.tsv is for 4x, a controller's sheet can be larger */
     for (size_t i = 0; i < all.size(); i++) {
-        const Cell& c = sh.cells[i];
+        Cell c = sh.cells[i];
+        for (int* v : {&c.x, &c.y, &c.w, &c.h, &c.full}) *v = *v * k / 96;
         const std::vector<std::string>& in = all[i].in;
         if (all[i].how == Content::Keep) continue;
         if (!gKit.style.empty())   /* the default's button goes */
@@ -250,7 +252,8 @@ void hide() {
 struct Source {
     std::string mod, style;
     std::map<std::string, fs::path> keys;     /* input -> its picture, the wide one where there is one */
-    std::map<std::string, Cell> cells;        /* role -> its cell in icon.png's sheet, at 4x */
+    std::map<std::string, Cell> cells;        /* role -> its cell in the sheet of 24 x 24 cells */
+    std::string narrow;                       /* " lb rb ": these have one cell in row 2, not two */
     ImgPtr sheet;                             /* the style's finished sheet */
     std::map<std::string, ImgPtr> art;        /* what was asked for; null: there is none */
 };
@@ -269,13 +272,14 @@ void loadSource() {
     for (std::string l; key.empty() && std::getline(sheets, l);)
         if (auto v = split(l); v.size() == 2 && v[0] == "icon.png") key = v[1];
     if (!key.empty()) gSource.sheet = png(mod / gSource.style / "textures" / "other" / (key + ".png"));
-    constexpr int k = 24 * 4;
+    const int k = gSource.sheet ? gSource.sheet->h / 12 : 96;   /* 4x or 6x */
     for (std::string l; std::getline(map, l);)
         if (auto v = split(l); v.size() >= 5 && v[0] == "icon" && !v[4].empty())
         {
             const Cell c{atoi(v[2].c_str()) * k, atoi(v[1].c_str()) * k, atoi(v[3].c_str()) * k, k, 0, v[4]};
             Cell& have = gSource.cells.try_emplace(v[4], c).first->second;
             if (c.w > have.w) have = c;   /* a shoulder button has a wide cell too */
+            if (v[1] == "2" && v[3] == "1") gSource.narrow += " " + v[4] + " ";
         }
 }
 /* the cell without the empty columns at its sides */
@@ -331,31 +335,43 @@ bool fe10_keyicons_picture(const std::string& name, float h, unsigned long long*
     return true;
 }
 
-/* the help text code (cells of window/icon.cms; a wide one is two) of a button the port has for itself;
+/* the help text code (cells of window/icon.cms, row 2; a wide one of an older mod is two) of a button the port has for itself;
    picture: "pad/<role>" for a controller. "" without a cell for it */
 std::string fe10_keyicons_code(int action, const std::string& picture) {
-    static const std::map<std::string, const char*> kCode = {
+    static const std::map<std::string, std::string> kCode = {
         {"south", "#P040"}, {"east", "#P041"}, {"west", "#P042"}, {"north", "#P043"}, {"lb", "#P044#P045"}, {"rb", "#P046#P047"},
-        {"lt", "#P024#P025"}, {"rt", "#P026#P027"}, {"start", "#P04A"}, {"dpad", "#P04B"}, {"rs_v", "#P051"}, {"rs_h", "#P052"},
+        {"lt", "#P048"}, {"rt", "#P049"}, {"start", "#P04A"}, {"dpad", "#P04B"}, {"rs_v", "#P051"}, {"rs_h", "#P052"},
         {"back", "#P053"}, {"guide", "#P054"}, {"rs_press", "#P055"}};
     if (fe10_keyicons_shown()) {   /* its key stands there (content) */
         const char* role = action == FE10_ACT_WII_B ? "lb" : action == FE10_ACT_TURBO ? "rt" : action == FE10_ACT_MENU ? "back"
                          : action == FE10_ACT_REWIND ? "rs_press" : action == FE10_ACT_CAM_LEFT ? "rs_h"
-                         : action == FE10_ACT_CAM_MODE && fe10_input_cube() ? "lt" : nullptr;
+                         : action == FE10_ACT_CAM_MODE && fe10_input_cube() ? "lt" : action == FE10_ACT_WII_A && fe10_input_cube() ? "rb" : nullptr;
         if (!role || fe10_input_prompt(action).empty()) return "";
         for (const Sheet& sh : gKit.sheets)
             for (const Cell& c : sh.cells)
-                if (c.role == role && c.y / c.h == (action == FE10_ACT_CAM_MODE ? 1 : 2)) return !strcmp(role, "rt") ? "#P049" : kCode.at(role);
+                if (c.role == role && c.y / c.h == 2) return c.full > c.h ? kCode.at(role) : kCode.at(role).substr(0, 5);
         return "";
     }
     if (picture.compare(0, 4, "pad/") != 0 || !gSource.sheet) return "";
     const std::string role = picture.substr(4);
-    if ((role == "lt" || role == "rt") && !gShown.empty()) {   /* the wide cell of L or R shows another button: the narrow one of row 2 */
-        const Content c = padContent(role, 1);
-        if (c.how != Content::Keep) return role == "lt" ? "#P048" : "#P049";
-    }
     const auto it = kCode.find(role);
-    return it != kCode.end() && gSource.cells.count(role) ? it->second : "";
+    if (it == kCode.end() || !gSource.cells.count(role)) return "";
+    return gSource.narrow.find(" " + role + " ") != std::string::npos ? it->second.substr(0, 5) : it->second;
+}
+
+/* L and Z of the GameCube controller have two cells in the game's texts; for a help bar one is enough */
+void fe10_keyicons_short(std::string& text) {
+    if (!fe10_input_cube()) return;
+    static const struct { const char* wide; int action; const char* role; } kWide[] = {
+        {"#P024#P025", FE10_ACT_CAM_MODE, "lt"}, {"#P028#P029", FE10_ACT_WII_A, "rb"}};
+    for (auto& w : kWide) {
+        const size_t at = text.find(w.wide);
+        if (at == std::string::npos) continue;
+        std::string code;
+        if (fe10_keyicons_shown()) code = fe10_keyicons_code(w.action, "");
+        else if (const std::vector<std::string> in = fe10_input_pad_roles(w.action, w.role); in.size() == 1) code = fe10_keyicons_code(w.action, "pad/" + in[0]);
+        if (!code.empty()) text.replace(at, 10, code);
+    }
 }
 
 bool fe10_keyicons_shown(void) { return !gShown.empty() && gKit.style.empty(); }
@@ -406,6 +422,7 @@ void fe10_keyicons_frame(const std::string& folder, const std::string& style) {
             levels->insert(levels->end(), half.px.begin(), half.px.end());
             made.pics.push_back({im->w, im->h, levels});
         }
+        if (!style.empty()) gMade.clear();   /* large, and bindings change seldom */
         if (gMade.size() >= 4) gMade.erase(gMade.begin());
         gMade.push_back(std::move(made));
         it = gMade.end() - 1;

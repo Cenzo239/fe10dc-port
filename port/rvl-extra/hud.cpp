@@ -194,10 +194,21 @@ void add(std::string& t, const std::string& h) {
 }  // namespace
 
 extern "C" int fn_800CA3DC(const char* s, int font, float scale);   /* a text's width */
+extern "C" const char* fn_800CF05C(void);   /* the button of the map menu (Z) */
+extern "C" const char* fn_800D0864(const char* id);
+/* the map menu's own button is left out: A opens the menu too, and the line has too much to say */
+static void noMapMenu(std::string& t) {
+    const std::string z = fn_800CF05C(), all = z + fn_800D0864("MD_MAPMENU");
+    size_t at = t.find(all), n = all.size();
+    if (z.empty() || at == std::string::npos) return;
+    if (at > 0 && t[at - 1] == '/') return (void)t.erase(at - 1, z.size() + 1);   /* "A/Z Map Menu" */
+    if (at + n < t.size() && t[at + n] == ' ') n++;
+    t.erase(at, n);
+}
 
 /* s: a help bar's line of the game, what it lists itself. Returns the line with the port's buttons that do
-   something now behind it. The free map has too many for one line: they come as *second.
-   *scale: the size of the text, made smaller when a line is wider than `room` */
+   something now behind it. The free map has many: a little smaller they fit into the line, else they come as
+   *second. *scale: the size of the text, made smaller when a line is wider than `room` */
 extern "C" const char* fe10_hud_help(const char* s, const char** second, float* scale, int room) {
     static std::string one, two;
     if (!s || !*s || !strstr(s, "#P")) return s;
@@ -206,14 +217,18 @@ extern "C" const char* fe10_hud_help(const char* s, const char** second, float* 
     one = s, two.clear();
     const bool free = fe10_mouse_map_free() && !fe10_unitmenu_moving();
     std::string& t = second && free ? two : one;
+    if (free) noMapMenu(one);
     if (free) add(t, hint(FE10_ACT_WII_B, -1, "Danger Zone", fe10_setting_bool("map.danger_zone", 0) != 0));
-    if (fe10_mouse_map_seen()) {   /* the camera turns also behind menus and while a target is chosen */
-        add(t, hint(FE10_ACT_CAM_MODE, -1, "Zoom"));
-        add(t, hint(FE10_ACT_CAM_LEFT, FE10_ACT_CAM_RIGHT, "Camera"));
-    }
+    if (fe10_mouse_map_seen()) add(t, hint(FE10_ACT_CAM_MODE, -1, "Zoom"));   /* also behind menus and while a target is chosen */
     if (free && !fe10_proc_running(kPreparations) && fe10_rewind_enabled() && fe10_rewind_count() > 1) add(t, hint(FE10_ACT_REWIND, -1, "Rewind"));
     add(t, hint(FE10_ACT_TURBO, -1, "Turbo", fe10_input_turbo() != 0));
     if (!strstr(s, "Mod Settings")) add(t, hint(FE10_ACT_MENU, -1, "Mod Menu"));
+    fe10_keyicons_short(one);
+    if (second && free) {   /* always the same size there: it must not change from tile to tile */
+        constexpr float kOneLine = 0.68f, kSmallest = 0.62f;
+        const std::string both = one + " " + two;
+        if (fn_800CA3DC(both.c_str(), -1, kSmallest) <= room) one = both, two.clear(), *scale = std::min(*scale, kOneLine);
+    }
     if (second) *second = two.empty() ? nullptr : two.c_str();
     const int w = std::max(fn_800CA3DC(one.c_str(), -1, *scale), two.empty() ? 0 : fn_800CA3DC(two.c_str(), -1, *scale));
     if (w > room) *scale *= (float)room / (float)w;
