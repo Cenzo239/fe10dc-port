@@ -21,6 +21,8 @@
 #include <cstring>
 #include <string>
 
+std::string fe10_input_bind_text(int a, int col);   /* input.cpp */
+
 extern "C" {
 extern uintptr_t fe10_win;
 void* fe10_alloc(size_t size, size_t align);   /* os_min.cpp: zeroed memory inside the game window */
@@ -232,7 +234,7 @@ void mapMenuEntry() {
         gRstName = winStr("Restart");
         gRstHelp = winStr("Return to the preparations, the base or the chapter start.");
         gModName = winStr("Mod Settings");
-        gModHelp = winStr("Open the mod menu (or hold Select+Start).");
+        gModHelp = winStr("Open the mod menu.");
         void* rw = entryObj(itemName, itemHelp, itemState, itemSelect);
         void* cp = entryObj(cpName, cpHelp, cpState, cpSelect);
         void* rs = entryObj(rstName, rstHelp, rstState, rstSelect);
@@ -363,7 +365,7 @@ void fe10_rewind_menu(void) {
         int n = fe10_rewind_count();
         if (lim) ImGui::TextDisabled("This chapter: %d of %d used, %d steps saved", fe10_rewind_uses(), lim, n > 0 ? n - 1 : 0);
         else ImGui::TextDisabled("This chapter: %d used, %d steps saved", fe10_rewind_uses(), n > 0 ? n - 1 : 0);
-        ImGui::TextDisabled("Open with key R / controller LB (change under Controls)");
+        ImGui::TextDisabled("Open with %s / controller %s (change under Controls)", fe10_input_bind_text(FE10_ACT_REWIND, 0).c_str(), fe10_input_bind_text(FE10_ACT_REWIND, 1).c_str());
         if (ImGui::Button("Rewind now...")) {
             fe10_mods_menu_toggle();
             gReq = true;
@@ -400,7 +402,7 @@ void fe10_rows_rewind(GRows& r) {
             fe10_mods_menu_toggle();
             gReq = true;
             gReqWait = 120;
-        }, "Closes this menu and opens the rewind window (map, player phase). Button: LB / key R."));
+        }, "Closes this menu and opens the rewind window (map, player phase). Button: " + fe10_input_name(FE10_ACT_REWIND) + "."));
         char b[128];
         if (lim) snprintf(b, sizeof b, "This chapter: %d of %d used, %d steps saved.", fe10_rewind_uses(), lim, c);
         else snprintf(b, sizeof b, "This chapter: %d used, %d steps saved.", fe10_rewind_uses(), c);
