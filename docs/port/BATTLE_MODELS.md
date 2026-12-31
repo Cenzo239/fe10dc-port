@@ -524,6 +524,12 @@ blows is `bat_ready_<w>.ga`, the battle idle.
 - **Cloth**: `CLOTH_OFF` and `CLOTH_REST` (Micaiah, Light Sage: the collar covers her right shoulder and the side lock; the
   second table fades out while the arm lifts the collar; `cloth_view.py` draws such spots without the game) and `CLOTH_TILT` (Sothe, Rogue: the scarf
   hangs away from the back in the map's fight motions) in battle_stances.py.
+- **Capes and a bent back** (2026-12-31): the retargeted map motions let a cape hang straight down from the shoulders. Where
+  the body bends forward (`avoid`, `damage`, `twait` = standing with few HP, `atk`, `mag`, `dead` ..) the back and the skirt came
+  through. `CAPE_CLEAR` / `cape_clear` in battle_stances.py turn each strand of the cape back, piece by piece, as far as the
+  body's own points need it, then the hair so that it lies on the cape. Done for Micaiah as Light Priestess and Light Sage; share
+  of the cape's picture from behind through which the body showed: 40 % -> 0 in `avoid` and 36 % -> 0 in `twait` (Priestess).
+  The battle scene's own motions (`bat_*`) move the cape themselves and stay as they are. Other caped forms have the same cause.
 
 ## Shadows and light (2026-12-30)
 
