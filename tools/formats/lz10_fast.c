@@ -1,6 +1,7 @@
 /* The mod builder's slow loops in C (docs/port/RELEASE.md): one library, loaded by lz10.py. Every
    function gives the same bytes as the Python code it stands for; without the library that code runs.
-   lz10 / lz10c: packing; fe10_solve, fe10_blur, fe10_level: font_trace.py; mathfast.c: the battle models. */
+   lz10 / lz10c: packing; fe10_solve, fe10_blur, fe10_level: font_trace.py; fe10_cape and mathfast.c:
+   the battle models. */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -196,6 +197,171 @@ static float level(const float* b, long n, float mid, float crisp){
 float fe10_level(const float* b, long n, float mid, float crisp){ return level(b,n,mid,crisp); }
 #undef G
 #undef GW
+
+/* ---- text_labels/painted.py. Pictures: h rows of w pixels of c floats */
+/* sum over i of row(i)[x] * k[i], from 0, one after the other */
+#define KSUM(o, n, ROW, T, m) do{ long x_=0; \
+    for(;x_+BLK<=(n);x_+=BLK){ T t[BLK]; for(int j=0;j<BLK;j++) t[j]=0; \
+      for(long i=0;i<(m);i++){ const float* e_=(ROW)+x_; T g=k[i]; for(int j=0;j<BLK;j++){ T m_=e_[j]*g; t[j]=t[j]+m_; } } \
+      for(int j=0;j<BLK;j++) (o)[x_+j]=(float)t[j]; } \
+    for(;x_<(n);x_++){ T t=0; for(long i=0;i<(m);i++){ T m_=(ROW)[x_]*k[i]; t=t+m_; } (o)[x_]=(float)t; } }while(0)
+/* blur(): down the columns, then along the rows, the edges repeated. mid: one row and 2r pixels; out: another picture */
+INL gauss_any(const float* a, long h, long w, long c, const float* k, long r, float* line, float* out){
+  long n=w*c;
+  #define ROW(y) (a+n*((y)<0?0:(y)>=h?h-1:(y)))
+  for(long y=0;y<h;y++) KSUM(out+n*y,n,ROW(y-r+i),float,2*r+1);
+  #undef ROW
+  for(long y=0;y<h;y++){ float* o=out+n*y;
+    for(long x=0;x<r;x++) for(long j=0;j<c;j++){ line[x*c+j]=o[j]; line[(r+w+x)*c+j]=o[(w-1)*c+j]; }
+    memcpy(line+r*c,o,(size_t)n*sizeof(float));
+    KSUM(o,n,line+i*c,float,2*r+1); } }
+BOTH(gauss,(const float* a, long h, long w, long c, const float* k, long r, float* line, float* out),(a,h,w,c,k,r,line,out))
+void fe10_gauss(const float* a, long h, long w, long c, const float* k, long r, float* line, float* out){
+  gauss_go(a,h,w,c,k,r,line,out); }
+
+/* resize(): Pillow's for pictures of floats. how: 0 box, 1 bilinear, 2 bicubic */
+static double weight_of(int how, double x){
+  if(how==0) return x>-0.5&&x<=0.5?1.0:0.0;
+  if(x<0.0) x=-x;
+  if(how==1) return x<1.0?1.0-x:0.0;
+  if(x<1.0) return ((-0.5+2.0)*x-(-0.5+3.0))*x*x+1;
+  if(x<2.0) return (((x-5)*x+8)*x-4)*-0.5;
+  return 0.0; }
+/* for each of n places: at[2i] the first pixel, at[2i+1] how many; their weights from k + i * the result on */
+static long weights(int how, long from, long n, int32_t* at, double* k){
+  double scale=(double)from/n, fs=scale<1.0?1.0:scale, sup=(how==0?0.5:how)*fs, ss=1.0/fs;
+  long size=(long)sup; if((double)size<sup) size++;
+  size=size*2+1;
+  if(k) for(long i=0;i<n;i++){
+    double mid=(i+0.5)*scale, all=0.0, *q=k+i*size; long lo=(long)(mid-sup+0.5), hi=(long)(mid+sup+0.5);
+    if(lo<0) lo=0;
+    if(hi>from) hi=from;
+    hi-=lo;
+    for(long x=0;x<hi;x++){ q[x]=weight_of(how,(x+lo-mid+0.5)*ss); all+=q[x]; }
+    if(all!=0.0) for(long x=0;x<hi;x++) q[x]/=all;
+    at[2*i]=(int32_t)lo; at[2*i+1]=(int32_t)hi; }
+  return size; }
+INL across_any(const float* a, long h, long c, long w, long W, const int32_t* at, const double* q, long size, float* o){
+  for(long y=0;y<h;y++) for(long x=0;x<W;x++){
+    const float* p=a+(y*w+at[2*x])*c; const double* k=q+x*size; long n=at[2*x+1]; float* e=o+(y*W+x)*c;
+    if(c==4){ double t[4]={0,0,0,0}; for(long i=0;i<n;i++) for(int j=0;j<4;j++){ double m_=p[4*i+j]*k[i]; t[j]=t[j]+m_; }
+      for(int j=0;j<4;j++) e[j]=(float)t[j]; }
+    else for(long j=0;j<c;j++){ double t=0; for(long i=0;i<n;i++){ double m_=p[i*c+j]*k[i]; t=t+m_; } e[j]=(float)t; } } }
+INL down_any(const float* a, long H, long n, const int32_t* at, const double* q, long size, float* o){
+  for(long y=0;y<H;y++){ const double* k=q+y*size; const float* p=a+n*at[2*y]; long m=at[2*y+1]; KSUM(o+n*y,n,p+n*i,double,m); } }
+BOTH(across,(const float* a, long h, long c, long w, long W, const int32_t* at, const double* q, long size, float* o),(a,h,c,w,W,at,q,size,o))
+BOTH(down,(const float* a, long H, long n, const int32_t* at, const double* q, long size, float* o),(a,H,n,at,q,size,o))
+long fe10_resize(const float* a, long h, long w, long c, long H, long W, int how, float* o){
+  long n=W>H?W:H, m=weights(how,w,W,0,0), m2=weights(how,h,H,0,0); if(m2>m) m=m2;
+  int32_t* at=malloc(sizeof(int32_t)*(size_t)(2*n)); double* k=malloc(sizeof(double)*(size_t)(n*m)); float* mid=0;
+  int bad=!at||!k, first=H<h&&h-H>2*(w-W);    /* (Pillow 12: the rows first where that saves the most) */
+  if(!bad&&W!=w&&H!=h) bad=!(mid=malloc(sizeof(float)*(size_t)((first?H*w:h*W)*c)));
+  if(!bad&&first&&W!=w){
+    long s=weights(how,h,H,at,k); down_go(a,H,w*c,at,k,s,mid);
+    s=weights(how,w,W,at,k); across_go(mid,H,c,w,W,at,k,s,o); }
+  else if(!bad){
+    if(W!=w){ long s=weights(how,w,W,at,k); across_go(a,h,c,w,W,at,k,s,H!=h?mid:o); a=mid; }
+    if(H!=h){ long s=weights(how,h,H,at,k); down_go(a,H,W*c,at,k,s,o); } }
+  free(at); free(k); free(mid);
+  return bad?-1:0; }
+
+/* to the nearest whole number 0..255, halves to the even one */
+#define BYTE(v) (v_=(v), v_=v_<0.0f?0.0f:v_, v_=v_>255.0f?255.0f:v_, (unsigned char)(int)((v_+12582912.0f)-12582912.0f))
+/* finish(): fill (3 floats a pixel) or 0 */
+INL finish_any(const float* b, const float* fill, long n, unsigned char* o){
+  for(long i=0;i<n;i++){ float al=b[4*i+3], v_;
+    for(int j=0;j<3;j++){ float q=b[4*i+j]*255.0f; q=al>0.5f?q/al:0.0f;
+      if(fill){ float t=al/24.0f; t=t<0.0f?0.0f:t; t=t>1.0f?1.0f:t; float u=q*t, e=1.0f-t; e=fill[3*i+j]*e; q=u+e; }
+      o[4*i+j]=BYTE(q); }
+    o[4*i+3]=BYTE(al); } }
+BOTH(finish,(const float* b, const float* fill, long n, unsigned char* o),(b,fill,n,o))
+void fe10_finish(const float* b, const float* fill, long n, unsigned char* o){ finish_go(b,fill,n,o); }
+
+/* shrink() of build_text_labels.py: h x w is the new size */
+INL shrink_any(const unsigned char* a, long h, long w, unsigned char* o){
+  for(long y=0;y<h;y++) for(long x=0;x<w;x++,o+=4){
+    const unsigned char *p=a+(y*w*4+x*2)*4, *q=p+w*8; float v_; int al=p[3]+p[7]+q[3]+q[7];
+    for(int j=0;j<3;j++){
+      int even=p[j]+p[4+j]+q[j]+q[4+j], by=p[j]*p[3]+p[4+j]*p[7]+q[j]*q[3]+q[4+j]*q[7];
+      float v=al?((float)by/4.0f)/((float)al/4.0f):(float)even/4.0f;
+      o[j]=BYTE(v); }
+    o[3]=BYTE((float)al/4.0f); } }
+BOTH(shrink,(const unsigned char* a, long h, long w, unsigned char* o),(a,h,w,o))
+void fe10_shrink(const unsigned char* a, long h, long w, unsigned char* o){ shrink_go(a,h,w,o); }
+#undef BYTE
+
+/* close(): the grain of the first place in `order` (dx, dy) that has some, for every pixel that is not solid */
+void fe10_grain(const float* solid, const unsigned char* inner, const float* fine, long h, long w, long c,
+                const int32_t* order, long n, float* acc){
+  for(long y=0;y<h;y++) for(long x=0;x<w;x++) if(solid[y*w+x]<0.5f)
+    for(long i=0;i<n;i++){ long sx=x-order[2*i], sy=y-order[2*i+1];
+      if(sx<0||sy<0||sx>=w||sy>=h||!inner[sy*w+sx]) continue;
+      for(long j=0;j<c;j++) acc[(y*w+x)*c+j]=fine[(sy*w+sx)*c+j];
+      break; } }
 #undef AVX2
+
+/* ---- battle_stances.py cape_clear(): need() for one frame.
+   np points: pos (x, y, z), batch (or -1: a point that hangs on one node), node (or -1: as it is).
+   The envelope's batches: from[b]..from[b+1] = bone and weight. bones, skin: 12 numbers per node; yt: 3 x 3.
+   nc strands: start[c] and the pieces' directions first[c]..first[c+1] in ds. nt turns with their cosines and
+   sines. out: the turn of every piece. Returns -1 without memory */
+static double* apply(const double* m, const double* v, double* o){
+  for(int i=0;i<3;i++) o[i]=m[4*i]*v[0]+m[4*i+1]*v[1]+m[4*i+2]*v[2]+m[4*i+3];
+  return o; }
+long fe10_cape(long np, const double* pos, const int32_t* batch, const int32_t* node,
+               long nb, const int32_t* from, const int32_t* bone, const double* weight,
+               const double* bones, const double* skin, const double* yt, double room, double high, double wide, long whole,
+               long nc, const double* start, const int32_t* first, const double* ds,
+               long nt, const double* turn, const double* cs, const double* sn, double* out){
+  enum { BINS=1024 };                         /* the points by height: those that count lie in the next bins at most */
+  static const double AT[3]={0.34,0.67,1.0};
+  const double step=high*1.001;
+  double *mix=malloc(sizeof(double)*(size_t)(12*nb+6*np+1)), *q=mix+12*nb, *s=q+3*np;
+  int32_t *bin=malloc(sizeof(int32_t)*(size_t)(np+1)), at[BINS+1], next[BINS];
+  if(!mix||!bin){ free(mix); free(bin); return -1; }
+  for(long b=0;b<nb;b++){ double* o=mix+12*b; long n=from[b+1]-from[b];
+    if(n==1) memcpy(o,bones+12*bone[from[b]],12*sizeof(double));
+    else { for(int j=0;j<12;j++) o[j]=0.0;
+      for(long i=from[b];i<from[b+1];i++){ const double* m=bones+12*bone[i]; double w=weight[i]; for(int j=0;j<12;j++) o[j]+=w*m[j]; } } }
+  double low=0.0; memset(at,0,sizeof at);
+  for(long i=0;i<np;i++){ double a[3], c[3]; const double* v=pos+3*i;
+    if(batch[i]>=0) v=apply(mix+12*batch[i],v,a);
+    if(node[i]>=0) v=apply(skin+12*node[i],v,c);
+    for(int k=0;k<3;k++) q[3*i+k]=yt[3*k]*v[0]+yt[3*k+1]*v[1]+yt[3*k+2]*v[2];
+    if(!i||q[3*i+1]<low) low=q[3*i+1]; }
+  for(long i=0;i<np;i++){ double b=(q[3*i+1]-low)/step; bin[i]=b<BINS-1?(int32_t)b:BINS-1; at[bin[i]+1]++; }
+  for(int b=0;b<BINS;b++) at[b+1]+=at[b];
+  memcpy(next,at,sizeof next);
+  { double *x=s, *y=s+np, *z=s+2*np;
+    for(long i=0;i<np;i++){ long j=next[bin[i]]++; x[j]=q[3*i]; y[j]=q[3*i+1]; z[j]=q[3*i+2]; } }
+  for(long c=0;c<nc;c++){
+    long f=first[c], n=first[c+1]-f; double p[3]={start[3*c],start[3*c+1],start[3*c+2]};
+    for(long k0=0;k0<n;k0+=whole?n:1){
+      long k1=whole?n:k0+1; double best=1e9; long bt=-1;
+      for(long g=0;g<nt;g++){
+        double r[3]={p[0],p[1],p[2]}, bad=0.0;
+        for(long k=k0;k<k1;k++){
+          const double* e=ds+3*(f+k); double d[3]={e[0],cs[g]*e[1]-sn[g]*e[2],sn[g]*e[1]+cs[g]*e[2]}, sum=0.0;
+          double tall=high*(k==0?0.5:1.0);
+          for(int j=0;j<3;j++){
+            double X=r[0]+d[0]*AT[j], Y=r[1]+d[1]*AT[j], Z=r[2]+d[2]*AT[j], h=(Y-low)/step;
+            /* the farthest back of the points around this place */
+            if(h>=-1.0){ long b=h<BINS?(long)(h+1.0)-1:BINS, lo=b<1?0:b-1, hi=b>BINS-2?BINS:b+2;
+              const double *x=s, *y=s+np, *z=s+2*np; double m=1e300;
+              for(long i=at[lo], end=at[hi];i<end;i++){ double u=x[i]-X, v=y[i]-Y;
+                u=u<0?-u:u; v=v<0?-v:v;
+                if((u<wide)&(v<tall)&(z[i]<m)) m=z[i]; }
+              double in=Z-m+room; if(m<1e300&&in>0) sum+=in; } }
+          bad+=sum;
+          for(int j=0;j<3;j++) r[j]+=d[j]; }
+        double v=bad*8+turn[g];
+        if(v<best||(v==best&&turn[g]<(bt<0?0.0:turn[bt]))){ best=v; bt=g; }
+        if(bad==0.0) break; }
+      double t=bt<0?0.0:turn[bt], co=1.0, si=0.0;
+      if(bt>=0){ co=cs[bt]; si=sn[bt]; }
+      for(long k=k0;k<k1;k++){ const double* e=ds+3*(f+k); out[f+k]=t;
+        p[0]+=e[0]; p[1]+=co*e[1]-si*e[2]; p[2]+=si*e[1]+co*e[2]; } } }
+  free(mix); free(bin);
+  return 0; }
 
 #include "mathfast.c"   /* the battle models' matrices and animations */

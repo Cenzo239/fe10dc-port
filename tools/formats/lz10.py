@@ -63,7 +63,14 @@ def fast_lib():
                         ("fe10_blur", None, [ptr, num, num, ptr, num, ptr, ptr, ptr]),
                         ("fe10_level", flt, [ptr, num, flt, flt]),
                         ("fe10_solve", None, [ptr, ptr, num, num, ptr] + [num] * 5
-                         + [ptr, ptr, flt, ptr, num, ptr, ptr, ptr, ptr])):
+                         + [ptr, ptr, flt, ptr, num, ptr, ptr, ptr, ptr]),
+                        ("fe10_cape", num, [num, ptr, ptr, ptr, num] + [ptr] * 6 + [ctypes.c_double] * 3
+                         + [num, num, ptr, ptr, ptr, num] + [ptr] * 4),
+                        ("fe10_gauss", None, [ptr, num, num, num, ptr, num, ptr, ptr]),
+                        ("fe10_resize", num, [ptr] + [num] * 5 + [ctypes.c_int, ptr]),
+                        ("fe10_finish", None, [ptr, ptr, num, ptr]),
+                        ("fe10_shrink", None, [ptr, num, num, ptr]),
+                        ("fe10_grain", None, [ptr, ptr, ptr, num, num, num, ptr, num, ptr])):
                     getattr(lib, f).restype, getattr(lib, f).argtypes = res, args
                 _fast = lib
         except Exception:  # noqa: BLE001

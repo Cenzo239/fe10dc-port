@@ -49,6 +49,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # numpy's OpenBLAS sets memory aside for every core in every process (Windows, 24 threads: 0.7 GB each)
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+# Linux: glibc keeps the large pictures' memory after use, in every thread (text_labels: 4.6 GB instead of 2.1)
+os.environ.setdefault('MALLOC_MMAP_THRESHOLD_', '4194304')
+os.environ.setdefault('MALLOC_ARENA_MAX', '1')
 
 import mod_versions  # noqa: E402
 

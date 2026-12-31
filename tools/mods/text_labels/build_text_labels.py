@@ -45,8 +45,10 @@ FACES = {"sans": "LibertinusSans-Bold.otf", "serif": "texgyrepagella-bold.otf", 
          "plain": "LibertinusSans-Regular.otf"}
 SLANT = {"slant": .22, "slants": .2}        # upright letters leaned to the right
 LARGE = 100000                              # pixels of the game's picture from which on 4x is enough
+ATONCE = 1300000                             # as many of them are painted at the same time (2 to 3 kB of memory each)
 FATTER = {"script", "plain"}                      # the strokes 1/8 pixel wider on every side
 FONTS = ""
+RLE = 3                                     # zlib's Z_RLE
 
 
 def cells(a, k=K):
@@ -258,7 +260,10 @@ def letters(part, shape, rise):
     page = Image.new("L", (shape[1] * K, shape[0] * K))
     page.paste(word(text, font, size, xs, track, gap), (round(x * K), round(y * K)))
     if font in FATTER:
-        page = page.filter(ImageFilter.MaxFilter(3))
+        b = page.getbbox()                  # (the empty part of the page stays empty)
+        if b:
+            b = (max(0, b[0] - 2), max(0, b[1] - 2), min(page.width, b[2] + 2), min(page.height, b[3] + 2))
+            page.paste(page.crop(b).filter(ImageFilter.MaxFilter(3)), b[:2])
     if rise:                                # the line climbs to the right
         c = (box[0] + box[2]) / 2 * K
         page = page.transform(page.size, Image.AFFINE, (1, 0, 0, rise, 1, -rise * c), Image.BICUBIC)
@@ -269,6 +274,10 @@ def shrink(im):
     """half the size, colours weighted by how much is there"""
     im = np.asarray(im)
     out = np.empty((im.shape[0] // 2, im.shape[1] // 2, 4), "u1")
+    if painted.FAST:
+        im = np.ascontiguousarray(im)
+        painted.FAST.fe10_shrink(im.ctypes.data, *out.shape[:2], out.ctypes.data)
+        return Image.fromarray(out, "RGBA")
     four = lambda q: (q[::2, ::2] + q[1::2, ::2] + q[::2, 1::2] + q[1::2, 1::2]) / 4    # whole numbers: exact
     for y in range(0, len(out), 16):        # a few rows at a time: stays in the processor's cache
         a = im[2 * y:2 * y + 32].astype("f4")
@@ -290,6 +299,24 @@ def pictures(files, source):
     else:
         raw = load(path)
     return [(img, key) for _, img, key in keys_for(raw)]
+
+
+def in_turn(pool, work, size):
+    """work(k) for every k of size, the largest first, and only as many at the same time as fit into ATONCE"""
+    room, free = threading.Condition(), [ATONCE]
+
+    def run(k):
+        n = min(size[k], ATONCE)
+        with room:
+            room.wait_for(lambda: free[0] >= n)
+            free[0] -= n
+        try:
+            work(k)
+        finally:
+            with room:
+                free[0] += n
+                room.notify_all()
+    list(pool.map(run, sorted(size, key=lambda k: -size[k])))
 
 
 def main():
@@ -323,7 +350,8 @@ def main():
 
         def store(out, key):
             for tail in ("", "_mip1", "_mip2"):
-                out.save(os.path.join(d, key + tail + ".png"))
+                # runs only: the same pixels, packed four times as fast, a tenth larger
+                out.save(os.path.join(d, key + tail + ".png"), compress_type=RLE)
                 out = shrink(out)
 
         def one(k):
@@ -331,7 +359,10 @@ def main():
             key = src[s][int(i)][1]
             out = render(picture(k), labels[k], pool.get(s))
             store(out, key)
-        list(ex.map(one, labels))
+        def area(k):
+            s, i = k.rsplit("#", 1)
+            return src[s][int(i)][0].width * src[s][int(i)][0].height
+        in_turn(ex, one, {k: area(k) * (.5 + .4 * len(v["parts"])) for k, v in labels.items()})
         done, pack = {}, {}
         if a.pack:
             pack = {n: os.path.join(r, n) for r, _, ns in os.walk(a.pack) for n in ns if n.startswith("tex1_") and "_mip" not in n}
@@ -353,21 +384,19 @@ def main():
                     if empty:
                         with Image.open(empty) as f:
                             empty = np.asarray(f.convert("RGBA"), "f4")
-            words = [(p[1], None if p[2] is None else letters(p, im.shape, lab.get("rise", 0))) for p in lab["parts"]]
+            words = [(p[1], None if p[2] is None else functools.partial(letters, p, im.shape, lab.get("rise", 0))) for p in lab["parts"]]
             out = painted.paint(im, words, lab, picture(lab["clean"]) if "clean" in lab else None, base, empty)
             if im.shape[0] * im.shape[1] > LARGE:       # a page as large as the screen: 4x is plenty
                 out = shrink(out)
-            return ex.submit(store, out, key)
+            store(out, key)
         for k, name in signs.items() if not a.pack else ():
             s, i = k.rsplit("#", 1)
             out = symbols.draw(name, picture(k))
             store(out, src[s][int(i)][1])
         for k in paints:                    # a 16:9 picture can be the same as the other one
             done.setdefault(src[k.rsplit("#", 1)[0]][int(k.rsplit("#", 1)[1])][1], k)
-        with ThreadPoolExecutor(3) as big:  # large pictures: not all at once
-            for f in list(big.map(two, done.values())):
-                if f:
-                    f.result()
+        with ThreadPoolExecutor(max(2, min(6, os.cpu_count() or 2))) as big:
+            in_turn(big, two, {k: area(k) for k in done.values()})
     print("%d words and letters redrawn at %dx, %d pictures with words, %d symbols" % (len(labels), K, len(done), len(signs)))
 
 

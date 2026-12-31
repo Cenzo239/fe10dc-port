@@ -60,7 +60,8 @@ def save_sheet(im, path):
     for i in range(3):
         if i:
             im = im.resize((im.width // 2, im.height // 2), Image.BOX)
-        Image.merge("RGBA", (im,) * 4).save("%s%s.png" % (path[:-4], "_mip%d" % i if i else ""))
+        Image.merge("RGBA", (im,) * 4).save("%s%s.png" % (path[:-4], "_mip%d" % i if i else ""),
+                                          compress_type=3)   # (Z_RLE: the same pixels, faster and smaller here)
 
 
 def lz10_literal(data):
