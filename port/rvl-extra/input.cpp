@@ -1739,6 +1739,12 @@ std::string fe10_input_bind_text(int a, int col) {
 
 /* ---- the hint line at the bottom of the game-style menu ---- */
 namespace {
+/* the controller whose buttons are shown: the one used last, else a connected one, else as an Xbox one */
+const PadState& shownPad() {
+    static const PadState kAny;
+    if (auto it = gPads.find(gLastPad); it != gPads.end()) return it->second;
+    return gPads.empty() ? kAny : gPads.begin()->second;
+}
 std::string padText(const In& in, PadState::Style st) {
     static const struct { In::Kind kind; int code; const char* name[3]; } kNames[] = {   /* Xbox, PlayStation, Nintendo */
         {In::PadBtn, SDL_GAMEPAD_BUTTON_BACK, {"View", "Share", "-"}},
@@ -1801,6 +1807,31 @@ GKey padKey(const Chord& c, const PadState& p) {
     }
     return k;
 }
+/* the same for the rows of the controls: every input by itself, and with its direction */
+std::vector<GKey> padKeys(const Chord& c) {
+    const PadState& p = shownPad();
+    std::vector<GKey> out;
+    for (const In& in : c) {
+        GKey k = padKey({in}, p);
+        if (in.kind == In::PadBtn && in.code >= SDL_GAMEPAD_BUTTON_DPAD_UP && in.code <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
+            k.dir = in.code - SDL_GAMEPAD_BUTTON_DPAD_UP + 1;   /* up, down, left, right */
+            k.shape = k.dir <= 2 ? GKey::DpadV : GKey::DpadH;
+            k.picture = "pad/dpad";
+        } else if (in.kind == In::PadAxis && in.code <= SDL_GAMEPAD_AXIS_RIGHTY) {
+            const bool right = in.code >= SDL_GAMEPAD_AXIS_RIGHTX, x = in.code == SDL_GAMEPAD_AXIS_LEFTX || in.code == SDL_GAMEPAD_AXIS_RIGHTX;
+            k.shape = GKey::Face;
+            k.text = right ? "R" : "L";
+            k.picture = right ? "pad/rs" : "pad/ls";
+            if (in.dir) k.dir = x ? (in.dir > 0 ? 4 : 3) : (in.dir > 0 ? 2 : 1);
+        } else if (in.kind == In::PadBtn && (in.code == SDL_GAMEPAD_BUTTON_LEFT_STICK || in.code == SDL_GAMEPAD_BUTTON_RIGHT_STICK)) {
+            k.text = in.code == SDL_GAMEPAD_BUTTON_LEFT_STICK ? "L3" : "R3";
+            if (in.code == SDL_GAMEPAD_BUTTON_LEFT_STICK) k.picture = "pad/ls";
+        }
+        k.plus = !out.empty();
+        out.push_back(k);
+    }
+    return out;
+}
 GKey keyOf(const Chord& c) {
     GKey k;
     k.text = chordName(c, true);
@@ -1813,9 +1844,7 @@ std::vector<GKey> fe10_input_hint(int a, int b) {
     std::lock_guard lk{gMtx};
     std::vector<GKey> out;
     if (gLastDev == DEV_TOUCH || (gLastDev == DEV_NONE && fe10_touch_enabled())) return out;
-    static const PadState kAny;
-    auto it = gPads.find(gLastPad);
-    const PadState& p = it != gPads.end() ? it->second : kAny;
+    const PadState& p = shownPad();
     const Chord* first[2] = {};
     bool pad = gLastDev == DEV_PAD;
     if (pad && (gBind[a][1].empty() || (b >= 0 && gBind[b][1].empty()))) pad = false;   /* only on the keyboard */
@@ -1891,9 +1920,7 @@ std::string fe10_input_prompt(int a) {
    of them, else its first binding with a picture (two buttons for a pair held together); none: no button */
 std::vector<std::string> fe10_input_pad_roles(int a, const std::string& usual) {
     std::lock_guard lk{gMtx};
-    static const PadState kAny;
-    auto it = gPads.find(gLastPad);
-    const PadState& p = it != gPads.end() ? it->second : kAny;
+    const PadState& p = shownPad();
     std::vector<std::string> first;
     for (const Chord& c : gBind[a][1]) {
         std::vector<std::string> v;
@@ -1907,8 +1934,7 @@ std::vector<std::string> fe10_input_pad_roles(int a, const std::string& usual) {
 }
 const char* fe10_input_pad_style(void) {
     std::lock_guard lk{gMtx};
-    auto it = gPads.find(gLastPad);
-    const auto st = it != gPads.end() ? it->second.style : PadState::Xbox;
+    const auto st = shownPad().style;
     return st == PadState::PlayStation ? "PlayStation" : st == PadState::Nintendo ? "Switch" : "Xbox";
 }
 
@@ -2083,20 +2109,10 @@ static GRow controlRow(int a) {
         for (const Chord& c : gBind[a][col]) v += (v.empty() ? "" : ", ") + chordName(c, true);
     if (v.empty()) v = "-";
     g.help = std::string(kActs[a].help) + " Now: " + v + ".";
-    if (!fe10_gamemenu_value_fits(v)) {   /* the first key and the first button, then as many as fit: "X, A / Cross +4" */
-        std::vector<std::string> in;
-        for (int col = 0; col < 2; col++)
-            for (const Chord& c : gBind[a][col]) in.push_back(chordName(c, true));
-        const size_t keys = gBind[a][0].size();
-        if (keys > 1 && keys < in.size()) std::rotate(in.begin() + 1, in.begin() + keys, in.begin() + keys + 1);
-        for (size_t n = in.size() - 1; n > 0; n--) {
-            v.clear();
-            for (size_t i = 0; i < n; i++) v += (i ? ", " : "") + in[i];
-            v += " +" + std::to_string(in.size() - n);
-            if (fe10_gamemenu_value_fits(v)) break;
-        }
-    }
-    g.names = {v};
+    g.inputs = true;
+    for (const Chord& c : gBind[a][0]) g.keys.push_back(keyOf(c));
+    for (const Chord& c : gBind[a][1])
+        for (const GKey& k : padKeys(c)) g.buttons.push_back(k);
     g.act = [a] {
         {
             std::lock_guard lk2{gMtx};
@@ -2143,6 +2159,7 @@ void fe10_rows_control_edit(GRows& r) {
                 removeInput(a, c);
                 fe10_gamemenu_select(kAddRow);
             }, "Confirm takes it away from this control.");
+            g.keys = col ? padKeys(c) : std::vector<GKey>{keyOf(c)};
             g.names = {"Remove"};
             if (fixedInput(c)) g.enabled = false, g.names = {"Fixed"}, g.help = "Left and right click stay as they are.";
             else if (lastKey(a, c)) g.enabled = false, g.names = {"Needed"}, g.help = "The menus need a key here. Add another one first.";

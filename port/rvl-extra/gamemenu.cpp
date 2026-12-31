@@ -617,6 +617,42 @@ void drawKey(ImDrawList* dl, const GKey& k, float x, float y, float h) {
         label(kCol[std::clamp(k.color, 0, 4)], 0);
     }
 }
+/* ---- the pictures of a control's inputs in the rows ---- */
+float inputW(const GKey& k, float h) { return keyW(k, h) + (k.dir ? h * 0.46f : 0.f) + (k.plus ? h * 0.5f : 0.f); }
+void drawInput(ImDrawList* dl, const GKey& k, float x, float y, float h, ImU32 col) {
+    if (k.plus) {
+        const float cx = x + h * 0.2f, cy = y + h * 0.5f, r = h * 0.12f, th = std::max(1.f, h * 0.07f);
+        dl->AddLine(ImVec2(cx - r, cy), ImVec2(cx + r, cy), col, th);
+        dl->AddLine(ImVec2(cx, cy - r), ImVec2(cx, cy + r), col, th);
+        x += h * 0.5f;
+    }
+    drawKey(dl, k, x, y, h);
+    if (!k.dir) return;
+    /* which way the d-pad or stick is pushed */
+    const float cx = x + keyW(k, h) + h * 0.24f, cy = y + h * 0.5f, a = h * 0.16f, s = k.dir == 1 || k.dir == 3 ? -1.f : 1.f;
+    if (k.dir <= 2) dl->AddTriangleFilled(ImVec2(cx, cy + s * a), ImVec2(cx - a, cy - s * a), ImVec2(cx + a, cy - s * a), col);
+    else dl->AddTriangleFilled(ImVec2(cx + s * a, cy), ImVec2(cx - s * a, cy - a), ImVec2(cx - s * a, cy + a), col);
+}
+/* from x on, at most maxW wide: whole inputs only, "+N" for the others, "-" for none */
+void drawInputs(ImDrawList* dl, const std::vector<GKey>& ks, float x, float y, float h, float maxW, ImU32 col) {
+    const float gap = h * 0.2f, sc = h * 0.8f / gFont.lineH, ty = y + (h - gFont.lineH * sc) * 0.5f;
+    if (ks.empty()) return text(dl, x, ty, sc, toGame("-"), col);
+    struct Group { size_t end; float w; };
+    std::vector<Group> groups;
+    for (size_t i = 0; i < ks.size(); i++) {
+        if (i && ks[i].plus) groups.back().end = i + 1, groups.back().w += inputW(ks[i], h);
+        else groups.push_back({i + 1, inputW(ks[i], h)});
+    }
+    size_t n = groups.size();
+    for (; n > 1; n--) {
+        float w = n < groups.size() ? textW(toGame("+" + std::to_string(groups.size() - n)), sc) : -gap;
+        for (size_t i = 0; i < n; i++) w += groups[i].w + gap;
+        if (w <= maxW) break;
+    }
+    for (size_t i = 0, k = 0; i < n; i++, x += gap)
+        for (; k < groups[i].end; k++) drawInput(dl, ks[k], x, y, h, col), x += inputW(ks[k], h);
+    if (n < groups.size()) text(dl, x, ty, sc, toGame("+" + std::to_string(groups.size() - n)), col);
+}
 /* centred on cx, h = size of the glyphs, sc = text scale, gap between the hints; smaller when
    long key names do not fit into maxW */
 void drawHints(ImDrawList* dl, const std::vector<Hint>& hs, float cx, float y, float h, float sc, float gap, float maxW) {
@@ -857,6 +893,7 @@ struct Layout {
 
 constexpr float kIndent = 16.f;   /* one step of GRow::indent */
 constexpr float kPanelW = 520.f, kTextSc = 1.05f, kValueMax = 0.45f;   /* widest panel, menu text, share of the values */
+constexpr float kInputsW = 222.f, kButtonsX = 146.f, kKeySlot = 50.f;   /* GRow::inputs, where its buttons begin; GRow::keys before a name */
 float valueW(const GRows& rows, float sc, float u, float panelW) {
     float w = 0;
     for (const GRow& r : rows)
@@ -880,7 +917,7 @@ void traceCut() {
         for (const GRow& r : rows) {
             if (size_t k = wrapText(toGame(r.help), 0.92f, W - 70.f).size(); k > 3) cut(p, "help", r.help, k - 3.f);
             if (r.kind == GRow::Info) continue;
-            const float lw = W - 84.f - r.indent * kIndent - (r.names.empty() ? 0.f : valW + 10.f);
+            const float lw = W - 84.f - r.indent * kIndent - (r.inputs ? kInputsW + 26.f : r.names.empty() ? 0.f : valW + 10.f) - (r.inputs || r.keys.empty() ? 0.f : kKeySlot);
             if (float w = textW(toGame(r.label), sc); w > lw) cut(p, "name", r.label, w - lw);
             for (const std::string& v : r.names)
                 if (float w = textW(toGame(v), sc); w > valW - 26.f) cut(p, "value", r.label + " = " + v, w - valW + 26.f);
@@ -1069,7 +1106,7 @@ void drawAndHandle(bool drawUi, bool input = true) {
         float top = L.rowTop + ry[i] - scroll;
         if (top < L.rowTop - 1 * u || top + rh[i] > L.rowBot + 1 * u) continue;   /* whole rows only */
         bool on = (int)i == sel;
-        const float lx0 = labelX + r.indent * kIndent * u;
+        float lx0 = labelX + r.indent * kIndent * u;
         if (r.kind == GRow::Info) {
             float isc = u * 0.95f;
             for (size_t k = 0; k < lines[i].size(); k++)
@@ -1079,7 +1116,20 @@ void drawAndHandle(bool drawUi, bool input = true) {
         if (on) bar(dl, L.x0 + 30 * u, top, L.x1 - 16 * u, top + L.rowH, IM_COL32(255, 255, 255, 70));
         float ty = top + (L.rowH - gFont.lineH * L.sc) * 0.5f;
         ImU32 lc = !r.enabled ? kGrey : kWhite;
-        float lw = r.names.empty() ? valR - lx0 : valR - lx0 - valW - 10 * u;
+        const float kh = L.rowH * 0.88f, ky = top + (L.rowH - kh) * 0.5f;   /* pictures of keys and buttons */
+        if (r.inputs) {
+            const float x = valR - (kInputsW + 16) * u;
+            const ImU32 c = on ? kGold : kDim;
+            drawInputs(dl, r.keys, x, ky, kh, (kButtonsX - 8) * u, c);
+            drawInputs(dl, r.buttons, x + kButtonsX * u, ky, kh, (kInputsW - kButtonsX) * u, c);
+        } else if (!r.keys.empty()) {
+            float w = 0;
+            for (const GKey& k : r.keys) w += inputW(k, kh);
+            float x = lx0 + std::max(0.f, (kKeySlot - 8) * u - w) * 0.5f;
+            for (const GKey& k : r.keys) drawInput(dl, k, x, ky, kh, kDim), x += inputW(k, kh);
+            lx0 += std::max(kKeySlot * u, w + 8 * u);
+        }
+        float lw = r.inputs ? valR - lx0 - (kInputsW + 26) * u : r.names.empty() ? valR - lx0 : valR - lx0 - valW - 10 * u;
         text(dl, lx0, ty, L.sc, ellipsize(lines[i][0], L.sc, lw), lc);
         /* value */
         if (r.kind == GRow::Toggle || r.kind == GRow::Choice) {
@@ -1150,10 +1200,6 @@ void drawAndHandle(bool drawUi, bool input = true) {
 } // namespace
 
 /* ------------------------------------------------------------------ row helpers */
-
-bool fe10_gamemenu_value_fits(const std::string& text) {
-    return textW(toGame(text), kTextSc) <= kPanelW * kValueMax - 26.f;
-}
 
 GRow grow_info(const std::string& t, bool warn) {
     GRow r;

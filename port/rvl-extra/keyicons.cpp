@@ -317,8 +317,10 @@ bool fe10_keyicons_picture(const std::string& name, float h, unsigned long long*
         if (name.compare(0, 4, "pad/") == 0) {
             auto c = gSource.cells.find(name.substr(4));
             if (gSource.sheet && c != gSource.cells.end()) it->second = cut(*gSource.sheet, c->second);
-        } else if (auto f = gSource.keys.find(name); f != gSource.keys.end()) {
-            it->second = png(f->second);
+        } else {
+            auto f = gSource.keys.find(name);
+            if (f == gSource.keys.end()) f = gSource.keys.find("Mouse " + name);   /* "Wheel Up" */
+            if (f != gSource.keys.end()) it->second = png(f->second);
         }
     }
     const ImgPtr im = it->second;

@@ -16,6 +16,17 @@
 struct SDL_Surface;
 SDL_Surface* fe10_load_png(const char* file);   /* SDL_LoadPNG, safe on the game's thread (pointer.cpp) */
 
+/* one key or button in the hint line at the bottom of the menu (input.cpp fills it, gamemenu.cpp
+   draws it), or in a row of the pages with the controls */
+struct GKey {
+    enum Shape { Cap, Pill, Face, Cross, Circle, Square, Triangle, DpadV, DpadH };
+    Shape shape = Cap;   /* Cap: key of the keyboard; Pill: shoulder button, stick ...; Face: round, one letter */
+    std::string text;
+    int color = 0;       /* Face: 0 white, 1 green, 2 red, 3 blue, 4 yellow */
+    std::string picture; /* the button-icons mod's (fe10/keyicons.h), drawn instead when it is there */
+    int dir = 0;         /* a d-pad or stick pushed one way: 1 up, 2 down, 3 left, 4 right */
+    bool plus = false;   /* held together with the one before */
+};
 struct GRow {
     enum Kind {
         Section,   /* opens a page (act); names[0], if any, is shown as its value (Action too) */
@@ -36,6 +47,8 @@ struct GRow {
     bool scroll = false;     /* Info: can be selected, so that a long text scrolls */
     bool head = false;       /* Info: the name of a group of rows */
     int indent = 0;          /* steps to the right: the row belongs to the one above */
+    bool inputs = false;     /* keys and buttons stand as pictures where the value would be, in two columns */
+    std::vector<GKey> keys, buttons;   /* without inputs: keys stand before the name */
 };
 using GRows = std::vector<GRow>;
 
@@ -57,15 +70,6 @@ GRow grow_choice_more(const std::string& label, const char* key, std::vector<std
    button glyphs as the menu. The caller owns the selection and the input; this only draws it
    (every frame while it is shown, from the game thread inside the ImGui frame) and reports the
    mouse. */
-/* one key or button in the hint line at the bottom of the menu (input.cpp fills it, gamemenu.cpp
-   draws it) */
-struct GKey {
-    enum Shape { Cap, Pill, Face, Cross, Circle, Square, Triangle, DpadV, DpadH };
-    Shape shape = Cap;   /* Cap: key of the keyboard; Pill: shoulder button, stick ...; Face: round, one letter */
-    std::string text;
-    int color = 0;       /* Face: 0 white, 1 green, 2 red, 3 blue, 4 yellow */
-    std::string picture; /* the button-icons mod's (fe10/keyicons.h), drawn instead when it is there */
-};
 /* what the player presses for action a (and b: a pair of directions), for the device used last:
    keyboard and mouse (also at the start) or the controller. Empty: the touch overlay */
 std::vector<GKey> fe10_input_hint(int a, int b = -1);
@@ -107,8 +111,6 @@ std::vector<uint8_t> fe10_small_png(const uint8_t* rgba, unsigned sw, unsigned s
 void fe10_gfx_request_picture(const std::string& key, void (*fn)(const std::string& key, const uint8_t* rgba, unsigned w, unsigned h));
 /* one-line message in a small window near the top of the picture; frames = how long it has been shown */
 void fe10_gamemenu_message(const std::string& text, int frames, bool warn = false);
-
-bool fe10_gamemenu_value_fits(const std::string& text);   /* a value of this length is shown without "..." */
 
 /* page builders, each in the file that owns the state */
 void fe10_rows_graphics(GRows& r);    /* mods.cpp */
