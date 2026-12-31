@@ -49,7 +49,6 @@ void* fn_80010BB0(int set);                             /* light set */
 void fn_800183F0(void* actor);                          /* draw an actor's three parts */
 void fn_80018434(void* actor);
 void fn_80018478(void* actor);
-GXColor fn_8002177C(void);                              /* the colour the picture is cleared to */
 void fn_8002230C(void);                                 /* forget the cached GX state */
 void* fn_80007F3C(void* actor);                         /* model data: +0x3C, +0x40, +0x44 its parts */
 uint32_t VIGetRetraceCount(void);
@@ -94,7 +93,8 @@ template <size_t N> const float* tune(const char* env, std::array<float, N>& v, 
     return v.data();
 }
 const float* shadowTune() {
-    static std::array<float, 5> v{0.f, 0.f, .6f, 2.f, .02f};
+    /* way x y, darkness, blur, height, 2: the mask at half size (thin shadows flicker in small windows) */
+    static std::array<float, 6> v{0.f, 0.f, .6f, 2.f, .02f, 1.f};
     static bool read;
     return tune("FE10_BM_SHADOW", v, read);
 }
@@ -136,34 +136,7 @@ void stage(GXTevStageID s, GXTexCoordID c, GXTexMapID m, GXTevKAlphaSel k) {
     GXSetTevColorOp(s, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     GXSetTevAlphaOp(s, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
-/* a rectangle over the camera's whole picture, drawn in the camera's space so that projection and
-   viewport stay as they are. alpha >= 0: sets the picture's alpha; -1: darkens the picture by it */
-void cover(const Camera& c, int alpha) {
-    static const float kId[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
-    const float n = c.proj[2][3] / (c.proj[2][2] - 1.f);   /* near plane, 0 .. -w of GX's depth */
-    const float d = std::fabs(n) > 1e-4f && std::isfinite(n) ? std::fabs(n) * 2.f : 2.f;
-    vtx();
-    load(kId);
-    GXSetNumTexGens(0);
-    GXSetNumTevStages(1);
-    stage(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_TEV_KASEL_K3_A);
-    GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
-    GXSetTevKColor(GX_KCOLOR3, GXColor{0, 0, 0, (u8)std::max(alpha, 0)});
-    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
-    GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
-    if (alpha < 0) GXSetBlendMode(GX_BM_BLEND, GX_BL_ZERO, GX_BL_INVDSTALPHA, GX_LO_CLEAR);
-    else GXSetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
-    GXSetColorUpdate(alpha < 0);
-    GXSetAlphaUpdate(alpha >= 0);
-    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-    for (int i = 0; i < 4; i++) {
-        const float x = i == 1 || i == 2 ? 1.f : -1.f, y = i >= 2 ? -1.f : 1.f;
-        GXPosition3f32(d * (x + c.proj[0][2]) / c.proj[0][0], d * (y + c.proj[1][2]) / c.proj[1][1], -d);
-    }
-    GXEnd();
-}
-
-/* the picture's alpha as a texture */
+/* the mask's alpha as a texture */
 alignas(32) uint8_t gMask[640 * 528];
 struct Size { u16 w, h; };
 Size copy(const Camera& c) {
@@ -207,8 +180,8 @@ const Tile& tile(int x, int y, uint32_t now) {
     }
     return t;
 }
-/* the tiles write the mask back blurred (8 samples). depth: only where the ground is seen */
-void ground(const Camera& c, const std::vector<const Tile*>& tiles, Size s, float dark, float blur, bool depth) {
+/* the tiles write the mask back blurred (8 samples), or darken the picture by it where the ground is seen */
+void ground(const Camera& c, const std::vector<const Tile*>& tiles, Size s, float dark, float blur, bool picture) {
     static const float kTap[8][2] = {{.35f, 0}, {-.35f, 0}, {0, .35f}, {0, -.35f}, {.7f, .7f}, {-.7f, .7f}, {.7f, -.7f}, {-.7f, -.7f}};
     vtx();
     load(c.view);
@@ -234,10 +207,11 @@ void ground(const Camera& c, const std::vector<const Tile*>& tiles, Size s, floa
         GXSetTevAlphaIn(t, GX_CA_ZERO, GX_CA_TEXA, GX_CA_KONST, i ? GX_CA_APREV : GX_CA_ZERO);
     }
     GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
-    GXSetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
-    GXSetZMode(depth ? GX_TRUE : GX_FALSE, depth ? GX_LEQUAL : GX_ALWAYS, GX_FALSE);
-    GXSetColorUpdate(GX_FALSE);
-    GXSetAlphaUpdate(GX_TRUE);
+    if (picture) GXSetBlendMode(GX_BM_BLEND, GX_BL_ZERO, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+    else GXSetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
+    GXSetZMode(picture, picture ? GX_LEQUAL : GX_ALWAYS, GX_FALSE);
+    GXSetColorUpdate(picture);
+    GXSetAlphaUpdate(!picture);
     static std::vector<uint8_t> list;   /* one list: every draw of its own wakes Aurora's thread */
     list.clear();
     for (const Tile* t : tiles) list.insert(list.end(), t->list.begin(), t->list.end());
@@ -368,7 +342,7 @@ void fe10_bm_shadows(void) {
     float view[3][4];
     memcpy(view, cam->view, sizeof view);
     GXSetFog(GX_FOG_NONE, 0, 1, .1f, 1, GXColor{0, 0, 0, 0});   /* it would tint the darkening */
-    AuroraGXBeginMask(1);   /* apart from the picture, which would be split and copied for every step */
+    AuroraGXBeginMask((u8)k[5]);   /* apart from the picture, which would be split and copied for every step */
     vtx();
     fn_8002230C();   /* the figures' materials set only what the game thinks has changed */
 
@@ -417,14 +391,12 @@ void fe10_bm_shadows(void) {
     /* blurred twice: first everywhere, so that no light rim appears around the bodies, then only on
        the ground that is seen */
     Size s = copy(*cam);
-    AuroraGXBeginMask(1);
+    AuroraGXBeginMask((u8)k[5]);
     ground(*cam, tiles, s, 1.f, k[3] * .45f, false);
     s = copy(*cam);
     AuroraGXEndMask();
-    cover(*cam, 0);
     ground(*cam, tiles, s, k[2], k[3], true);
-    cover(*cam, -1);
-    cover(*cam, fn_8002177C().a);
+    GXSetAlphaUpdate(GX_TRUE);
 
     for (int i = 0; i < 8; i++) GXSetTevKAlphaSel((GXTevStageID)(GX_TEVSTAGE0 + i), GX_TEV_KASEL_1);
     fn_8002230C();
