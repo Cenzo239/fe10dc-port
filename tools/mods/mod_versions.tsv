@@ -4,7 +4,7 @@
 # step of build_all.py, mod folder, version, digest (mod_versions.py check), since, note.
 # since "N:path": a mod without a version line (made by 0.3.0 or older) that has this file counts as
 # version N, else as 1. note: what is new in this version, shown on the rebuild page.
-font	sharp-font	5	1c45cd91e4cd2c62fa5de6614a3d248796835452c1527ab78f5839c0685972bd	2:Regular/textures/fonts/tex1_256x256_9ffc242518097e75_0.png	sharp lettering in all windows, also in script and on the parchment headings, and sharp symbols in the terrain window
+font	sharp-font	5	555ce75363ad9f1e2adf7250eed768c66eb310e0688d8461d0539928b3439169	2:Regular/textures/fonts/tex1_256x256_9ffc242518097e75_0.png	sharp lettering in all windows, also in script and on the parchment headings, and sharp symbols in the terrain window
 icons	button-icons	3	aba744e2a34e60b1d09194998a46512c73cc5d036a108ff53e21f818eb67d914	-	new pictures of the Xbox and PlayStation buttons, and your own keys while you play with the keyboard
 props	refined-props	1	e37ae8692ad294b1aa8bbab0d049c8379979b653e70915baa03f9f1cfdf348b8	-	-
 models	battle-models	5	17417622d3d9b19971b741dc27eee54b38747d8968c828a906ec0a4953ef71a8	2:motions/magef/move_1.ga	Capes lie over the back when a unit dodges, is hit or stands wounded (Micaiah and 27 more forms)
