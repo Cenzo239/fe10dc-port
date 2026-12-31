@@ -251,7 +251,8 @@ int fe10_unitmenu_moving(void) { return gNow - gTick <= 1; }
 void fe10_unitmenu_look(void) {
     if (gUnit) cursorTo(at(gUnit, kX), at(gUnit, kY));
 }
-void fe10_unitmenu_frame(void) { gNow++; }
+int fe10_unitmenu_now(void) { return gNow; }
+void fe10_unitmenu_frame(void) { gNow++, fe10_squares_frame(); }
 
 /* the list, drawn by the game's own code, in its picture (608 wide) */
 void fe10_unitmenu_paint(void) {

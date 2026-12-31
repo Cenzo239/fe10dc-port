@@ -326,6 +326,10 @@ void fn_800D4FAC(MenuProc* p) {
     }
     if (r & 1) {
         fn_80083B78(p);
+#if TARGET_PC   /* Attack: its squares stay until the choice of the enemy shows them (forecast.cpp) */
+        extern void fe10_squares_chosen(void* menu);
+        fe10_squares_chosen(p);
+#endif
         {
             ItemProc* it = Cur(p);
             it->item->v48(p, it);
