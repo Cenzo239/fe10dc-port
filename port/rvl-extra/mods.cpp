@@ -74,6 +74,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#include <set>
 #include <string>
 #include <sys/stat.h>
 #include <variant>
@@ -98,7 +99,7 @@ constexpr const char* kCats[] = {"portraits", "illustrations", "fonts", "other",
 constexpr const char* kCatNames[] = {"Portraits", "Illustrations", "Fonts", "Maps, menus, 3D",
                                      "Item and skill icons", "Text labels"};
 constexpr int kNumCats = 6;
-constexpr int kOther = 3;
+constexpr int kFonts = 2, kOther = 3;
 constexpr int kLabels = 5;
 /* the parts of a texture pack (page "Customize Textures"). A pack may keep them all in "other", so the files
    of that category are sorted by their hash; the first six are its parts, the others categories too */
@@ -142,6 +143,8 @@ std::string gGenStatus;    /* battle model generator (modtools.cpp) */
 int gGenState;             /* 0 idle, 1 running */
 std::atomic<bool> gDirty{true}, gMenu{false}, gFlip{false};
 bool gInit;
+std::set<uint64_t> gButtonHashes;   /* the sheets with the button pictures (what the button-icons mod replaces) */
+bool gPackButtons;                  /* a pack's own are shown */
 
 bool isFile(const std::string& p) {
     struct stat st;
@@ -261,6 +264,7 @@ void fill(Mod& m) {
 
 void scan() {
     gMods.clear();
+    gButtonHashes.clear();
     gModsDir = fe10_mods_dir();
     for (const std::string& id : listDir(gModsDir, true)) {
         Mod m;
@@ -278,6 +282,10 @@ void scan() {
             a = b + 1;
         }
         fill(m);
+        if (id == kButtonIcons)
+            for (const std::string& v : m.variants)
+                for (const std::string& f : listDir(gModsDir + "/" + id + "/" + v + "/textures/other", false))
+                    if (auto k = aurora::texture::parse_replacement_filename(f)) gButtonHashes.insert(k->textureHash);
         fprintf(stderr, "fe10: mod '%s' (%s)%s%s%s%s%s%s%s%s\n", id.c_str(), m.name.c_str(),
                 m.variant.empty() ? "" : " variant ", m.variant.c_str(), m.catDir[0].empty() ? "" : " portraits",
                 m.catDir[1].empty() ? "" : " illustrations", m.catDir[2].empty() ? "" : " fonts",
@@ -303,6 +311,8 @@ void scan() {
         }
     }
 }
+/* made by this port from the player's disc; everything else in the mods folder is the player's own */
+bool ownMod(const Mod& m) { return m.id == kButtonIcons || m.id == kSharpFont || m.id == kBattleModels || m.id == kProps; }
 /* a mod that only brings textures (an HD pack) */
 bool isTexPack(const Mod& m) {
     if (m.hasFiles || m.ignoreCats || m.id == kButtonIcons || m.id == kSharpFont || m.id == kBattleModels) return false;
@@ -373,10 +383,48 @@ bool areaOn(int a) {
     return strcmp(fe10_setting((std::string("textures.") + kAreas[a].name).c_str(),
                                a < kNumParts ? fe10_setting("textures.other", "hd") : "hd"), "original") != 0;
 }
+bool modOn(const Mod& m);
+/* Fonts, Text graphics and Button icons are there three times: made from the disc ("Remastered"), in the
+   player's own mods, and the game's.
+     [textures] fonts, labels = hd | mods | original     hd = Remastered (the name is older)
+     [textures] buttons = mods, else [mods] button-icons = on | off
+     [textures] font_files = made | game                 the font files, read at the start (dvd_rvl.cpp)
+   Remastered leaves the pictures of the packs out; Mods takes them, and Remastered for what they lack. Where
+   nothing of ours is there or switched on, the packs count as before. */
+enum { SRC_MADE, SRC_MODS, SRC_ORIGINAL };
+int srcOf(const char* key, bool made) {
+    const char* v = fe10_setting(key, "hd");
+    return !strcmp(v, "original") ? SRC_ORIGINAL : !strcmp(v, "mods") || !made ? SRC_MODS : SRC_MADE;
+}
+bool madeFonts() {
+    const Mod* m = findMod(kSharpFont);
+    return m && modOn(*m) && strcmp(fe10_setting("textures.font_files", "made"), "game");
+}
+bool madeLabels() {
+    const Mod* m = findMod(kSharpFont);
+    return m && modOn(*m) && !m->catDir[kLabels].empty();
+}
+int fontSrc() { return srcOf("textures.fonts", madeFonts()); }
+int labelSrc() { return srcOf("textures.labels", madeLabels()); }
+int buttonSrc() {
+    const Mod* m = findMod(kButtonIcons);
+    return !m ? SRC_MODS : !modOn(*m) ? SRC_ORIGINAL : !strcmp(fe10_setting("textures.buttons", ""), "mods") ? SRC_MODS : SRC_MADE;
+}
 unsigned areaMask() {
     unsigned v = 0;
     for (int a = 0; a < kNumAreas; a++) v |= (unsigned)areaOn(a) << a;
     return v;
+}
+constexpr int kLabelArea = 9;
+static_assert(kNumAreas == kLabelArea + 1);
+unsigned packMask() { return labelSrc() == SRC_MADE ? areaMask() & ~(1u << kLabelArea) : areaMask(); }
+/* a picture of a pack that is not shown because of its button pictures */
+bool dropsButtons(const Mod& m) { return !ownMod(m) && buttonSrc() != SRC_MODS && !gButtonHashes.empty(); }
+int priority(const Mod& m, int c) {
+    /* ours fill in where no pack has lettering (buttons) of its own: under "Remastered" the packs' are not loaded */
+    if (m.id == kSharpFont && c == kLabels) return m.priority - 1;
+    if (m.id == kButtonIcons && buttonSrc() == SRC_MODS) return -1;
+    return m.priority;
 }
 int areaOf(uint64_t hash) {
     const uint32_t h = (uint32_t)hash;
@@ -395,14 +443,16 @@ bool modOn(const Mod& m) { return fe10_mod_enabled(gModsDir.c_str(), m.id.c_str(
    its textures when the category is set to original, from <cat>-original/ when it has one. */
 std::string wantDir(const Mod& m, int c) {
     if (!modOn(m)) return "";
+    if (!ownMod(m) && ((c == kFonts && fontSrc() == SRC_MADE) || (c == kLabels && labelSrc() == SRC_MADE))) return "";
+    const std::string end = std::string(dropsButtons(m) ? "|no buttons" : "") + "|" + std::to_string(priority(m, c)) + "|hd";
     if (byArea(m, c)) {
-        const unsigned on = areaMask();
-        return !on || (m.catDir[c].empty() && m.extraDirs.empty()) ? "" : m.catDir[c] + "|" + std::to_string(on) + "|hd";
+        const unsigned on = packMask();
+        return !on || (m.catDir[c].empty() && m.extraDirs.empty()) ? "" : m.catDir[c] + "|" + std::to_string(on) + end;
     }
-    if (catOn(c)) return m.catDir[c].empty() && (c != kOther || m.extraDirs.empty()) ? "" : m.catDir[c] + "|hd";
+    if (catOn(c)) return m.catDir[c].empty() && (c != kOther || m.extraDirs.empty()) ? "" : m.catDir[c] + end;
     if (!m.ignoreCats) return "";
     if (!m.origDir[c].empty()) return m.origDir[c];
-    return m.catDir[c].empty() && (c != kOther || m.extraDirs.empty()) ? "" : m.catDir[c] + "|hd";
+    return m.catDir[c].empty() && (c != kOther || m.extraDirs.empty()) ? "" : m.catDir[c] + end;
 }
 
 void apply() {
@@ -426,9 +476,7 @@ void apply() {
             bool want = !dir.empty();
             bool hd = want && dir.size() > 3 && dir.compare(dir.size() - 3, 3, "|hd") == 0;
             if (want) {
-                aurora::texture::ReplacementOptions opt{.priority = m.priority};
-                /* the lettering of the sharp font fills in where no HD pack has some of its own */
-                if (c == kLabels && m.id == kSharpFont) opt.priority -= 1;
+                aurora::texture::ReplacementOptions opt{.priority = priority(m, c)};
                 m.group[c] = {};
                 std::string d0 = hd ? m.catDir[c] : dir;
                 if (!d0.empty()) m.group[c] = aurora::texture::load_replacement_directory(d0, opt);
@@ -438,11 +486,15 @@ void apply() {
                         m.group[c].registrations.insert(m.group[c].registrations.end(), g.registrations.begin(),
                                                         g.registrations.end());
                     }
-                if (const unsigned on = areaMask(); byArea(m, c) && on != (1u << kNumAreas) - 1) {
+                const unsigned on = packMask();
+                const bool split = byArea(m, c) && on != (1u << kNumAreas) - 1, noButtons = dropsButtons(m);
+                if (split || noButtons) {
                     std::vector<aurora::texture::ReplacementRegistration> keep, drop;
                     for (const auto& g : m.group[c].registrations) {
                         const auto* k = std::get_if<aurora::texture::TextureSourceKey>(&g.key);
-                        (!k || on >> areaOf(k->textureHash) & 1 ? keep : drop).push_back(g);
+                        const bool out = k && ((split && !(on >> areaOf(k->textureHash) & 1)) ||
+                                               (noButtons && gButtonHashes.count(k->textureHash)));
+                        (out ? drop : keep).push_back(g);
                     }
                     aurora::texture::unregister_replacements(drop);
                     m.group[c].registrations = std::move(keep);
@@ -456,20 +508,57 @@ void apply() {
             m.loadedDir[c] = dir;
         }
     }
+    gPackButtons = false;
+    if (buttonSrc() == SRC_MODS)
+        for (const Mod& m : gMods)
+            for (int c = 0; c < kNumCats && !ownMod(m); c++)
+                for (const auto& g : m.group[c].registrations)
+                    if (const auto* k = std::get_if<aurora::texture::TextureSourceKey>(&g.key)) gPackButtons |= gButtonHashes.count(k->textureHash) != 0;
 }
 
-void styleAll(bool hd) {
-    for (int c = 0; c < kNumCats; c++) fe10_setting_set((std::string("textures.") + kCats[c]).c_str(), hd ? "hd" : "original");
-    setOther(hd);
-    fe10_setting_set("textures.movies", hd ? "hd" : "original");
-    fprintf(stderr, "fe10: textures -> %s\n", hd ? "hd" : "original");
+/* everything at once. MADE_MODS: ours, the packs for the rest (the default); MODS_MADE: the packs first */
+enum { STYLE_MADE, STYLE_MADE_MODS, STYLE_MODS_MADE, STYLE_ORIGINAL, STYLE_CUSTOM };
+void setStyle(int s) {
+    const char *packs = s == STYLE_MADE_MODS || s == STYLE_MODS_MADE ? "hd" : "original",
+               *both = s == STYLE_ORIGINAL ? "original" : s == STYLE_MODS_MADE ? "mods" : "hd";
+    for (int c = 0; c < kNumCats; c++) fe10_setting_set((std::string("textures.") + kCats[c]).c_str(), c == kFonts || c == kLabels ? both : packs);
+    setOther(*packs == 'h');
+    fe10_setting_set("textures.movies", packs);
+    if (s != STYLE_ORIGINAL) {
+        fe10_setting_set("textures.font_files", "made");
+        if (buttonSrc() != SRC_ORIGINAL) fe10_setting_set("textures.buttons", s == STYLE_MODS_MADE ? "mods" : "made");
+    }
+    static const char* kNames[] = {"remastered", "remastered + mods", "mods + remastered", "original"};
+    fprintf(stderr, "fe10: textures -> %s\n", kNames[s]);
 }
-/* 0 all HD, 1 all original, 2 some of each */
 int style() {
-    const unsigned on = areaMask() | (unsigned)catOn(2) << kNumAreas;
-    return on == (2u << kNumAreas) - 1 ? 0 : !on ? 1 : 2;
+    const unsigned all = (1u << kLabelArea) - 1, packs = areaMask() & all;
+    auto value = [](const char* key) {
+        const char* v = fe10_setting(key, "hd");
+        return !strcmp(v, "original") ? 2 : !strcmp(v, "mods") ? 1 : 0;
+    };
+    const int f = value("textures.fonts"), l = value("textures.labels");
+    if (f != l || (packs && packs != all)) return STYLE_CUSTOM;
+    if (!packs) return f == 0 ? STYLE_MADE : f == 2 ? STYLE_ORIGINAL : STYLE_CUSTOM;
+    return f == 0 ? STYLE_MADE_MODS : f == 1 ? STYLE_MODS_MADE : STYLE_CUSTOM;
 }
-void flipAll() { styleAll(style() == 1); }
+/* F2: to the original and back to what was there */
+void flipAll() {
+    const int now = style();
+    if (now == STYLE_ORIGINAL) return setStyle(std::clamp(fe10_setting_int("textures.flip_back", STYLE_MADE_MODS), 0, (int)STYLE_MODS_MADE));
+    fe10_setting_set_int("textures.flip_back", now == STYLE_CUSTOM ? (int)STYLE_MADE_MODS : now);
+    setStyle(STYLE_ORIGINAL);
+}
+/* a mod of the player's own with textures, switched on */
+bool havePack() {
+    for (const Mod& m : gMods)
+        if (!ownMod(m) && modOn(m)) {
+            if (!m.extraDirs.empty()) return true;
+            for (int c = 0; c < kNumCats; c++)
+                if (!m.catDir[c].empty()) return true;
+        }
+    return false;
+}
 
 /* ---- overlay menu ---- */
 
@@ -1045,8 +1134,8 @@ void fe10_mods_frame(void) {
         static std::string was;
         if (v != was) was = v, gDirty = true;
         /* the port's own hints: a controller chosen in the menu, else the one in use */
-        fe10_keyicons_source(v.empty() ? "" : gModsDir + "/" + kButtonIcons, v.empty() ? "" : v == "Keyboard" ? fe10_input_pad_style() : v);
-        fe10_keyicons_frame(v.empty() ? "" : gModsDir + "/" + kButtonIcons + "/Keyboard", v == "Keyboard" ? "" : v);
+        fe10_keyicons_source(v.empty() ? "" : gModsDir + "/" + kButtonIcons, v.empty() ? "" : v == "Keyboard" ? fe10_input_pad_style() : v, !gPackButtons);
+        fe10_keyicons_frame(v.empty() || gPackButtons ? "" : gModsDir + "/" + kButtonIcons + "/Keyboard", v == "Keyboard" ? "" : v);
     }
     fe10_hud_frame(ui);
     fe10_gamemenu_frame(ui);
@@ -1080,13 +1169,14 @@ std::string fe10_mods_find_texture(const std::string& key, int cat) {
     if (cat < 0 || cat >= kNumCats) cat = kOther;
     /* "tex1_40x40_<hash>...": what its area shows, whatever folder of a pack it is in */
     int area = -1;
-    if (const size_t a = key.find('_'), b = key.find('_', a + 1); b != std::string::npos) area = areaOf(strtoull(key.c_str() + b + 1, nullptr, 16));
+    uint64_t hash = 0;
+    if (const size_t a = key.find('_'), b = key.find('_', a + 1); b != std::string::npos) hash = strtoull(key.c_str() + b + 1, nullptr, 16), area = areaOf(hash);
     const Mod* best = nullptr;
     std::string hit;
     for (const Mod& m : gMods) {
         std::string want = wantDir(m, cat);
-        if (want.empty() || (byArea(m, cat) && area >= 0 && !areaOn(area))) continue;
-        if (best && m.priority <= best->priority) continue;
+        if (want.empty() || (byArea(m, cat) && area >= 0 && !(packMask() >> area & 1)) || (dropsButtons(m) && gButtonHashes.count(hash))) continue;
+        if (best && priority(m, cat) <= priority(*best, cat)) continue;
         std::vector<std::string> dirs;
         bool hd = want.size() > 3 && want.compare(want.size() - 3, 3, "|hd") == 0;
         if (!hd) dirs.push_back(want);
@@ -1215,28 +1305,31 @@ static GRow buildRow(const std::string& label, int win, const std::string& help)
 }
 bool fe10_textures_outdated(void) { return !fe10_modbuild_rebuild(nullptr).empty(); }
 
-/* what is made from the player's disc is called Remastered, what only a texture pack brings HD */
-static const char* madeName(bool made) { return made ? "Remastered" : "HD"; }
-
 void fe10_rows_textures(GRows& r) {
     GRow s;
     s.kind = GRow::Choice;
     s.label = "Style";
-    const bool made = findMod(kSharpFont) != nullptr;
-    s.names = {madeName(made), "Original"};
-    s.cur = style();
-    if (s.cur == 2) s.names.push_back("Custom");
-    s.set = [](int v) {
-        if (v > 1) return;
-        styleAll(v == 0);
+    /* without a pack (or without anything of ours) two names say it all */
+    const bool made = findMod(kSharpFont) != nullptr, packs = havePack();
+    std::vector<int> v;
+    if (made && packs) s.names = {"Remastered", "Remastered + Mods", "Mods + Remastered", "Original"}, v = {STYLE_MADE, STYLE_MADE_MODS, STYLE_MODS_MADE, STYLE_ORIGINAL};
+    else s.names = {made ? "Remastered" : "Mods", "Original"}, v = {STYLE_MADE_MODS, STYLE_ORIGINAL};
+    int now = style();
+    if (v.size() == 2 && now < STYLE_ORIGINAL) now = STYLE_MADE_MODS;
+    s.cur = (int)(std::find(v.begin(), v.end(), now) - v.begin());
+    if (s.cur == (int)v.size()) s.names.push_back("Custom");
+    s.set = [v](int i) {
+        if (i >= (int)v.size()) return;
+        setStyle(v[i]);
         fe10_settings_save();
         gDirty = true;
     };
-    s.help = std::string(made ? "All at once, movies too. Remastered: made from your game, the rest from your HD texture pack. Custom: some of each. Key: "
-                   : "All at once, movies too. HD: from your HD texture pack. Custom: some of each, see Customize. Key: ") +
+    s.help = std::string("Textures, fonts and movies at once. ") +
+             (made && packs ? "Remastered: made from your game. Mods: from your mod folder. The first one goes before the other. Key: "
+              : made ? "Remastered: made from your game. Key: " : "Mods: from your mod folder. Key: ") +
              fe10_input_bind_text(FE10_ACT_TEXFLIP, 0) + ".";
     r.push_back(s);
-    r.push_back(grow_section("Customize...", "Customize Textures", "Remastered, HD or original for maps, menus, fonts, button icons and the rest, one by one."));
+    r.push_back(grow_section("Customize...", "Customize Textures", "Remastered, mods or original for maps, menus, fonts, button icons and the rest, one by one."));
     r.push_back(grow_section("Unit settings...", "Unit Settings", "The battle models that stand for the units on the map: size, weapons, motions."));
     bool pack = false;   /* switched on the Mods page */
     for (const Mod& m : gMods) pack |= isTexPack(m) && modOn(m);
@@ -1252,12 +1345,36 @@ void fe10_rows_textures(GRows& r) {
 }
 
 /* page "Customize Textures": key = [textures] <key> */
-static GRow texRow(const char* label, const char* key, const std::string& help, bool made = false) {
+static GRow texRow(const char* label, const char* key, const std::string& help) {
     int a = 0;
     while (a < kNumAreas && strcmp(kAreas[a].name, key)) a++;
-    GRow g = grow_choice(label, (std::string("textures.") + key).c_str(), {"hd", "original"}, {madeName(made), "Original"}, help);
+    GRow g = grow_choice(label, (std::string("textures.") + key).c_str(), {"hd", "original"}, {"Mods", "Original"}, help);
     if (a < kNumAreas) g.cur = areaOn(a) ? 0 : 1;
     return g;
+}
+/* Remastered, Original or Mods (SRC_*) */
+static GRow srcRow(const char* label, int src, bool packs, std::function<void(int)> set, const std::string& help) {
+    GRow g;
+    g.kind = GRow::Choice;
+    g.label = label;
+    g.names = {"Remastered", "Original", "Mods"};
+    g.cur = src == SRC_MADE ? 0 : src == SRC_ORIGINAL || !packs ? 1 : 2;
+    g.set = [set](int v) {
+        set(v == 0 ? SRC_MADE : v == 1 ? SRC_ORIGINAL : SRC_MODS);
+        fe10_settings_save();
+        gDirty = true;
+    };
+    g.help = help + " Mods: from your mod folder, Remastered for what is missing there.";
+    return g;
+}
+static const char* srcName(int src) { return src == SRC_MADE ? "hd" : src == SRC_MODS ? "mods" : "original"; }
+/* the mod holds the fonts and the lettering: switched on for the one, the other stays as it is */
+static void sharpFontOn(bool forFonts) {
+    if (const Mod* m = findMod(kSharpFont); !m || modOn(*m)) return;
+    const char* other = forFonts ? "textures.labels" : "textures.fonts";
+    if (!strcmp(fe10_setting(other, "hd"), "hd")) fe10_setting_set(other, havePack() ? "mods" : "original");
+    if (!forFonts) fe10_setting_set("textures.font_files", "game");
+    fe10_setting_set((std::string("mods.") + kSharpFont).c_str(), "on");
 }
 /* the size of a pointer in percent */
 static GRow sizeRow(const char* key, const char* help) {
@@ -1300,42 +1417,33 @@ void fe10_rows_customize(GRows& r) {
         GRow g;
         g.kind = GRow::Choice;
         g.label = "Mouse pointer";
-        g.names = {"HD", "Original", "Computer"};
+        g.names = {"Mods", "Original", "Computer"};
         g.cur = fe10_pointer_mode();
         g.set = [](int v) { fe10_pointer_set(v); };
-        g.help = "HD, Original: the game's gauntlet. Computer: the arrow of your system.";
+        g.help = "Mods, Original: the game's gauntlet. Computer: the arrow of your system.";
         r.push_back(g);
         r.push_back(pointerSizeRow());
     }
     r.push_back(texRow("Map cursor", "cursor", "The cursor on the tiles of the map."));
-    {   /* the category and the mod with the vector font */
-        GRow g = texRow("Fonts", "fonts", "The game's letters, redrawn sharp from a vector font. Takes full effect after a restart.",
-                        findMod(kSharpFont) != nullptr);
-        if (const Mod* sf = findMod(kSharpFont)) {
-            if (!modOn(*sf)) g.cur = 1;
-            g.set = [set = g.set](int v) {
-                if (v == 0) fe10_setting_set((std::string("mods.") + kSharpFont).c_str(), "on");
-                else fe10_setting_set((std::string("mods.") + kSharpFont).c_str(), "off");
-                set(v);
-            };
-        }
-        r.push_back(g);
+    if (findMod(kSharpFont)) {
+        r.push_back(srcRow("Fonts", fontSrc(), havePack() || !strcmp(fe10_setting("textures.fonts", "hd"), "mods"), [](int v) {
+            if (v != SRC_ORIGINAL) sharpFontOn(true);
+            fe10_setting_set("textures.fonts", srcName(v));
+            fe10_setting_set("textures.font_files", v == SRC_ORIGINAL ? "game" : "made");
+        }, "The game's letters, redrawn sharp (restart needed)."));
+        r.push_back(srcRow("Text graphics", labelSrc(), havePack() || !strcmp(fe10_setting("textures.labels", "hd"), "mods"), [](int v) {
+            if (v != SRC_ORIGINAL) sharpFontOn(false);
+            fe10_setting_set("textures.labels", srcName(v));
+        }, "Words drawn as pictures: Time, Turn, HP, Hit, the status tabs."));
+    } else {
+        r.push_back(texRow("Fonts", "fonts", "The game's letters. Takes full effect after a restart."));
+        r.push_back(texRow("Text graphics", "labels", "Words drawn as pictures: Time, Turn, HP, Hit, the status tabs."));
     }
-    r.push_back(texRow("Text graphics", "labels", "Words drawn as pictures (Time, Turn, HP, Hit/Dmg/Crt, status tabs): a matching font or the "
-                                                  "original pixel lettering.", findMod(kSharpFont) != nullptr));
     if (const Mod* bi = findMod(kButtonIcons)) {
-        GRow g;
-        g.kind = GRow::Choice;
-        g.label = "Button icons";
-        g.names = {"Remastered", "Original"};
-        g.cur = modOn(*bi) ? 0 : 1;
-        g.set = [](int v) {
-            fe10_setting_set((std::string("mods.") + kButtonIcons).c_str(), v == 0 ? "on" : "off");
-            fe10_settings_save();
-            gDirty = true;
-        };
-        g.help = "Remastered: your own keys and buttons in the game's help bars. Original: the game's own pictures.";
-        r.push_back(g);
+        r.push_back(srcRow("Button icons", buttonSrc(), true, [](int v) {
+            fe10_setting_set((std::string("mods.") + kButtonIcons).c_str(), v == SRC_ORIGINAL ? "off" : "on");
+            fe10_setting_set("textures.buttons", v == SRC_MODS ? "mods" : "made");
+        }, "Your own keys and buttons in the game's help bars."));
         GRow b = modChoice(*bi, "Button set", "Automatic: what you play with, the keyboard too.");
         b.names.erase(b.names.begin());   /* "Off": the row above */
         b.cur = std::max(0, b.cur - 1);

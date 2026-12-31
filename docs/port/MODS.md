@@ -524,7 +524,7 @@ and their 16:9 twins (120 pictures) from the player's disc into the mod's `textu
 Sans, TeX Gyre Pagella and Schola (free fonts, not in the repository:
 `fetch_fonts.py` fetches them by address and SHA-256 at packaging). `labels.json` holds the places and sizes,
 measured once with `fit_text_labels.py`; the letters come out at 8x with two smaller levels. An HD pack with
-lettering of its own wins over it.
+lettering of its own wins over it only with Text graphics on Mods (since 2026-12-31).
 
 Category `labels` (`[textures] labels = hd | original`, menu row "Text labels (Time, Turn, HP ...)",
 also flipped by F2): the hd-textures pack holds them in `textures/labels/` and no longer in

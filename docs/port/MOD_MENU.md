@@ -92,10 +92,15 @@ the same as before, except that VSync is on by default; nothing in a player's se
 | Advanced View | all settings in one window, also the values the pages leave out (6x and 8x resolution, turbo Max, every number of rewinds). A page shows such a value only while it is set |
 | Quit Game | asks once more within five seconds |
 
-**Remastered** is what the port makes from the player's disc: Units on the map (`battle-models`, and with it
-`refined-props`, which has no row of its own), Fonts and Text graphics (`sharp-font`), Button icons
-(`button-icons`). What only a separate texture pack brings is called **HD**. A pack's own lettering still goes
-before that of `sharp-font`. The settings keys and values stay `hd` / `original`, `on` / `off`.
+**Remastered** is what the port makes from the player's disc, **Mods** what the player's own mod folder brings (an
+HD pack too). Units on the map (`battle-models`, and with it `refined-props`, which has no row of its own) is
+Remastered or Original. Fonts and Text graphics (`sharp-font`) and Button icons (`button-icons`) have all three;
+the default is Remastered, which leaves a pack's own pictures out; Mods takes those, and Remastered for what is
+missing. The other rows are Mods or Original. **Style**: Remastered, Remastered + Mods (default), Mods + Remastered,
+Original; without a pack only Remastered and Original. The texture key goes to Original and back to the style before.
+Keys: `textures.fonts`, `textures.labels` = `hd` (Remastered) / `mods` / `original`; `textures.buttons` = `made` /
+`mods` beside `mods.button-icons`; `textures.font_files` = `made` / `game` (read at the start, `dvd_rvl.cpp`). A pack
+with `textures/fonts` replaces the sharp font as a whole, because its sheets fit only the game's own font files.
 
 Not as in the Path of Radiance port: no remastered maps, arenas and portraits yet, no On / Off for the danger zone (its
 button on the map does that), no Weapon ranks row, no

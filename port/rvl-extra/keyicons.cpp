@@ -313,7 +313,9 @@ ImgPtr padButton(const std::string& role) {
 }
 }  // namespace
 
-void fe10_keyicons_source(const std::string& mod, const std::string& style) {
+static bool gSheets;   /* false: the game has the button pictures of a pack, its cells are not known */
+void fe10_keyicons_source(const std::string& mod, const std::string& style, bool sheets) {
+    gSheets = sheets;
     if (mod == gSource.mod && style == gSource.style) return;
     gSource = {};
     gSource.mod = mod, gSource.style = style;
@@ -369,7 +371,7 @@ std::string fe10_keyicons_code(int action, const std::string& picture) {
                 if (c.role == role && c.y / c.h == 2) return c.full > c.h ? kCode.at(role) : kCode.at(role).substr(0, 5);
         return "";
     }
-    if (picture.compare(0, 4, "pad/") != 0 || !gSource.sheet) return "";
+    if (picture.compare(0, 4, "pad/") != 0 || !gSource.sheet || !gSheets) return "";
     const std::string role = picture.substr(4);
     const auto it = kCode.find(role);
     if (it == kCode.end() || !gSource.cells.count(role)) return "";
