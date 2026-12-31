@@ -1137,7 +1137,7 @@ void fe10_rows_textures(GRows& r) {
         r.push_back(grow_info("Button icons: Original (mod \"button-icons\" not installed)."));
     }
     r.push_back(grow_action("Compare Original / HD", [] { gFlip = true; },
-                            "Switches every category between Original and HD at once (key F2)."));
+                            "Switches every category between Original and HD at once (key " + fe10_input_bind_text(FE10_ACT_TEXFLIP, 0) + ")."));
     bool pack = false;   /* switched on the Mods page */
     for (const Mod& m : gMods) pack |= isTexPack(m) && modOn(m);
     if (!pack) r.push_back(grow_info("No HD texture pack is on (page Mods)."));
