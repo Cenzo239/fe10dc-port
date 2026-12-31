@@ -47,7 +47,7 @@ struct GRow {
     bool scroll = false;     /* Info: can be selected, so that a long text scrolls */
     bool head = false;       /* Info: the name of a group of rows */
     int indent = 0;          /* steps to the right: the row belongs to the one above */
-    bool inputs = false;     /* keys and buttons stand as pictures where the value would be, in two columns */
+    bool inputs = false;     /* keys and buttons stand as pictures where the value would be */
     std::vector<GKey> keys, buttons;   /* without inputs: keys stand before the name */
 };
 using GRows = std::vector<GRow>;

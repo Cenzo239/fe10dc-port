@@ -617,41 +617,57 @@ void drawKey(ImDrawList* dl, const GKey& k, float x, float y, float h) {
         label(kCol[std::clamp(k.color, 0, 4)], 0);
     }
 }
-/* ---- the pictures of a control's inputs in the rows ---- */
+/* ---- the pictures of a control's inputs in the rows (layout: the Path of Radiance port's) ---- */
 float inputW(const GKey& k, float h) { return keyW(k, h) + (k.dir ? h * 0.46f : 0.f) + (k.plus ? h * 0.5f : 0.f); }
 void drawInput(ImDrawList* dl, const GKey& k, float x, float y, float h, ImU32 col) {
+    const float cy = y + h * 0.5f;
     if (k.plus) {
-        const float cx = x + h * 0.2f, cy = y + h * 0.5f, r = h * 0.12f, th = std::max(1.f, h * 0.07f);
+        const float cx = x + h * 0.2f, r = h * 0.12f, th = std::max(1.f, h * 0.07f);
         dl->AddLine(ImVec2(cx - r, cy), ImVec2(cx + r, cy), col, th);
         dl->AddLine(ImVec2(cx, cy - r), ImVec2(cx, cy + r), col, th);
         x += h * 0.5f;
     }
+    if (k.dir) {   /* in front: which way the d-pad or stick is pushed */
+        const float cx = x + h * 0.2f, a = h * 0.16f, s = k.dir == 1 || k.dir == 3 ? -1.f : 1.f;
+        if (k.dir <= 2) dl->AddTriangleFilled(ImVec2(cx, cy + s * a), ImVec2(cx - a, cy - s * a), ImVec2(cx + a, cy - s * a), col);
+        else dl->AddTriangleFilled(ImVec2(cx + s * a, cy), ImVec2(cx - s * a, cy - a), ImVec2(cx - s * a, cy + a), col);
+        x += h * 0.46f;
+    }
     drawKey(dl, k, x, y, h);
-    if (!k.dir) return;
-    /* which way the d-pad or stick is pushed */
-    const float cx = x + keyW(k, h) + h * 0.24f, cy = y + h * 0.5f, a = h * 0.16f, s = k.dir == 1 || k.dir == 3 ? -1.f : 1.f;
-    if (k.dir <= 2) dl->AddTriangleFilled(ImVec2(cx, cy + s * a), ImVec2(cx - a, cy - s * a), ImVec2(cx + a, cy - s * a), col);
-    else dl->AddTriangleFilled(ImVec2(cx + s * a, cy), ImVec2(cx - s * a, cy - a), ImVec2(cx - s * a, cy + a), col);
 }
-/* from x on, at most maxW wide: whole inputs only, "+N" for the others, "-" for none */
-void drawInputs(ImDrawList* dl, const std::vector<GKey>& ks, float x, float y, float h, float maxW, ImU32 col) {
-    const float gap = h * 0.2f, sc = h * 0.8f / gFont.lineH, ty = y + (h - gFont.lineH * sc) * 0.5f;
-    if (ks.empty()) return text(dl, x, ty, sc, toGame("-"), col);
-    struct Group { size_t end; float w; };
-    std::vector<Group> groups;
-    for (size_t i = 0; i < ks.size(); i++) {
-        if (i && ks[i].plus) groups.back().end = i + 1, groups.back().w += inputW(ks[i], h);
-        else groups.push_back({i + 1, inputW(ks[i], h)});
+/* up to right, at most maxW wide: keys, then buttons. Too many: the first key and the first button, then as many
+   as fit, then "..." (the help text names all) */
+void drawInputs(ImDrawList* dl, const std::vector<GKey>& keys, const std::vector<GKey>& buttons, float right, float y, float h, float gap,
+                float sc, float maxW, ImU32 col) {
+    using Group = std::vector<const GKey*>;   /* what is held together */
+    std::vector<Group> all;
+    size_t nKeys = 0;
+    for (const auto* v : {&keys, &buttons}) {
+        for (size_t i = 0; i < v->size(); i++) {
+            if (!i || !(*v)[i].plus) all.emplace_back();
+            all.back().push_back(&(*v)[i]);
+        }
+        if (v == &keys) nKeys = all.size();
     }
-    size_t n = groups.size();
-    for (; n > 1; n--) {
-        float w = n < groups.size() ? textW(toGame("+" + std::to_string(groups.size() - n)), sc) : -gap;
-        for (size_t i = 0; i < n; i++) w += groups[i].w + gap;
-        if (w <= maxW) break;
+    const float ty = y + (h - gFont.lineH * sc) * 0.5f;
+    const std::string more = toGame(all.empty() ? "-" : "...");
+    auto width = [&](size_t n) {
+        float w = -gap;
+        for (size_t i = 0; i < n; i++) {
+            w += gap;
+            for (const GKey* k : all[i]) w += inputW(*k, h);
+        }
+        return n < all.size() || all.empty() ? w + gap + textW(more, sc) : w;
+    };
+    size_t n = all.size();
+    if (width(n) > maxW) {
+        if (nKeys > 1 && nKeys < n) std::rotate(all.begin() + 1, all.begin() + nKeys, all.begin() + nKeys + 1);
+        while (n > 1 && width(n) > maxW) n--;
     }
-    for (size_t i = 0, k = 0; i < n; i++, x += gap)
-        for (; k < groups[i].end; k++) drawInput(dl, ks[k], x, y, h, col), x += inputW(ks[k], h);
-    if (n < groups.size()) text(dl, x, ty, sc, toGame("+" + std::to_string(groups.size() - n)), col);
+    float x = right - width(n);
+    for (size_t i = 0; i < n; i++, x += gap)
+        for (const GKey* k : all[i]) drawInput(dl, *k, x, y, h, col), x += inputW(*k, h);
+    if (n < all.size() || all.empty()) text(dl, x, ty, sc, more, col);
 }
 /* centred on cx, h = size of the glyphs, sc = text scale, gap between the hints; smaller when
    long key names do not fit into maxW */
@@ -893,7 +909,7 @@ struct Layout {
 
 constexpr float kIndent = 16.f;   /* one step of GRow::indent */
 constexpr float kPanelW = 520.f, kTextSc = 1.05f, kValueMax = 0.45f;   /* widest panel, menu text, share of the values */
-constexpr float kInputsW = 222.f, kButtonsX = 146.f, kKeySlot = 50.f;   /* GRow::inputs, where its buttons begin; GRow::keys before a name */
+constexpr float kInputsW = 222.f, kKeySlot = 50.f;   /* GRow::inputs; GRow::keys before a name */
 float valueW(const GRows& rows, float sc, float u, float panelW) {
     float w = 0;
     for (const GRow& r : rows)
@@ -1116,12 +1132,9 @@ void drawAndHandle(bool drawUi, bool input = true) {
         if (on) bar(dl, L.x0 + 30 * u, top, L.x1 - 16 * u, top + L.rowH, IM_COL32(255, 255, 255, 70));
         float ty = top + (L.rowH - gFont.lineH * L.sc) * 0.5f;
         ImU32 lc = !r.enabled ? kGrey : kWhite;
-        const float kh = L.rowH * 0.88f, ky = top + (L.rowH - kh) * 0.5f;   /* pictures of keys and buttons */
+        const float kh = L.rowH - 4 * u, ky = top + (L.rowH - kh) * 0.5f;   /* pictures of keys and buttons */
         if (r.inputs) {
-            const float x = valR - (kInputsW + 16) * u;
-            const ImU32 c = on ? kGold : kDim;
-            drawInputs(dl, r.keys, x, ky, kh, (kButtonsX - 8) * u, c);
-            drawInputs(dl, r.buttons, x + kButtonsX * u, ky, kh, (kInputsW - kButtonsX) * u, c);
+            drawInputs(dl, r.keys, r.buttons, valR - 16 * u, ky, kh, 4 * u, L.sc, kInputsW * u, on ? kGold : kDim);
         } else if (!r.keys.empty()) {
             float w = 0;
             for (const GKey& k : r.keys) w += inputW(k, kh);
