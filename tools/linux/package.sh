@@ -80,6 +80,11 @@ NOD="$ROOT/build/tools/nod/libnod.so"
 if (( RELEASE )); then
   # an installed game refuses a package whose program has another number (docs/port/UPDATE.md)
   [[ "$("$EXE" --fe10-version)" == "$(head -n1 "$ROOT/port/version.txt")" ]] || { echo "error: $EXE is not version $(head -n1 "$ROOT/port/version.txt")" >&2; exit 1; }
+  # and it must be a build of this very commit; "unknown": built without git (a container), nothing to compare
+  HEAD_ID="$(git -c safe.directory='*' -C "$ROOT" rev-parse --short=8 HEAD 2>/dev/null || echo unknown)"
+  EXE_ID="$(timeout 20 "$EXE" --fe10-build </dev/null || true)"
+  if [[ "$EXE_ID" == unknown || "$HEAD_ID" == unknown ]]; then echo "warning: $EXE is build $EXE_ID, the checkout is $HEAD_ID: not compared" >&2
+  elif [[ "$EXE_ID" != "$HEAD_ID" ]]; then echo "error: $EXE is build $EXE_ID, the checkout is $HEAD_ID (build it again)" >&2; exit 1; fi
   # a release holds no game data: the build must read it from the player's main.dol
   [[ -n "$(nm "$EXE" 2>/dev/null | grep -E ' [RDdr] fe10_dol_ops$')" ]] || { echo "error: $EXE has no data-from-disc ops" >&2; exit 1; }
   ! grep -q 'fe10_dol_nops = 0;' "$(dirname "$EXE")/hostgen/host_data.c" 2>/dev/null ||
