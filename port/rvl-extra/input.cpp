@@ -606,7 +606,7 @@ void setTurbo(bool on) {
     if (gTurboOn.exchange(on) == on) return;
     applyTurbo(on);
     /* vsync would cap turbo at the display rate */
-    aurora_enable_vsync(on ? false : fe10_setting_bool("graphics.vsync", 0) != 0);
+    aurora_enable_vsync(on ? false : fe10_vsync_on() != 0);
     if (on && gTurboFactor < 1.f) fprintf(stderr, "fe10: turbo on (max)\n");
     else fprintf(stderr, "fe10: turbo %s (%.1fx)\n", on ? "on" : "off", on ? gTurboFactor : 1.f);
 }

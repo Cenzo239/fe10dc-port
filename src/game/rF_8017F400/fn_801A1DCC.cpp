@@ -22,6 +22,10 @@ struct U4 { u8 p[4]; u32 x4; };
 extern U4* fn_801116B8(TEnt*);
 #if TARGET_PC   /* port/rvl-extra/stathelp.cpp: the status screen's help in the unit's own numbers, null = the game's */
 extern const char* fe10_stathelp_text(const char* id);
+extern float fe10_help_scale(void);   /* the window's size on the screen; x11C and x120 stay in its own units */
+#define HELP_ON_SCREEN(v) ((v) * fe10_help_scale())
+#else
+#define HELP_ON_SCREEN(v) (v)
 #endif
 
 void fn_801A1DCC(TIp* p, const char* s, f32 x, f32 y) {
@@ -43,11 +47,11 @@ void fn_801A1DCC(TIp* p, const char* s, f32 x, f32 y) {
     h = 24.0f * (f32)p->xD0 + 38.0f;
     if (w < 112.0f) w = 112.0f;
     if (h < 57.0f) h = 57.0f;
-    xx = (16.0f + x) - 0.5f * w;
+    xx = (16.0f + x) - 0.5f * HELP_ON_SCREEN(w);
     yy = 50.0f + y;
     if (xx < 32.0f) xx = 16.0f;
-    if (xx + w > 592.0f) xx = 592.0f - w;
-    if (yy + h > 450.0f) yy = yy - 40.0f - h;
+    if (xx + HELP_ON_SCREEN(w) > 592.0f) xx = 592.0f - HELP_ON_SCREEN(w);
+    if (yy + HELP_ON_SCREEN(h) > 450.0f) yy = yy - 40.0f - HELP_ON_SCREEN(h);
     p->xFC = p->xF4;
     p->x100 = p->xF8;
     p->x104 = xx;
@@ -82,11 +86,11 @@ void fn_801A1F64(TIp* p, TEnt* e, f32 x, f32 y) {
     if (w < 112.0f) w = 112.0f;
     h = 24.0f * (f32)p->xD0 + 38.0f;
     if (h < 57.0f) h = 57.0f;
-    xx = (16.0f + x) - 0.5f * w;
+    xx = (16.0f + x) - 0.5f * HELP_ON_SCREEN(w);
     yy = 50.0f + y;
     if (xx < 32.0f) xx = 32.0f;
-    if (xx + w > 592.0f) xx = 592.0f - w;
-    if (yy + h > 450.0f) yy = yy - 40.0f - h;
+    if (xx + HELP_ON_SCREEN(w) > 592.0f) xx = 592.0f - HELP_ON_SCREEN(w);
+    if (yy + HELP_ON_SCREEN(h) > 450.0f) yy = yy - 40.0f - HELP_ON_SCREEN(h);
     p->xFC = p->xF4;
     p->x100 = p->xF8;
     p->x104 = xx;

@@ -69,6 +69,14 @@ void fn_8019FF0C(void) {
     c = w->x10c;
     b = w->xf8;
     a = w->xf4;
+#if TARGET_PC   /* port/rvl-extra/stathelp.cpp: ui.help_size */
+    extern float fe10_help_scale(void);
+    const f32 s = fe10_help_scale();
+    if (s != 1.0f) {
+        fn_803080DC(8.0f * s + a, 8.0f * s + b, (c - 16.0f) * s, (w->x110 - 8.0f) * s);
+        return;
+    }
+#endif
     fn_803080DC(8.0f + a, 8.0f + b, c - 16.0f, w->x110 - 8.0f);
 }
 }

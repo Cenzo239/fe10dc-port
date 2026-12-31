@@ -43,7 +43,8 @@ bool fe10_restart_image(std::vector<uint8_t>& out);
 bool fe10_restart_image_ok(const std::vector<uint8_t>& v);
 void fe10_restart_checkpoint(std::vector<uint8_t> v);               /* the next dispatch enters it */
 void fe10_restart_checkpoint_from_cursor(std::vector<uint8_t> v);   /* and leave the map now */
-void fe10_leave(std::vector<uint8_t> image);                        /* leave.cpp: from anywhere else in a chapter, or from the title */
+void fe10_restart_enter(std::vector<uint8_t> image);   /* restart.cpp: the main process enters this one next */
+void fe10_leave(std::vector<uint8_t> image, bool restart = false);                        /* leave.cpp: from anywhere else in a chapter, or from the title */
 
 extern "C" {
 #endif

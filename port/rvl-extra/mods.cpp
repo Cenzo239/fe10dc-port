@@ -609,6 +609,13 @@ void applyAspect() {
     }
     fprintf(stderr, "fe10: aspect %s\n", a == FE10_ASPECT_16_9 ? "16:9" : a == FE10_ASPECT_4_3 ? "4:3" : "stretch");
 }
+}
+/* graphics.vsync (default on). Not in runs without a window: a hidden one may never get its turn */
+extern "C" int fe10_vsync_on(void) {
+    static const bool hidden = getenv("FE10_OFFSCREEN") != nullptr;
+    return !hidden && fe10_setting_bool("graphics.vsync", 1);
+}
+namespace {
 float gSceneFactor = 1.f;   /* clock factor of the scene's tempo (gameplay.cpp), this frame */
 void applyGraphics() {
     applyAspect();
@@ -621,7 +628,7 @@ void applyGraphics() {
         fprintf(stderr, "fe10: internal resolution %s\n", kResNames[r]);
     }
     /* turbo and fast forward run with vsync off (it would cap them at the display rate) */
-    int v = fe10_setting_bool("graphics.vsync", 0) && !fe10_input_turbo() && !fe10_os_fast() && gSceneFactor <= 1.f ? 1 : 0;
+    int v = fe10_vsync_on() && !fe10_input_turbo() && !fe10_os_fast() && gSceneFactor <= 1.f ? 1 : 0;
     if (v != gAppliedVsync) {
         aurora_enable_vsync(v != 0);
         gAppliedVsync = v;
@@ -673,7 +680,7 @@ void graphicsMenu(bool& changed) {
     }
     if (fe10_setting_int("graphics.msaa", 4) != gStartMsaa || fe10_setting_int("graphics.anisotropy", 16) != gStartAniso)
         ImGui::TextColored(ImVec4(1.f, 0.8f, 0.3f, 1.f), "Anti-aliasing / texture filter take effect after a restart");
-    bool vs = fe10_setting_bool("graphics.vsync", 0) != 0;
+    bool vs = fe10_setting_bool("graphics.vsync", 1) != 0;
     if (ImGui::Checkbox("VSync (prevents tearing; turbo turns it off while active)", &vs)) {
         fe10_setting_set("graphics.vsync", vs ? "on" : "off");
         changed = true;
@@ -951,7 +958,7 @@ void fe10_mods_gfx_config(void* c) {
     else if (getenv("FE10_SHOT")) gStartMsaa = 1;   /* no screenshots with anti-aliasing (docs/port/MODS.md) */
     cfg->msaa = (uint32_t)gStartMsaa;
     cfg->maxTextureAnisotropy = (uint16_t)gStartAniso;
-    cfg->vsync = fe10_setting_bool("graphics.vsync", 0) != 0 && !getenv("FE10_FAST");
+    cfg->vsync = fe10_vsync_on() && !getenv("FE10_FAST");
 }
 extern "C" void fe10_watchdog_tick(void);   /* os_min.cpp */
 /* one log line per window size: logical size, pixels drawn, pixel density, display scale and mode
@@ -1139,7 +1146,7 @@ void fe10_rows_graphics(GRows& r) {
     r.push_back(grow_toggle("Unit lighting", "map.battle_models_light",
                             "Light from the side gives the battle models on the map more form.", 1));
     r.back().enabled = units;
-    r.push_back(grow_toggle("VSync", "graphics.vsync", "Prevents tearing. Turbo turns it off while it is active."));
+    r.push_back(grow_toggle("VSync", "graphics.vsync", "Prevents tearing. Turbo turns it off while it is active.", 1));
     r.push_back(grow_toggle("Start in fullscreen", "graphics.fullscreen", "The game starts in fullscreen (" + fe10_input_key_name(FE10_ACT_FULLSCREEN) + " switches during play).", 1));
 }
 
@@ -1245,14 +1252,18 @@ static GRow texRow(const char* label, const char* key, const std::string& help) 
     if (a < kNumAreas) g.cur = areaOn(a) ? 0 : 1;
     return g;
 }
-/* Mouse pointer size, input.pointer_size in percent */
-static GRow pointerSizeRow(void) {
+/* the size of a pointer in percent */
+static GRow sizeRow(const char* key, const char* help) {
     std::vector<std::string> v, n;
     for (int p = 60; p <= 200; p += 20) v.push_back(std::to_string(p)), n.push_back(v.back() + " %");
-    GRow g = grow_choice("Size", "input.pointer_size", v, n, "How large the gauntlet is as the mouse pointer.", "100");
-    g.set = [v](int i) { fe10_pointer_set_size(atoi(v[i].c_str())); };
-    g.enabled = fe10_pointer_mode() != FE10_POINTER_SYSTEM;
+    GRow g = grow_choice("Size", key, v, n, help, "100");
     g.indent = 1;
+    return g;
+}
+static GRow pointerSizeRow(void) {
+    GRow g = sizeRow("input.pointer_size", "How large the gauntlet is as the mouse pointer.");
+    g.set = [](int i) { fe10_pointer_set_size(60 + 20 * i); };
+    g.enabled = fe10_pointer_mode() != FE10_POINTER_SYSTEM;
     return g;
 }
 void fe10_rows_customize(GRows& r) {
@@ -1274,6 +1285,7 @@ void fe10_rows_customize(GRows& r) {
     }
     r.push_back(texRow("Menus and windows", "menus", "Windows, backgrounds and other pictures of the menus."));
     r.push_back(texRow("Menu pointer", "pointer", "The gauntlet that points at the entries of the menus."));
+    r.push_back(sizeRow("ui.pointer_size", "How large the gauntlet of the menus is. It points at the same place."));
     {
         GRow g;
         g.kind = GRow::Choice;
@@ -1471,6 +1483,8 @@ void fe10_rows_interface(GRows& r) {
     add(grow_toggle("Instant text", "text.instant", "Whole pages appear at once, without pauses (like Text Speed Max)."));
     add(grow_choice("Auto-advance", "text.auto", {"off", "slow", "normal", "fast"}, {"Off", "Slow", "Normal", "Fast"},
                     "Pages turn by themselves after a reading pause; long pages wait longer."));
+    add(grow_choice("Help window", "ui.help_size", {"60", "70", "85", "100"}, {"Small", "Medium", "Large", "As on the console"},
+                    "The size of the window that explains an entry, a value or an item.", "100"));
     r.push_back(grow_head("Buttons and commands"));
     add(grow_choice("Button hints", "input.hints", {"all", "game", "off"}, {"All", "Game's own", "Off"},
                     "The line with the buttons at the bottom. All: also turbo, rewind, danger zone and this menu. Off: no line.", "all"));

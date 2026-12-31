@@ -7,6 +7,8 @@
 
      info.stat_help = on | off     on
      info.biorhythm = on | off     on
+     ui.help_size = 60 .. 100      100    the help window, in percent of the console's
+     ui.pointer_size = 60 .. 200   100    the gauntlet of the menus, in percent
 
    The game's help window holds three lines of 63 bytes (fn_801A2268). A text that does not fit is cut at
    a term; what the terms do not explain is named "other", so a sum is never wrong. A message id not known
@@ -265,6 +267,10 @@ int fe10_stathelp_point(void* page, int moved) {
     }
     return best;
 }
+
+/* the help window (fn_801A1DCC, fn_801A1F64, fn_8019FFE4, fn_8019FF0C) and the gauntlet (fn_800712E8, fn_800715B0) */
+float fe10_help_scale(void) { return std::clamp(fe10_setting_int("ui.help_size", 100), 50, 100) / 100.f; }
+float fe10_menu_pointer_scale(void) { return std::clamp(fe10_setting_int("ui.pointer_size", 100), 60, 200) / 100.f; }
 
 /* fn_801C5874: under the state of the biorhythm, centred on x */
 void fe10_biorhythm_line(void* unit, float x, float y) {

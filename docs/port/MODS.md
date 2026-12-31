@@ -191,7 +191,7 @@ frames. `FE10_SHOT` captures the EFB, which does not include the ImGui overlay.
 | `resolution` | `window` (default: the window's pixels, Retina), `1` (the game's 640x448-class frame buffer), `2`, `3`, `4` | live (`VISetFrameBufferScale`) |
 | `msaa` | `4` (default since 2026-12-30), `1` (WebGPU allows only 1 or 4 samples) | at start |
 | `anisotropy` | `1`, `4`, `16` (default 16) | at start |
-| `vsync` | `on`, `off` (default off, as before) | live; turbo switches it off while active |
+| `vsync` | `on`, `off` (default on since 2026-12-31) | live; turbo switches it off while active, and runs without a window (`FE10_OFFSCREEN`) never use it |
 | `aspect` | `16:9` (default: the game's own widescreen mode, docs/port/WIDESCREEN.md), `4:3` (pillarbox), `stretch` (fill the window, the old behaviour) | stretch/4:3 live, 16:9 on/off at start |
 | `black_borders` | `on`, `off` (default off): black instead of the ornamental side panels of 4:3 scenes in 16:9 (WIDESCREEN.md) | live |
 

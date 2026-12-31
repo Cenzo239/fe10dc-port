@@ -308,6 +308,29 @@ void leaveMap() {
     fn_800444F4(6);
     fn_80084F0C(lbl_80379288);
 }
+/* the image of a restart point with what the running game keeps */
+std::vector<uint8_t> pointImage(int point) {
+    std::vector<uint8_t> v;
+    {
+        std::lock_guard lk{gMu};
+        v = gRec.image[point];
+    }
+    /* From the running game: save counter, slot and the player's options (all but the three
+       per-chapter bits 0x38 of the first word), as the game would write them now */
+    uint8_t now[0x1100];
+    memset(now, 0xFF, sizeof now);
+    MemStream w{};
+    w.vtbl = lbl_80380928;
+    w.base = w.cur = now;
+    w.size = sizeof now;
+    fn_80245E44(lbl_80429400, &w);
+    uint8_t chapterBits = v[0x43] & 0x38;
+    memcpy(v.data() + 0x1C, now + 0x1C, 4);
+    v[0x30] = now[0x30];
+    memcpy(v.data() + 0x40, now + 0x40, 0x20);
+    v[0x43] = (uint8_t)((v[0x43] & ~0x38) | chapterBits);
+    return v;
+}
 Watch gBase{FE10_RESTART_BASE, 0, 0}, gPrep{FE10_RESTART_PREP, 0, 0};
 }  // namespace
 
@@ -361,6 +384,11 @@ void fe10_restart_copied(int from, int to) {
 }
 
 void fe10_restart_frame(void) {
+    /* FE10_TEST_GAMEOVER=N: Game Over at the N-th frame with a free cursor, as rD fn_800A1D40 starts it */
+    if (static int at = getenv("FE10_TEST_GAMEOVER") ? atoi(getenv("FE10_TEST_GAMEOVER")) : 0; at > 0 && fe10_restart_ready() && !--at) {
+        fprintf(stderr, "fe10-restart: test: Game Over\n");
+        fn_800444F4(3);
+    }
     if (trace()) {   /* where the two menus stand */
         static uint32_t last[2];
         for (int i = 0; i < 0x100; i++) {
@@ -389,29 +417,16 @@ int fe10_restart_leaving(void) { return !gPending.empty(); }
 
 int fe10_restart_go(int point) {
     if (!fe10_restart_ready() || !fe10_restart_have(point)) return 0;
-    std::vector<uint8_t> v;
-    {
-        std::lock_guard lk{gMu};
-        v = gRec.image[point];
-    }
-    /* From the running game: save counter, slot and the player's options (all but the three
-       per-chapter bits 0x38 of the first word), as the game would write them now */
-    uint8_t now[0x1100];
-    memset(now, 0xFF, sizeof now);
-    MemStream w{};
-    w.vtbl = lbl_80380928;
-    w.base = w.cur = now;
-    w.size = sizeof now;
-    fn_80245E44(lbl_80429400, &w);
-    uint8_t chapterBits = v[0x43] & 0x38;
-    memcpy(v.data() + 0x1C, now + 0x1C, 4);
-    v[0x30] = now[0x30];
-    memcpy(v.data() + 0x40, now + 0x40, 0x20);
-    v[0x43] = (uint8_t)((v[0x43] & ~0x38) | chapterBits);
-    gPending = std::move(v);
-    gPendingCheckpoint = false;
+    fe10_restart_enter(pointImage(point));
     fprintf(stderr, "fe10-restart: restart chapter %d from point %d\n", chapter(), point);
     leaveMap();
+    return 1;
+}
+/* No free cursor there: every process is ended as for a checkpoint (leave.cpp), then the same way in */
+int fe10_restart_go_gameover(int point) {
+    if (!gPending.empty() || !fe10_leave_possible() || !fe10_restart_have(point)) return 0;
+    fprintf(stderr, "fe10-restart: Game Over, restart chapter %d from point %d\n", chapter(), point);
+    fe10_leave(pointImage(point), true);
     return 1;
 }
 }
@@ -424,6 +439,10 @@ bool fe10_restart_image(std::vector<uint8_t>& out) {
 }
 bool fe10_restart_image_ok(const std::vector<uint8_t>& v) {
     return slotImage(v.data(), v.size()) && v[0x31] == 1 && v[0x37] == 8;
+}
+void fe10_restart_enter(std::vector<uint8_t> v) {
+    gPending = std::move(v);
+    gPendingCheckpoint = false;
 }
 void fe10_restart_checkpoint(std::vector<uint8_t> v) {
     const uint32_t count = std::max(be32(v.data() + 0x1C), *(const uint32_t*)(lbl_80429400 + 0x1C));

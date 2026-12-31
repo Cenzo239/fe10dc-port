@@ -433,6 +433,9 @@ void fe10_rows_rewind(GRows& r) {
     rst.enabled = rstState(nullptr) == 0;
     rst.indent = 1;
     r.push_back(rst);
+    r.push_back(grow_toggle("Offer on Game Over", "restart.gameover",
+                            "After a Game Over, choose where to start the chapter again instead of going back to the title.", 1));
+    r.back().indent = 1;
     /* the result of a dialog goes last: a line above the entries would move the selection */
     bool warn;
     if (const std::string s = fe10_checkpoints_status(&warn); !s.empty()) {

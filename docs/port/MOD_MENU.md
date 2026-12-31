@@ -72,18 +72,18 @@ height / 448, the panel is at most 520 x 420 units, centred, so it fits 4:3 and 
 ## Pages and navigation
 
 Since 2026-12-31 the pages follow the Path of Radiance port's menu. The settings keys and defaults are
-the same as before; nothing in a player's settings.ini is changed.
+the same as before, except that VSync is on by default; nothing in a player's settings.ini is changed.
 
 | Page | Rows |
 |---|---|
 | Graphics | Internal resolution, Aspect ratio, Side pattern (`graphics.black_borders`, turned round), CRT filter, Anti-aliasing, Texture filter, Unit shadows, Unit lighting, VSync, Start in fullscreen |
 | Textures | Style (HD / Original, "Custom" while mixed; the same as F2), Customize..., Unit settings..., Mod folder..., Rebuild (only when outdated), Generate / Regenerate HD Pack... |
-| Textures > Customize | Maps, Battle arenas, Units on the map (`map.battle_models_on_map`), Menus and windows, Menu pointer, Mouse pointer (HD, Original, Computer) with Size, Map cursor, Fonts, Text graphics, Button icons with Button set, Items and weapons, Portraits, Illustrations, Characters and effects ([MODS.md](MODS.md), "Texture areas") |
+| Textures > Customize | Maps, Battle arenas, Units on the map (`map.battle_models_on_map`), Menus and windows, Menu pointer with Size (`ui.pointer_size`, 60 to 200 %), Mouse pointer (HD, Original, Computer) with Size, Map cursor, Fonts, Text graphics, Button icons with Button set, Items and weapons, Portraits, Illustrations, Characters and effects ([MODS.md](MODS.md), "Texture areas") |
 | Textures > Unit settings | Size, Weapons (`map.battle_models_show_weapons`), Dark outline, Map motions, Generate / Regenerate Battle Models |
 | Mods | one row per mod, the movies' language and subtitles, Import HD Movies, Show Mod Folder, Rescan Mod Folder |
 | Speed | Turbo speed, Turbo key, Hold ... in battle, ... pauses battle, Battle speed display, Battle scenes, Enemy phase, Exp and Level up animation |
-| Rewind and Checkpoints | Rewind, Checkpoints, Restart Chapter; the options stand below their switch |
-| Interface | Text; Buttons and commands (Button hints = `input.hints`); Units and battles |
+| Rewind and Checkpoints | Rewind, Checkpoints, Restart Chapter with Offer on Game Over (`restart.gameover`); the options stand below their switch |
+| Interface | Text with Help window (`ui.help_size`: Small 60, Medium 70, Large 85, As on the console 100 = default); Buttons and commands (Button hints = `input.hints`); Units and battles |
 | Game Rules | Level-ups, Unlock everything (`extras.unlock`, Hard mode too), Unlock Hard mode, Always find treasure |
 | Controls | Direct movement, Scroll at the edges, Camera speed, Camera keys, Nintendo layout by label, Keys and buttons..., mouse, controller layout |
 | Saves | Export Saves..., Import Saves..., Import from Dolphin, Path of Radiance save..., Show Backups, Show Save Folder ([SAVE_TRANSFER.md](SAVE_TRANSFER.md); not on iOS) |
@@ -93,8 +93,8 @@ the same as before; nothing in a player's settings.ini is changed.
 | Quit Game | asks once more within five seconds |
 
 Not as in the Path of Radiance port: no Remastered (there is none yet), no On / Off for the danger zone (its
-button on the map does that), no Weapon ranks row, no size of the menu pointer, no size of the help window, no
-skills in the unit window, no offer to restart on Game Over (Rewind on Game Over instead), no sizes of mounts and
+button on the map does that), no Weapon ranks row, no
+skills in the unit window, no sizes of mounts and
 riders (part of the generated motions), no Reload input.ini (the controls are in settings.ini).
 
 Each page

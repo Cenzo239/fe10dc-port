@@ -11,6 +11,13 @@ Rewind page). The window offers the places this chapter had:
 
 Then No / Yes (starts on No). The battle's progress is lost, the save files stay as they are.
 
+**Game Over** (`restart.gameover`, default on): one second into the Game Over screen the same window opens, with
+"Back to the title screen" as its last entry and without the No / Yes. Cancel goes to that entry. Rewind on
+Game Over catches the defeat before this screen, so the window comes when Rewind is off or has no step left.
+Hook: `fe10_restart_gameover` in `fn_8019FE6C`. There is no free cursor there, so the chapter is left as for a
+checkpoint (`leave.cpp`). Test: `FE10_TEST_GAMEOVER=N` starts a Game Over at the N-th frame with a free cursor.
+Not run in the game yet.
+
 Code: `port/rvl-extra/restart.cpp` (core), `restart_ui.cpp` (window), `rewind_ui.cpp` (map menu entry),
 header `port/include/fe10/restart.h`, hooks under `#if TARGET_PC` in `fn_800CD878` (chapter start),
 `fn_800CD5F4` (dispatch after a load), `fn_80248CCC` (save written) and `fn_8024953C` (slot copied).

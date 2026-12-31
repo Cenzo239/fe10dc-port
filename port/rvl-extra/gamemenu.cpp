@@ -18,6 +18,7 @@
    settings. */
 #include "fe10/setup.h"
 #include "fe10/gamemenu.h"
+#include "fe10/stathelp.h"
 #include "fe10/ui.h"
 #include "fe10/input.h"
 #include "fe10/keyicons.h"
@@ -1109,9 +1110,9 @@ void drawAndHandle(bool drawUi, bool input = true) {
         }
         /* the gauntlet, bobbing like the game's */
         if (on && gArt.hand) {
-            float hs = 40 * u;   /* the texture at the game's own size (40x40) */
+            const float full = 40 * u, hs = full * fe10_menu_pointer_scale();   /* 100 % = the game's own size (40x40) */
             float bob = std::sin(gAnim * 0.16f) * 2.5f * u;
-            float hx = L.x0 + 2 * u + bob, hy = top + L.rowH * 0.5f - hs * 0.42f;
+            float hx = L.x0 + 2 * u + bob + full - hs, hy = top + L.rowH * 0.5f - hs * 0.42f;
             img(dl, gArt.hand, hx, hy, hx + hs, hy + hs, 0, 0, 40, 40);
         }
     }
@@ -1369,8 +1370,8 @@ GPopupResult fe10_gamemenu_popup(const GPopup& p) {
         text(dl, lx, ty, sc, ellipsize(toGame(it.label), sc, tagR - lx - tw), it.dim ? kGrey : kWhite);
         if (!tag.empty()) text(dl, tagR - textW(tag, sc * 0.9f), ty + 1 * u, sc * 0.9f, tag, on ? kGold : kDim);
         if (on && gArt.hand) {
-            float hs = 40 * u, bob = std::sin(p.anim * 0.16f) * 2.5f * u;
-            float hx = x0 + 0 * u + bob, hy = top + rowH * 0.5f - hs * 0.42f;
+            const float full = 40 * u, hs = full * fe10_menu_pointer_scale(), bob = std::sin(p.anim * 0.16f) * 2.5f * u;
+            float hx = x0 + bob + full - hs, hy = top + rowH * 0.5f - hs * 0.42f;
             img(dl, gArt.hand, hx, hy, hx + hs, hy + hs, 0, 0, 40, 40);
         }
     }
