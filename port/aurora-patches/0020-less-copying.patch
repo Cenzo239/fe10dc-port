@@ -1,0 +1,304 @@
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -11,11 +11,14 @@
+ #include "shader_info.hpp"
+ #include "texture.hpp"
+ 
++#include <absl/container/flat_hash_map.h>
+ #include <tracy/Tracy.hpp>
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cmath>
+ #include <cstdint>
++#include <cstring>
+ #include <span>
+ #include <vector>
+ 
+@@ -23,6 +26,53 @@
+ namespace {
+ constexpr Module Log{"aurora::gx::fifo"};
+ 
++// Written in one go, not index by index: most of what a game draws is strips
++u16* write_strip_indices(u16* out, u32 vtxStart, u32 vtxCount) noexcept {
++  for (u32 v = 2; v < vtxCount; ++v, out += 3) {
++    const u16 idx = static_cast<u16>(vtxStart + v);
++    const u16 odd = v & 1;
++    out[0] = static_cast<u16>(idx - 2 + odd);
++    out[1] = static_cast<u16>(idx - 1 - odd);
++    out[2] = idx;
++  }
++  return out;
++}
++
++// Vertex arrays already copied into this frame's storage and put away since. While GX_AURORA_SET_REUSE_ARRAYS
++// is on, an array found here is not copied again, even after GXInvalidateVtxCache.
++std::atomic<u32> sForgetArrays{0}; // raised by the game's thread when it frees memory
++struct ArrayCopy {
++  u32 size;
++  gfx::Range range;
++};
++absl::flat_hash_map<const void*, ArrayCopy> sArrayCopies;
++bool sReuseArrays = false;
++
++void put_array_away(AttrArray& array) noexcept {
++  static u32 seen = 0;
++  if (const u32 now = sForgetArrays.load(std::memory_order_acquire); now != seen) {
++    // The memory may hold something else by now: also what is in use is copied again
++    seen = now;
++    sArrayCopies.clear();
++    for (auto& other : g_gxState.arrays) {
++      other.cachedRange = {};
++    }
++    g_gxState.dirty |= DirtyImmediates;
++  }
++  if (array.cachedRange.size != 0) {
++    sArrayCopies.insert_or_assign(array.data, ArrayCopy{array.size, array.cachedRange});
++  }
++  array.cachedRange = {};
++}
++void find_array(AttrArray& array) noexcept {
++  if (!sReuseArrays) {
++    return;
++  }
++  if (const auto it = sArrayCopies.find(array.data); it != sArrayCopies.end() && it->second.size >= array.size) {
++    array.cachedRange = it->second.range;
++  }
++}
++
+ u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u16 vtxCount) noexcept {
+   u16 numIndices = 0;
+   if (prim == GX_QUADS) {
+@@ -64,21 +114,10 @@
+       numIndices += 3;
+     }
+   } else if (prim == GX_TRIANGLESTRIP) {
+-    buf.reserve_extra(((static_cast<u32>(vtxCount) - 3) * 3 + 3) * sizeof(u16));
+-    for (u16 v = 0; v < vtxCount; ++v) {
+-      const u16 idx = vtxStart + v;
+-      if (v < 3) {
+-        buf.append(idx);
+-        ++numIndices;
+-        continue;
+-      }
+-      if ((v & 1) == 0) {
+-        buf.append(std::array{static_cast<u16>(idx - 2), static_cast<u16>(idx - 1), idx});
+-      } else {
+-        buf.append(std::array{static_cast<u16>(idx - 1), static_cast<u16>(idx - 2), idx});
+-      }
+-      numIndices += 3;
+-    }
++    numIndices = static_cast<u16>((static_cast<u32>(vtxCount) - 2) * 3);
++    const size_t at = buf.size();
++    buf.append_zeroes(numIndices * sizeof(u16));
++    write_strip_indices(reinterpret_cast<u16*>(buf.data() + at), vtxStart, vtxCount);
+   } else if (prim == GX_LINES || prim == GX_LINESTRIP || prim == GX_POINTS) {
+     buf.reserve_extra(6 * sizeof(u16));
+     buf.append<u16>(0);
+@@ -287,7 +326,8 @@
+ 
+     case CP_CMD_INVAL_VTX: {
+       for (auto& array : g_gxState.arrays) {
+-        array.cachedRange = {};
++        put_array_away(array);
++        find_array(array);
+       }
+       g_gxState.dirty |= DirtyImmediates;
+       break;
+@@ -586,10 +626,88 @@
+ 
+   handle_draw_unmerged(prim, fmt, vtxCount, vertRange);
+ }
++
++void raise_forget_arrays() noexcept { sForgetArrays.fetch_add(1, std::memory_order_release); }
++void forget_array_copies() noexcept { sArrayCopies.clear(); }
+ 
++// The strips that follow each other in a display list (often dozens of a few vertices each) as one draw.
++// False: nothing was read, the first one needs draw_prim.
++static bool draw_strips(u8 cmd, GXVtxFmt fmt, ByteReader& reader) noexcept {
++  const u32 vtxSize = g_gxState.lastVtxFmt == fmt ? g_gxState.lastVtxSize : calc_vtx_size(fmt);
++  const u8* const data = reader.data() + reader.offset(); // at the first strip's vertex count
++  const size_t size = reader.remaining();
++  size_t end = 0;
++  u32 strips = 0, vertices = 0, indices = 0;
++  while (true) {
++    const size_t at = strips == 0 ? 0 : end + 1;
++    if (at + sizeof(u16) > size || (strips != 0 && data[end] != cmd)) {
++      break;
++    }
++    const u32 count = read_bits<u16>(data + at);
++    if (count < 3 || vertices + count > 0xFFFF || at + sizeof(u16) + static_cast<size_t>(count) * vtxSize > size) {
++      break;
++    }
++    end = at + sizeof(u16) + static_cast<size_t>(count) * vtxSize;
++    vertices += count;
++    indices += (count - 2) * 3;
++    ++strips;
++  }
++  if (strips < 2) {
++    return false;
++  }
++  const bool cleanState = g_gxState.dirty == 0 && fmt == sDrawCache.lastDrawFmt && sDrawCache.lineMode == 0;
++  auto* lastDraw = cleanState ? gfx::get_last_draw_command<DrawData>() : nullptr;
++  const bool canMerge =
++      lastDraw != nullptr && lastDraw->instanceCount == 1 && lastDraw->vtxCount + vertices <= 0xFFFF;
++  if (canMerge && lastDraw->indexCount == 0) {
++    return false; // triangles without indices, draw_prim adds them
++  }
++  if (!gfx::draw_fits(vertices * vtxSize, indices * sizeof(u16), 0))
++    UNLIKELY { return false; }
++
++  static std::vector<u8> vertBuf;
++  static std::vector<u16> idxBuf;
++  vertBuf.resize(static_cast<size_t>(vertices) * vtxSize);
++  idxBuf.resize(indices);
++  u8* vertOut = vertBuf.data();
++  u16* idxOut = idxBuf.data();
++  u32 vtxStart = canMerge ? lastDraw->vtxCount : 0;
++  for (size_t at = 0; at < end; ++at) {
++    const u32 count = read_bits<u16>(data + at);
++    at += sizeof(u16);
++    const size_t bytes = static_cast<size_t>(count) * vtxSize;
++    std::memcpy(vertOut, data + at, bytes);
++    vertOut += bytes;
++    at += bytes;
++    idxOut = write_strip_indices(idxOut, vtxStart, count);
++    vtxStart += count;
++  }
++  reader.skip(end);
++
++  const auto vertRange = gfx::push_verts(vertBuf.data(), vertBuf.size(), canMerge ? 0 : 4);
++  const auto idxRange =
++      gfx::push_indices(reinterpret_cast<const u8*>(idxBuf.data()), indices * sizeof(u16), canMerge ? 0 : 4);
++  if (!canMerge) {
++    push_gx_draw(GX_TRIANGLESTRIP, fmt, static_cast<u16>(vertices), vertRange, idxRange, indices);
++    return true;
++  }
++  CHECK(lastDraw->vertRange.offset + lastDraw->vertRange.size == vertRange.offset &&
++            lastDraw->idxRange.offset + lastDraw->idxRange.size == idxRange.offset,
++        "Non-consecutive ranges of merged strips");
++  lastDraw->vertRange.size += vertRange.size;
++  lastDraw->idxRange.size += idxRange.size;
++  lastDraw->vtxCount += vertices;
++  lastDraw->indexCount += indices;
++  gfx::detail::increment_merged_draw_count();
++  return true;
++}
++
+ static void handle_draw(u8 cmd, ByteReader& reader) noexcept {
+   const auto fmt = static_cast<GXVtxFmt>(cmd & CP_VAT_MASK);
+   const auto prim = static_cast<GXPrimitive>(cmd & CP_OPCODE_MASK);
++  if (prim == GX_TRIANGLESTRIP && !g_skipDraws && draw_strips(cmd, fmt, reader)) {
++    return;
++  }
+   draw_prim(prim, fmt, reader.read<u16>(), reader);
+ }
+ 
+@@ -643,10 +761,11 @@
+         // Endianness is baked into the shader
+         g_gxState.dirty |= DirtyPipeline;
+       }
++      put_array_away(array);
+       array.data = newData;
+       array.size = arraySize;
+       array.le = le;
+-      array.cachedRange = {};
++      find_array(array);
+       g_gxState.dirty |= DirtyImmediates;
+     }
+   } else if (subCmd == GX_AURORA_LOAD_TEXOBJ) {
+@@ -820,6 +939,8 @@
+     if (indexCount != 0) {
+       push_gx_draw(prim, fmt, vtxCount, vertRange, idxRange, indexCount);
+     }
++  } else if (subCmd == GX_AURORA_SET_REUSE_ARRAYS) {
++    sReuseArrays = reader.read<u8>() != 0;
+   } else if (subCmd == GX_AURORA_DEBUG_GROUP_PUSH) {
+     auto label = reader.read_string();
+     gfx::push_debug_group(std::move(label));
+--- a/lib/gx/command_processor.hpp
++++ b/lib/gx/command_processor.hpp
+@@ -6,6 +6,11 @@
+ 
+ namespace aurora::gx::fifo {
+ 
++// GX_AURORA_SET_REUSE_ARRAYS: forget the copied arrays, from the FIFO's thread at the end of a frame (their
++// place is only good for that frame), or from any thread because the memory changes
++void forget_array_copies() noexcept;
++void raise_forget_arrays() noexcept;
++
+ struct ProcessResult {
+   uint32_t bytesProcessed;
+   bool drawDone;
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -12,6 +12,7 @@
+ #include "tex_copy_conv.hpp"
+ #include "tex_palette_conv.hpp"
+ #include "texture.hpp"
++#include "../gx/command_processor.hpp"
+ #include "../gx/fifo.hpp"
+ #include "../gx/gx.hpp"
+ #include "../gx/pipeline.hpp"
+@@ -731,6 +732,7 @@
+   for (auto& array : gx::g_gxState.arrays) {
+     array.cachedRange = {};
+   }
++  gx::fifo::forget_array_copies();
+ #if defined(AURORA_GFX_DEBUG_GROUPS)
+   if (!g_recorder.debugGroupStack.empty()) {
+     for (auto& item : std::ranges::reverse_view(g_recorder.debugGroupStack)) {
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include "../../gfx/readback/readback.hpp"
+ #include "../../gx/fifo.hpp"
++#include "../../gx/command_processor.hpp"
+ #include "../../gx/readback.hpp"
+ 
+ static void GXWriteString(const char* label) {
+@@ -153,3 +154,10 @@
+ GXBool AuroraReadbackGet(AuroraReadbackStream stream, AuroraReadbackDest* dests, u32 count) {
+   return aurora::gx::readback::get(stream, dests, count);
+ }
++
++void AuroraGXSetReuseArrays(bool reuse) {
++  GX_WRITE_AURORA(GX_AURORA_SET_REUSE_ARRAYS);
++  GX_WRITE_U8(reuse);
++}
++
++void AuroraGXForgetArrays() { aurora::gx::fifo::raise_forget_arrays(); }
+--- a/include/dolphin/gx/GXAurora.h
++++ b/include/dolphin/gx/GXAurora.h
+@@ -108,6 +108,9 @@
+  */
+ #define GX_AURORA_DRAW_INDEXED 0x0041
+ 
++/** See AuroraGXSetReuseArrays. Followed by a u8 boolean. */
++#define GX_AURORA_SET_REUSE_ARRAYS 0x0043
++
+ /** Sets whether subsequent draws wait for pipeline compilation. Followed by a u8 boolean. */
+ #define GX_AURORA_SET_DRAWS_BLOCKING 0x0042
+ 
+@@ -233,7 +236,20 @@
+  * Overrides the automatically scaled values set by the logical GXSetScissor.
+  */
+ void GXSetScissorRender(u32 left, u32 top, u32 wd, u32 ht);
++
++/**
++ * While true, a vertex array that was already copied for a draw of this frame is not copied again, not even
++ * after GXInvalidateVtxCache (fe10 port: the units once more, for their shadows). The arrays must not have
++ * changed since. Written into the FIFO. Defaults to false.
++ */
++void AuroraGXSetReuseArrays(bool reuse);
+ 
++/**
++ * The arrays copied so far are not to be used again: memory they were in is about to be freed. Call it after
++ * AuroraGXWaitDraws, from any thread.
++ */
++void AuroraGXForgetArrays(void);
++
+ void GX2SetPolygonOffset(f32 mFrontOffset, f32 mFrontScale, f32 mBackOffset, f32 mBackScale, f32 mClamp);
+ 
+ /**

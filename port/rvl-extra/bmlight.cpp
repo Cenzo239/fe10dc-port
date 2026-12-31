@@ -22,6 +22,7 @@
    unit of height, 0,0 = the scene's light) and FE10_BM_LIGHT="base,key,camera,side,even" are for tuning,
    FE10_TRACE_BMSHADOW=1 prints the units. */
 #include <dolphin/gx.h>
+#include <dolphin/gx/GXAurora.h>
 
 #include "fe10/endian.h"
 #include "fe10/mods.h"
@@ -368,6 +369,7 @@ void fe10_bm_shadows(void) {
 
     std::vector<const Tile*> tiles;
     std::map<uint32_t, bool> have;
+    AuroraGXSetReuseArrays(true);   /* the figures' vertices were copied when they were drawn themselves */
     auto h = [](float x, float y) { return fn_801142F0(lbl_803EC898, x, y); };
     for (const Shown& s : shown) {
         const float h0 = h(s.x, s.y);
@@ -401,6 +403,7 @@ void fe10_bm_shadows(void) {
                 if (bool& b = have[(uint32_t)x << 16 | (uint32_t)y]; !b) b = true, tiles.push_back(&tile(x, y, now));
             }
     }
+    AuroraGXSetReuseArrays(false);
     memcpy(cam->view, view, sizeof view);
     lbl_804CB088 = 0;   /* a light set loaded meanwhile was turned with the flattened view */
     GXSetDstAlpha(GX_FALSE, 0);

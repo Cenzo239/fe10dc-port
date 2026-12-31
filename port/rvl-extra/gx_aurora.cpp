@@ -985,6 +985,7 @@ std::map<uintptr_t, int> gBases;   /* array base -> last frame it was set */
      short (flushArrays). So they are forgotten here. */
 static void onMemFree(const void* p, u32 size) {
     AuroraGXWaitDraws();
+    AuroraGXForgetArrays();
     std::lock_guard lk{gArrMu};
     gFreeSerial++;
     if (!p) {   /* a whole heap */
