@@ -58,6 +58,9 @@ BUNDLE_ID="local.fe10port.radiantdawn"
 if (( RELEASE )); then
   # an installed game refuses a package whose program has another number (docs/port/UPDATE.md)
   [[ "$("$BIN" --fe10-version)" == "$(<"$ROOT/port/version.txt")" ]] || { echo "error: $BIN is not version $(<"$ROOT/port/version.txt")" >&2; exit 1; }
+  # and it must be a build of this very commit: an old build/port-gfx was packed under a new number once
+  HEAD_ID="$(git -C "$ROOT" rev-parse --short=8 HEAD 2>/dev/null || echo unknown)"
+  [[ "$("$BIN" --fe10-build)" == "$HEAD_ID" ]] || { echo "error: $BIN is build $("$BIN" --fe10-build), the checkout is $HEAD_ID (build it again)" >&2; exit 1; }
   # a release holds no game data: the build must read it from the player's main.dol
   [[ -n "$(nm "$BIN" | grep ' _fe10_dol_ops$')" ]] || { echo "error: $BIN has no data-from-disc ops" >&2; exit 1; }
   grep -q 'fe10_dol_nops = 0;' "${BIN:h}/hostgen/host_data.c" 2>/dev/null &&

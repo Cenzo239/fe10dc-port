@@ -253,17 +253,13 @@ if(FE10_HOST)
   set(FE10_ICLOUD_CONTAINER "iCloud.local.fe10.host" CACHE STRING "iCloud container of the cloud saves (cloud.cpp)")
   # modtools.cpp: "Generate Battle Models" runs tools/mods/build_battle_models.py from this checkout
   set_source_files_properties(rvl-extra/cloud.cpp PROPERTIES COMPILE_DEFINITIONS "FE10_ICLOUD_CONTAINER=\"${FE10_ICLOUD_CONTAINER}\"")
-  # crashissue.cpp: the commit in a crash issue, to find its build again (configure time)
+  # the commit, looked up in every build: in the log, in a crash issue (crashissue.cpp), checked by make_app.sh
   find_package(Git QUIET)
-  set(FE10_BUILD_ID "")
-  if(GIT_FOUND)
-    execute_process(COMMAND ${GIT_EXECUTABLE} -c safe.directory=* log -1 --format=%h WORKING_DIRECTORY ${FE10_ROOT}
-                    OUTPUT_VARIABLE FE10_BUILD_ID OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-  endif()
-  if(NOT FE10_BUILD_ID)
-    set(FE10_BUILD_ID "unknown")
-  endif()
-  set_source_files_properties(rvl-extra/crashissue.cpp PROPERTIES COMPILE_DEFINITIONS "FE10_BUILD_ID=\"${FE10_BUILD_ID}\"")
+  add_custom_target(fe10_build_id BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/buildid/fe10_build_id.h
+    COMMAND ${CMAKE_COMMAND} -DROOT=${FE10_ROOT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/buildid/fe10_build_id.h
+            -DGIT=${GIT_EXECUTABLE} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/build_id.cmake VERBATIM)
+  add_dependencies(fe10_host_rt fe10_build_id)
+  target_include_directories(fe10_host_rt PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/buildid)
   # the release's number (docs/port/UPDATE.md): the updater compares it with the releases on GitHub
   file(STRINGS version.txt FE10_VERSION LIMIT_COUNT 1)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/version.txt)

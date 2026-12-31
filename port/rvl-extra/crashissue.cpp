@@ -28,6 +28,9 @@
 #endif
 #endif
 
+#if __has_include("fe10_build_id.h")
+#include "fe10_build_id.h"
+#endif
 #ifndef FE10_BUILD_ID
 #define FE10_BUILD_ID "unknown"
 #endif

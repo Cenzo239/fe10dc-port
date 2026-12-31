@@ -35,6 +35,7 @@
 #include "fe10/disc_image.h"
 #include "fe10/host.h"
 #include "crashissue.h"
+#include "fe10_build_id.h"   /* made by every build (port/tools/build_id.cmake) */
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -146,6 +147,7 @@ static int boot(void) {
 
 /* docs/port/UPDATE.md; update.cpp is only in builds with graphics */
 extern "C" const char* fe10_version(void) { return FE10_VERSION; }
+extern "C" const char* fe10_build_id(void) { return FE10_BUILD_ID; }
 #ifdef FE10_AURORA
 extern "C" void fe10_update_boot(void);
 #endif
@@ -399,6 +401,10 @@ int main(int argc, char** argv) {
         printf("%s\n", fe10_version());
         return 0;
     }
+    if (argc > 1 && !strcmp(argv[1], "--fe10-build")) {   /* the packers: is this the build they mean? */
+        printf("%s\n", fe10_build_id());
+        return 0;
+    }
 #if defined(_WIN32)
     openStdStreams();
 #endif
@@ -497,6 +503,7 @@ int main(int argc, char** argv) {
     fe10_data_from_disc(files);   /* the game's data bytes come from the player's main.dol */
     fe10_set_files_root(files);
     fe10_dvd_set_root(files);
+    fprintf(stderr, "fe10: version %s, build %s\n", fe10_version(), fe10_build_id());
     fprintf(stderr, "fe10-boot: window at %#llx, files from %s\n", (unsigned long long)fe10_win, files);
 #ifdef FE10_AURORA
     fe10_gfx_init(argc, argv);   /* window + GX (gx_aurora.cpp); FE10_HEADLESS=1: none */

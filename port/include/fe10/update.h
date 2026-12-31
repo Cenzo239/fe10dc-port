@@ -6,6 +6,7 @@
 extern "C" {
 #endif
 const char* fe10_version(void);        /* port/version.txt (host_main.cpp) */
+const char* fe10_build_id(void);       /* the commit it was built from, with + when files were changed */
 /* before anything else in main(): a new version that did not get through its first start is
    replaced by the old one (does not return then). Weak defaults: host_main.cpp */
 void fe10_update_boot(void);
