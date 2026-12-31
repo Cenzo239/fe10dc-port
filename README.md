@@ -98,8 +98,9 @@ Every key and controller button can be changed in the mod menu under **Controls 
 ## What's new compared to the original
 
 Everything is optional and can be switched in the mod menu. A few things are on from the start:
-the HD pack made on the first start, mouse control, unit portraits in the base menus, marked hidden
-items, always finding buried treasure, and Hard mode without a Normal clear. With everything off,
+the HD pack made on the first start, direct movement, the weapon change in the battle forecast, mouse
+control, 4x MSAA, unit portraits in the base menus, marked hidden items, always finding buried treasure,
+and Hard mode without a Normal clear. With everything off,
 the game plays like the original.
 
 Open the mod menu with **F1**, **Select** (Xbox View, PlayStation Create/Share), or from **Mod Settings** in the map menu.
