@@ -192,7 +192,8 @@ void applyOverlay() {
     /* the sharp font (page "Customize Textures", mods.cpp fontSrc): Remastered goes over the other mods, Mods under them */
     if (auto it = std::find(ids.begin(), ids.end(), "sharp-font"); it != ids.end()) {
         const bool own = !strcmp(fe10_setting("textures.fonts", "hd"), "mods");
-        const bool off = !strcmp(fe10_setting("textures.font_files", "made"), "game") || (own && packFonts(mods, ids));
+        const bool off = !strcmp(fe10_setting("textures.font_files", "made"), "game") || !strcmp(fe10_setting("textures.fonts", "hd"), "original") ||
+                         (own && packFonts(mods, ids));
         ids.erase(it);
         if (!off) ids.insert(own ? ids.begin() : ids.end(), "sharp-font");
     }

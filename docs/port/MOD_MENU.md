@@ -97,7 +97,9 @@ HD pack too). Units on the map (`battle-models`, and with it `refined-props`, wh
 Remastered or Original. Fonts and Text graphics (`sharp-font`) and Button icons (`button-icons`) have all three;
 the default is Remastered, which leaves a pack's own pictures out; Mods takes those, and Remastered for what is
 missing. The other rows are Mods or Original. **Style**: Remastered, Remastered + Mods (default), Mods + Remastered,
-Original; without a pack only Remastered and Original. The texture key goes to Original and back to the style before.
+Original; without a pack only Remastered and Original, and the rows that need one are grey. The texture key goes to
+Original and back to the style before (Custom: `textures.flip_custom`). A start with Fonts on Original loads the game's
+own font files; the sharp font then needs a restart to come back.
 Keys: `textures.fonts`, `textures.labels` = `hd` (Remastered) / `mods` / `original`; `textures.buttons` = `made` /
 `mods` beside `mods.button-icons`; `textures.font_files` = `made` / `game` (read at the start, `dvd_rvl.cpp`). A pack
 with `textures/fonts` replaces the sharp font as a whole, because its sheets fit only the game's own font files.

@@ -526,6 +526,7 @@ void setStyle(int s) {
     fe10_setting_set("textures.movies", packs);
     if (s != STYLE_ORIGINAL) {
         fe10_setting_set("textures.font_files", "made");
+        if (findMod(kSharpFont)) fe10_setting_set((std::string("mods.") + kSharpFont).c_str(), "on");
         if (buttonSrc() != SRC_ORIGINAL) fe10_setting_set("textures.buttons", s == STYLE_MODS_MADE ? "mods" : "made");
     }
     static const char* kNames[] = {"remastered", "remastered + mods", "mods + remastered", "original"};
@@ -538,15 +539,38 @@ int style() {
         return !strcmp(v, "original") ? 2 : !strcmp(v, "mods") ? 1 : 0;
     };
     const int f = value("textures.fonts"), l = value("textures.labels");
+    if (findMod(kSharpFont) && ((f != 2 && !madeFonts()) || (l != 2 && !madeLabels()))) return STYLE_CUSTOM;   /* ours switched off */
     if (f != l || (packs && packs != all)) return STYLE_CUSTOM;
     if (!packs) return f == 0 ? STYLE_MADE : f == 2 ? STYLE_ORIGINAL : STYLE_CUSTOM;
     return f == 0 ? STYLE_MADE_MODS : f == 1 ? STYLE_MODS_MADE : STYLE_CUSTOM;
 }
+/* what a "Custom" style is made of, for the way back: "fonts=hd,maps=original,..." */
+std::string customState() {
+    std::string s = "movies=" + std::string(fe10_setting("textures.movies", "hd"));
+    auto add = [&](const char* key, const char* v) { s += std::string(",") + key + "=" + v; };
+    for (int c = 0; c < kNumCats; c++) add(kCats[c], fe10_setting((std::string("textures.") + kCats[c]).c_str(), "hd"));
+    for (int a = 0; a < kNumParts; a++) add(kAreas[a].name, areaOn(a) ? "hd" : "original");
+    return s;
+}
+void setCustom(const std::string& s) {
+    for (size_t a = 0; a < s.size();) {
+        const size_t b = std::min(s.find(',', a), s.size()), e = s.find('=', a);
+        if (e < b) fe10_setting_set(("textures." + s.substr(a, e - a)).c_str(), s.substr(e + 1, b - e - 1).c_str());
+        a = b + 1;
+    }
+    fprintf(stderr, "fe10: textures -> custom\n");
+}
 /* F2: to the original and back to what was there */
 void flipAll() {
     const int now = style();
-    if (now == STYLE_ORIGINAL) return setStyle(std::clamp(fe10_setting_int("textures.flip_back", STYLE_MADE_MODS), 0, (int)STYLE_MODS_MADE));
-    fe10_setting_set_int("textures.flip_back", now == STYLE_CUSTOM ? (int)STYLE_MADE_MODS : now);
+    if (now == STYLE_ORIGINAL) {
+        const int back = fe10_setting_int("textures.flip_back", STYLE_MADE_MODS);
+        const std::string own = fe10_setting("textures.flip_custom", "");
+        if (back == STYLE_CUSTOM && !own.empty()) return setCustom(own);
+        return setStyle(back < 0 || back > STYLE_MODS_MADE ? (int)STYLE_MADE_MODS : back);
+    }
+    fe10_setting_set_int("textures.flip_back", now);
+    if (now == STYLE_CUSTOM) fe10_setting_set("textures.flip_custom", customState().c_str());
     setStyle(STYLE_ORIGINAL);
 }
 /* a mod of the player's own with textures, switched on */
@@ -1257,7 +1281,7 @@ static void fe10_rows_bmgen(GRows& r, bool have) {
         }
         fe10_menu_sound("SFX_SYS_SELECT1");
     }, can ? std::string(have ? "Builds the animations of all battle models again" : "Builds the animations of all battle models")
-                 + " from your game files. This can take up to 5 minutes on slower computers. Restart the game afterwards."
+                 + " from your game files. Up to 5 minutes on slower computers. Restart the game afterwards."
            : std::string(why));
     g.enabled = can && gGenState != 1;
     r.push_back(g);
@@ -1318,6 +1342,7 @@ void fe10_rows_textures(GRows& r) {
     if (v.size() == 2 && now < STYLE_ORIGINAL) now = STYLE_MADE_MODS;
     s.cur = (int)(std::find(v.begin(), v.end(), now) - v.begin());
     if (s.cur == (int)v.size()) s.names.push_back("Custom");
+    if (!made && !packs) s.cur = 1, s.enabled = false;
     s.set = [v](int i) {
         if (i >= (int)v.size()) return;
         setStyle(v[i]);
@@ -1344,12 +1369,19 @@ void fe10_rows_textures(GRows& r) {
                          "Battle models, sharp fonts, button icons and other improved 3D models, made from your game."));
 }
 
+/* a mod of the player's own, switched on, with letters for the game's fonts */
+static bool havePackFonts() {
+    for (const Mod& m : gMods)
+        if (!ownMod(m) && modOn(m) && !m.catDir[kFonts].empty()) return true;
+    return false;
+}
 /* page "Customize Textures": key = [textures] <key> */
 static GRow texRow(const char* label, const char* key, const std::string& help) {
     int a = 0;
     while (a < kNumAreas && strcmp(kAreas[a].name, key)) a++;
     GRow g = grow_choice(label, (std::string("textures.") + key).c_str(), {"hd", "original"}, {"Mods", "Original"}, help);
     if (a < kNumAreas) g.cur = areaOn(a) ? 0 : 1;
+    if (!havePack()) g.cur = 1, g.enabled = false, g.help += " Your mod folder has no textures.";
     return g;
 }
 /* Remastered, Original or Mods (SRC_*) */
@@ -1419,14 +1451,16 @@ void fe10_rows_customize(GRows& r) {
         g.label = "Mouse pointer";
         g.names = {"Mods", "Original", "Computer"};
         g.cur = fe10_pointer_mode();
-        g.set = [](int v) { fe10_pointer_set(v); };
-        g.help = "Mods, Original: the game's gauntlet. Computer: the arrow of your system.";
+        const int first = havePack() ? 0 : 1;   /* without a pack both gauntlets are the game's */
+        if (first) g.names.erase(g.names.begin()), g.cur = std::max(0, g.cur - 1);
+        g.set = [first](int v) { fe10_pointer_set(v + first); };
+        g.help = std::string(first ? "Original" : "Mods, Original") + ": the game's gauntlet. Computer: the arrow of your system.";
         r.push_back(g);
         r.push_back(pointerSizeRow());
     }
     r.push_back(texRow("Map cursor", "cursor", "The cursor on the tiles of the map."));
     if (findMod(kSharpFont)) {
-        r.push_back(srcRow("Fonts", fontSrc(), havePack() || !strcmp(fe10_setting("textures.fonts", "hd"), "mods"), [](int v) {
+        r.push_back(srcRow("Fonts", fontSrc(), madeFonts() || havePackFonts(), [](int v) {
             if (v != SRC_ORIGINAL) sharpFontOn(true);
             fe10_setting_set("textures.fonts", srcName(v));
             fe10_setting_set("textures.font_files", v == SRC_ORIGINAL ? "game" : "made");
