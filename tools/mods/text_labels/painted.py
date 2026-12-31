@@ -89,14 +89,20 @@ def shade(im, ok):
     return im * ok[..., None] + low * (1 - ok[..., None])
 
 
-def close(im, hole, rough=1.):
-    """im (h, w, 4) with the hole (0..1) closed; k pixels per original pixel come from the caller's sizes"""
+def close(im, hole, rough=1., page=0):
+    """im (h, w, 4) with the hole (0..1) closed; k pixels per original pixel come from the caller's sizes.
+    page: a sheet with dark edges: its surface goes on behind the word, the edges and what lies around it do not"""
     solid = (hole < .02).astype("f4")
     if solid.min() > 0:
         return im
-    low = shade(im, solid)
+    ok = solid
+    if page:
+        v = im[..., :3] @ LUM
+        ring = (grow(hole, 16) > .5) & (solid > .5)
+        ok = solid * (np.abs(v - np.median(v[ring])) < page) if ring.any() else solid
+    low = shade(im, ok)
     for _ in range(3):                                  # the steps of the coarse levels smoothed away
-        low = im * solid[..., None] + soft(low, 6) * (1 - solid[..., None])
+        low = im * ok[..., None] + soft(low, 6) * (1 - ok[..., None])
     s = 10
     wide = soft(im * solid[..., None], s) / np.maximum(soft(solid, s), 1e-3)[..., None]
     fine = (im - wide) * solid[..., None]
@@ -199,8 +205,76 @@ def around(g, lab):
     return out
 
 
+def surface(b, hole, area):
+    """b (premultiplied, 8x) with everything inside `area` (x0, y0, x1, y1 at 8x) as its surroundings are: the wide
+    glow painted around old words goes too. The grain comes from between the words. hole: the old letters, 0..1"""
+    h, w = hole.shape
+    lim = np.zeros((h, w), "f4")
+    lim[area[1]:area[3], area[0]:area[2]] = 1
+    low = shade(b, 1 - lim)
+    for _ in range(4):
+        low = b * (1 - lim[..., None]) + soft(low, 5 * K) * lim[..., None]
+    free = (hole < .02).astype("f4")
+    s = 1.5 * K
+    fine = b - soft(b * free[..., None], s) / np.maximum(soft(free, s), 1e-3)[..., None]
+    out, have = fine * free[..., None], free.copy()
+    cols = np.nonzero((free < .5).any(0))[0]            # the letters' own place: grain from beside them, else from above or below
+    beside = [(-cols[0] + 2 * K, 0), (w - cols[-1] - 2 * K, 0)] * 3 if len(cols) else []
+    for dx, dy in beside + [(0, d * K * n) for n in range(1, 40) for d in (1, -1)]:
+        need = have < .5
+        if not need.any():
+            break
+        yy, xx = np.nonzero(need)
+        sy, sx = yy + dy, xx + dx
+        g = (sy >= 0) & (sy < h) & (sx >= 0) & (sx < w)
+        yy, xx, sy, sx = yy[g], xx[g], sy[g], sx[g]
+        g = have[sy, sx] > .5
+        out[yy[g], xx[g]], have[yy[g], xx[g]] = out[sy[g], sx[g]], 1
+    lims = 2.5 * np.sqrt((out ** 2).mean((0, 1)))
+    e = np.clip(blur(lim, K) * 2 - 1, 0, 1)[..., None]
+    return b * (1 - e) + (low + np.clip(out, -lims, lims)) * e
+
+
+def paint_set(im, words, lab, pack=None):
+    """the words of one window as one set: one colour, no glow or the same shadow for all, on a closed surface.
+    lab["set"]: page = the plain surface around the words, area = the part of it that is made new"""
+    im, s = np.asarray(im, "f4"), lab["set"]
+    H, W = im.shape[:2]
+    base = im if pack is None else np.asarray(pack, "f4")
+    pre = lambda q: q * np.dstack([q[..., 3:] / 255] * 3 + [np.ones_like(q[..., 3:])])
+    big = resize(pre(base), W * K, H * K).clip(0, 255)
+    x0, y0, x1, y1 = s["page"]
+    S1, S8 = (slice(y0, y1), slice(x0, x1)), (slice(y0 * K, y1 * K), slice(x0 * K, x1 * K))
+    g = np.max([q for _, q in words], 0)
+    old = im[S1][..., :3] @ LUM
+    alpha = float(np.median(im[S1][..., 3]))
+    ink = np.float32(s["ink"][:3] + [255]) * (s["ink"][3] if len(s["ink"]) > 3 else alpha) / 255
+    near = np.zeros((H, W), "f4")                       # the old letters: what differs most from the surface
+    near[s["area"][1]:s["area"][3], s["area"][0]:s["area"][2]] = 1
+    v = np.abs(old - np.median(old))
+    hole = grow((v > s.get("differs", 24)).astype("f4") * near[S1], 2)
+    hole8 = np.maximum(resize(hole, (x1 - x0) * K, (y1 - y0) * K, Image.BILINEAR), grow(np.clip(g[S8], 0, 1), 4))
+    a = [(q - o) * K for q, o in zip(s["area"], (x0, y0, x0, y0))]
+    b = surface(big[S8], hole8, a)
+    if "shadow" in s:                                   # strength, softness and how far it reaches
+        k, r, far = s["shadow"]
+        d = np.clip(soft(grow(g[S8], round(far * K)), r * K), 0, 1)[..., None] * k
+        a = s["ink"][3] if len(s["ink"]) > 3 else alpha
+        dark = np.float32([58 * a / 255, 50 * a / 255, 34 * a / 255, a])
+        b = b * (1 - d) + dark * d
+    b = b * (1 - g[S8][..., None]) + ink * g[S8][..., None]
+    b[..., 3] = b[..., 3].clip(0, 255)
+    b[..., :3] = np.minimum(b[..., :3].clip(0, 255), b[..., 3:])
+    big[S8] = b
+    al = big[..., 3:]
+    rgb = np.divide(big[..., :3] * 255, al, out=np.zeros_like(big[..., :3]), where=al > .5)
+    return Image.fromarray(np.dstack([rgb, al]).round().clip(0, 255).astype("u1"), "RGBA")
+
+
 def paint(im, words, lab, clean=None, pack=None, empty=None):
     """im: the original (h, w, 4) 0..255; words: [(box, letters at 8x or None = traced)]; -> the picture at 8x"""
+    if "set" in lab:
+        return paint_set(im, words, lab, pack)
     im = np.asarray(im, "f4")
     H, W = im.shape[:2]
     pre = im.copy()
@@ -244,8 +318,8 @@ def paint(im, words, lab, clean=None, pack=None, empty=None):
             inside = np.clip(blur(lim, 1.5) * 2.2 - 1.1, 0, 1) * lim    # fades out at the edge of the box
             h8 = blur(hole8, 6) * np.clip(resize(inside, *b8.shape[1::-1], Image.BILINEAR), 0, 1)
             h8 = np.maximum(h8, np.clip(blur(g, 4) * 3, 0, 1))[..., None]
-            c1 = close(i1, hole1, 1.)
-            c8 = b8 * (1 - h8) + close(b8, hole8, lab.get("rough", .7)) * h8
+            c1 = close(i1, hole1, 1., lab.get("page", 0))
+            c8 = b8 * (1 - h8) + close(b8, hole8, lab.get("rough", .7), lab.get("page", 0)) * h8
             hole8 = h8[..., 0]
         # what the halo adds: least squares over the pixels beside the letters
         L8 = [b * hole8 for b in around(g, lab)]        # farther out the picture still has its own

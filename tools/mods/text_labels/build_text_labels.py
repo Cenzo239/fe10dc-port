@@ -220,8 +220,13 @@ def render(im, lab, pool=None):
             over(out, tone(im, im[solid] if pool is None else pool, 96) if dark else tone(im, pool, 4) if even else one_dark(im, ws) if lab.get("flat") else rows(im, ws), s)
         if p[8]:
             wo = rim if digit else np.clip(o1 - g1 * 1.5, 0, 1) * solid
-            over(out, rows(im, wo) if lab.get("rim") else one_dark(im, wo), o)
+            over(out, rows(im, wo) if lab.get("rim") else np.float32([lab["set"][2] + [255]] * len(out)) if "set" in lab else one_dark(im, wo), o)
         c = same if digit else tone(im, im[solid] if pool is None else pool, 20) if dark else tone(im, pool, 75) if even else rows(im, w, lab.get("smooth", 0))
+        if "set" in lab:                    # the same colours for every word: at the top, at the bottom, outline
+            on = np.nonzero(g.max(1) > .5)[0]
+            t = np.clip((np.arange(len(out)) - on[0]) / (p[3] * .64 * K), 0, 1)[:, None]
+            c = np.float32(lab["set"][0] + [255]) * (1 - t) + np.float32(lab["set"][1] + [255]) * t
+            c = c.astype("f4")
         over(out, c * np.array([1, 1, 1, lab.get("gain", 1)], "f4"), g)
     al = out[..., 3:]
     out[..., :3] = np.divide(out[..., :3], al, out=np.zeros_like(out[..., :3]), where=al > 0)

@@ -536,6 +536,8 @@ it. `symbols.py` draws the three 16x16 symbols of the terrain window (avoid, def
 A texture with nothing but a word in it counts as lettering (`texture_areas.py`, `"loose"`); a word on a picture belongs to
 the picture, so with an HD pack the pack's picture is shown there. `build_text_labels.py --pack DIR` sets the same words
 over the pictures of a pack of your own.
+The words of the battle window and of the battle forecast are not measured but set as one group by `even_words.py`:
+one size, colour and spacing per window, on the height of the numbers beside them.
 
 Category `labels` (`[textures] labels = hd | original`, menu row "Text labels (Time, Turn, HP ...)",
 also flipped by F2): the hd-textures pack holds them in `textures/labels/` and no longer in
