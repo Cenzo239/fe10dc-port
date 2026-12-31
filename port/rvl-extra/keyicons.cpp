@@ -176,13 +176,14 @@ void paste(Img& to, const Img& im, int x0, int y0) {
             if (s[3] && X >= 0 && Y >= 0 && X < to.w && Y < to.h) memcpy(&to.px[((size_t)Y * to.w + X) * 4], s, 4);
         }
 }
-/* the picture of `input` as large as it fits into w x h, centred there */
-void put(Img& to, const std::string& input, float x, float y, float w, float h) {
+/* the picture of `input` as large as it fits into w x h, centred there, or at its right end: a small key in a
+   shoulder button's wide cell stands next to its label then */
+void put(Img& to, const std::string& input, float x, float y, float w, float h, bool right = false) {
     ImgPtr p = keyPicture(input, w > h * 1.4f);
     if (!p) return;
     const float k = std::min(w / p->w, h / p->h);
     const int pw = std::max(1, (int)(p->w * k + 0.5f)), ph = std::max(1, (int)(p->h * k + 0.5f));
-    paste(to, scaled(*p, pw, ph), (int)(x + (w - pw) / 2 + 0.5f), (int)(y + (h - ph) / 2 + 0.5f));
+    paste(to, scaled(*p, pw, ph), (int)(x + (right ? w - pw : (w - pw) / 2) + 0.5f), (int)(y + (h - ph) / 2 + 0.5f));
 }
 std::shared_ptr<Img> compose(Sheet& sh, const std::vector<Content>& all) {
     if (!sh.im) sh.im = png(gKit.dir / sh.file);
@@ -196,7 +197,7 @@ std::shared_ptr<Img> compose(Sheet& sh, const std::vector<Content>& all) {
         cell.w = c.full, cell.h = c.h, cell.px.resize((size_t)c.full * c.h * 4);
         const float m = c.h * 0.03f, w = c.full - 2 * m, h = c.h - 2 * m, s = w / 3;
         switch (all[i].how) {
-        case Content::One: put(cell, in[0], m, m, w, h); break;
+        case Content::One: put(cell, in[0], m, m, w, h, w > h * 1.4f); break;
         case Content::Column: put(cell, in[0], m, m, w, h / 2 - 1), put(cell, in[1], m, m + h / 2 + 1, w, h / 2 - 1); break;
         case Content::Row: put(cell, in[0], m, m, w / 2 - 1, h), put(cell, in[1], m + w / 2 + 1, m, w / 2 - 1, h); break;
         case Content::Cross:
