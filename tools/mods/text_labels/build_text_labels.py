@@ -85,15 +85,28 @@ def shift(m, dx, dy):
     return o
 
 
+def inked(m, more=0):
+    """the part of `m` that is not empty, and `more` pixels around it"""
+    y, x = np.nonzero(m.any(1))[0], np.nonzero(m.any(0))[0]
+    if not len(y):
+        return slice(0, 0), slice(0, 0)
+    return slice(max(0, y[0] - more), y[-1] + 1 + more), slice(max(0, x[0] - more), x[-1] + 1 + more)
+
+
 def dilate(m, r):
     """`m` grown by r pixels, with a soft edge"""
-    n, o = math.ceil(r), m.copy()
+    n, page = math.ceil(r), m
+    box = inked(m, n)
+    m = m[box]
+    o = m.copy()
     for dy in range(-n, n + 1):
         for dx in range(-n, n + 1):
             k = min(1., r + .5 - math.hypot(dx, dy))
             if k > 0 and (dx or dy):
                 np.maximum(o, shift(m, dx, dy) * k, out=o)
-    return o
+    page = page.copy()
+    page[box] = o
+    return page
 
 
 def layers(part, shape):
@@ -107,8 +120,9 @@ def layers(part, shape):
     s = np.zeros_like(g)
     if sx or sy:
         b, n = np.maximum(g, o), 2 * K
+        box = inked(b, math.ceil(max(abs(sx), abs(sy)) * K) + 1)
         for t in range(1, n + 1):
-            np.maximum(s, shift(b, round(sx * K * t / n), round(sy * K * t / n)), out=s)
+            np.maximum(s[box], shift(b[box], round(sx * K * t / n), round(sy * K * t / n)), out=s[box])
     return g, o, s
 
 
@@ -153,6 +167,8 @@ def tone(im, px, pc):
 
 def over(dst, colour, cover):
     """`colour` (per row) laid over the premultiplied picture as far as `cover`"""
+    box = inked(cover)
+    dst, colour, cover = dst[box], colour[box[0]], cover[box]
     a = (cover * colour[:, None, 3] / 255)[..., None]
     dst *= 1 - a
     dst[..., :3] += colour[:, None, :3] / 255 * a
@@ -251,12 +267,18 @@ def letters(part, shape, rise):
 
 def shrink(im):
     """half the size, colours weighted by how much is there"""
-    a = np.asarray(im, "f4")
-    pre = np.dstack([a[..., :3] * a[..., 3:], a[..., 3]])
-    pre = pre.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, 4).mean((1, 3))
-    plain = a[..., :3].reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, 3).mean((1, 3)).copy()
-    rgb = np.divide(pre[..., :3], pre[..., 3:], out=plain, where=pre[..., 3:] > 0)
-    return Image.fromarray(np.dstack([rgb, pre[..., 3]]).round().clip(0, 255).astype("u1"), "RGBA")
+    im = np.asarray(im)
+    out = np.empty((im.shape[0] // 2, im.shape[1] // 2, 4), "u1")
+    four = lambda q: (q[::2, ::2] + q[1::2, ::2] + q[::2, 1::2] + q[1::2, 1::2]) / 4    # whole numbers: exact
+    for y in range(0, len(out), 16):        # a few rows at a time: stays in the processor's cache
+        a = im[2 * y:2 * y + 32].astype("f4")
+        plain = four(a[..., :3])
+        a[..., :3] *= a[..., 3:]
+        pre = four(a)
+        np.divide(pre[..., :3], pre[..., 3:], out=plain, where=pre[..., 3:] > 0)
+        out[y:y + 16, :, :3] = plain.round().clip(0, 255)
+        out[y:y + 16, :, 3] = pre[..., 3].round().clip(0, 255)
+    return Image.fromarray(out, "RGBA")
 
 
 def pictures(files, source):
@@ -299,13 +321,16 @@ def main():
         pool = {s: np.concatenate([p[p[..., 3] > 127] for p in (picture(k) for k in labels if labels[k].get("pool") and k.startswith(s + "#"))])
                 for s in {k.rsplit("#", 1)[0] for k in labels if labels[k].get("pool")}}
 
+        def store(out, key):
+            for tail in ("", "_mip1", "_mip2"):
+                out.save(os.path.join(d, key + tail + ".png"))
+                out = shrink(out)
+
         def one(k):
             s, i = k.rsplit("#", 1)
             key = src[s][int(i)][1]
             out = render(picture(k), labels[k], pool.get(s))
-            for tail in ("", "_mip1", "_mip2"):
-                out.save(os.path.join(d, key + tail + ".png"))
-                out = shrink(out)
+            store(out, key)
         list(ex.map(one, labels))
         done, pack = {}, {}
         if a.pack:
@@ -332,19 +357,17 @@ def main():
             out = painted.paint(im, words, lab, picture(lab["clean"]) if "clean" in lab else None, base, empty)
             if im.shape[0] * im.shape[1] > LARGE:       # a page as large as the screen: 4x is plenty
                 out = shrink(out)
-            for tail in ("", "_mip1", "_mip2"):
-                out.save(os.path.join(d, key + tail + ".png"))
-                out = shrink(out)
+            return ex.submit(store, out, key)
         for k, name in signs.items() if not a.pack else ():
             s, i = k.rsplit("#", 1)
             out = symbols.draw(name, picture(k))
-            for tail in ("", "_mip1", "_mip2"):
-                out.save(os.path.join(d, src[s][int(i)][1] + tail + ".png"))
-                out = shrink(out)
+            store(out, src[s][int(i)][1])
         for k in paints:                    # a 16:9 picture can be the same as the other one
             done.setdefault(src[k.rsplit("#", 1)[0]][int(k.rsplit("#", 1)[1])][1], k)
         with ThreadPoolExecutor(3) as big:  # large pictures: not all at once
-            list(big.map(two, done.values()))
+            for f in list(big.map(two, done.values())):
+                if f:
+                    f.result()
     print("%d words and letters redrawn at %dx, %d pictures with words, %d symbols" % (len(labels), K, len(done), len(signs)))
 
 

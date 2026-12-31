@@ -12,7 +12,7 @@ The base is the player's own picture enlarged, or the picture of an HD pack (bui
 import math
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 
 K = 8
 LUM = np.array([.299, .587, .114], "f4")
@@ -24,12 +24,20 @@ def blur(a, s):
     k = np.exp(-np.arange(-r, r + 1) ** 2 / (2 * s * s)).astype("f4")
     k /= k.sum()
     a = np.asarray(a, "f4")
+    h, w = a.shape[:2]
+    some = max(1, 60000 // max(1, a[0].size))           # rows at a time: what is worked on stays in the processor's cache
     for ax in (0, 1):
-        n = a.shape[ax]
-        p = np.take(a, np.clip(np.arange(-r, n + r), 0, n - 1), ax)
         out = np.zeros_like(a)
-        for i, w in enumerate(k):
-            out += w * (p[i:i + n] if ax == 0 else p[:, i:i + n])
+        for y in range(0, h, some):
+            o = out[y:y + some]
+            if ax == 0:
+                p = a[np.clip(np.arange(y - r, y + len(o) + r), 0, h - 1)]
+            else:
+                p = np.take(a[y:y + some], np.clip(np.arange(-r, w + r), 0, w - 1), 1)
+            t = np.empty_like(o)
+            for i, f in enumerate(k):
+                np.multiply(p[i:i + len(o)] if ax == 0 else p[:, i:i + w], f, out=t)
+                o += t
         a = out
     return a
 
@@ -49,7 +57,10 @@ def resize(a, w, h, how=Image.BICUBIC):
         return a
     if a.ndim == 2:
         return np.asarray(Image.fromarray(a).resize((w, h), how))
-    return np.stack([np.asarray(Image.fromarray(a[..., i]).resize((w, h), how)) for i in range(a.shape[2])], 2)
+    out = np.empty((h, w, a.shape[2]), "f4")
+    for i in range(a.shape[2]):
+        out[..., i] = np.asarray(Image.fromarray(a[..., i]).resize((w, h), how))
+    return out
 
 
 def cells(a):
@@ -69,12 +80,17 @@ def grow(m, r):
     """m (0..1) made larger by r pixels"""
     if r < 1:
         return m
-    im = Image.fromarray((np.clip(m, 0, 1) * 255).astype("u1"))
-    while r > 0:
-        n = min(r, 8)
-        im = im.filter(ImageFilter.MaxFilter(2 * n + 1))
-        r -= n
-    return np.asarray(im, "f4") / 255
+    a = (np.clip(m, 0, 1) * 255).astype("u1")
+    for _ in (0, 1):                                    # the largest of 2r + 1 in a column, then in a row
+        n = len(a)
+        a = np.pad(a, ((r, r), (0, 0)))
+        have = 1
+        while have < 2 * r + 1:
+            step = min(have, 2 * r + 1 - have)
+            a = np.maximum(a[:-step], a[step:])
+            have += step
+        a = np.ascontiguousarray(a[:n].T)
+    return a.astype("f4") / 255
 
 
 def shade(im, ok):
@@ -106,7 +122,7 @@ def close(im, hole, rough=1., page=0):
     s = 10
     wide = soft(im * solid[..., None], s) / np.maximum(soft(solid, s), 1e-3)[..., None]
     fine = (im - wide) * solid[..., None]
-    acc, have = np.zeros_like(im), np.zeros_like(solid)
+    acc = np.zeros_like(im)
     h, w = solid.shape
     lim = 2.2 * np.sqrt((fine ** 2).sum((0, 1)) / max(solid.sum(), 1))
     line = (np.abs(fine) > lim * 1.6).any(-1).astype("f4")
@@ -117,17 +133,15 @@ def close(im, hole, rough=1., page=0):
         for dy in (0, h // 9, -h // 9, h // 5, -h // 5):
             order += [(n * w // 41 + 11, dy), (-n * w // 41 - 7, dy)]
     order.sort(key=lambda d: abs(d[0]) + 3 * abs(d[1]))
+    ny, nx = np.nonzero(solid < .5)                     # what still has no grain
     for dx, dy in order:
-        need = (have < .5) & (solid < .5)
-        if not need.any():
+        if not len(ny):
             break
-        yy, xx = np.nonzero(need)
-        sy, sx = yy - dy, xx - dx
-        good = (sy >= 0) & (sy < h) & (sx >= 0) & (sx < w)
-        yy, xx, sy, sx = yy[good], xx[good], sy[good], sx[good]
-        g = inner[sy, sx]
-        acc[yy[g], xx[g]] = fine[sy[g], sx[g]]
-        have[yy[g], xx[g]] = 1
+        sy, sx = ny - dy, nx - dx
+        g = (sy >= 0) & (sy < h) & (sx >= 0) & (sx < w)
+        g[g] = inner[sy[g], sx[g]]
+        acc[ny[g], nx[g]] = fine[sy[g], sx[g]]
+        ny, nx = ny[~g], nx[~g]
     e = np.clip(blur(hole, 2) * 1.6, 0, 1)[..., None]
     e = np.maximum(e, 1 - solid[..., None])
     return im * (1 - e) + (low + np.clip(acc, -lim, lim) * rough) * e
@@ -266,9 +280,22 @@ def paint_set(im, words, lab, pack=None):
     b[..., 3] = b[..., 3].clip(0, 255)
     b[..., :3] = np.minimum(b[..., :3].clip(0, 255), b[..., 3:])
     big[S8] = b
-    al = big[..., 3:]
-    rgb = np.divide(big[..., :3] * 255, al, out=np.zeros_like(big[..., :3]), where=al > .5)
-    return Image.fromarray(np.dstack([rgb, al]).round().clip(0, 255).astype("u1"), "RGBA")
+    return finish(big)
+
+
+def finish(big, fill=None):
+    """the premultiplied picture as an image; fill: the colour where it is empty. A few rows at a time"""
+    out = np.empty(big.shape, "u1")
+    for y in range(0, len(big), 16):
+        b = big[y:y + 16]
+        al = b[..., 3:]
+        rgb = np.divide(b[..., :3] * 255, al, out=np.zeros_like(b[..., :3]), where=al > .5)
+        if fill is not None:
+            t = np.clip(al / 24, 0, 1)
+            rgb = rgb * t + fill[y:y + 16] * (1 - t)
+        out[y:y + 16, :, :3] = rgb.round().clip(0, 255)
+        out[y:y + 16, :, 3:] = al.round().clip(0, 255)
+    return Image.fromarray(out, "RGBA")
 
 
 def paint(im, words, lab, clean=None, pack=None, empty=None):
@@ -334,12 +361,8 @@ def paint(im, words, lab, clean=None, pack=None, empty=None):
         under[..., :3] = np.minimum(under[..., :3].clip(0, 255), under[..., 3:])
         ink = colours(i1, c1, g1, lab, b8)
         big[S8] = under * (1 - g[..., None]) + ink * g[..., None]
-    al = big[..., 3:]
-    rgb = np.divide(big[..., :3] * 255, al, out=np.zeros_like(big[..., :3]), where=al > .5)
-    if (al < 1).any():                                  # no black in the empty parts: it would shine through at the edges
-        n = resize(np.dstack([big[..., :3], big[..., 3]]), W, H, Image.BOX)
-        s = soft(n, 3)
+    fill = None
+    if (big[..., 3] < 1).any():                         # no black in the empty parts: it would shine through at the edges
+        s = soft(resize(big, W, H, Image.BOX), 3)
         fill = resize(s[..., :3] * 255 / np.maximum(s[..., 3:], .05), W * K, H * K, Image.BILINEAR)
-        t = np.clip(al / 24, 0, 1)
-        rgb = rgb * t + fill * (1 - t)
-    return Image.fromarray(np.dstack([rgb, al]).round().clip(0, 255).astype("u1"), "RGBA")
+    return finish(big, fill)
