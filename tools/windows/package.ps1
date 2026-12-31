@@ -64,6 +64,11 @@ if ($Release) {
     $want = (Get-Content -LiteralPath (Join-Path $Root "port\version.txt") -TotalCount 1).Trim()
     $got = (& $exe --fe10-version | Out-String).Trim()
     if ($got -ne $want) { throw "$exe says version '$got', port\version.txt $want" }
+    # and it must be a build of this very commit; "unknown": built without git, nothing to compare
+    $build = (& $exe --fe10-build | Out-String).Trim()
+    $head = if (Get-Command git -ErrorAction SilentlyContinue) { (& git -c safe.directory=* -C $Root rev-parse --short=8 HEAD | Out-String).Trim() } else { "" }
+    if (-not $head -or $build -eq "unknown") { Write-Warning "$exe is build '$build', the checkout is '$head': not compared" }
+    elseif ($build -ne $head) { throw "$exe is build '$build', the checkout is $head (build it again)" }
     # a clean folder: nothing of an earlier (own-use) package may end up in the zip
     if (Test-Path -LiteralPath $OutDir) { Remove-Item -LiteralPath $OutDir -Recurse -Force }
 }

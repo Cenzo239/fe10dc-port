@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build the "button-icons" mod: the game's Wii/Classic/GameCube button glyphs redrawn as Xbox,
-PlayStation (draw_glyphs.py) or Nintendo Switch buttons (Kenney "Input Prompts", CC0), 4x the original size, or as the keys of the
+PlayStation (draw_glyphs.py) or Nintendo Switch buttons (Kenney "Input Prompts", CC0), 6x the original size, or as the keys of the
 keyboard. One mod with four variants (subfolders Xbox/, PlayStation/, Switch/,
 Keyboard/), switched live by the mod menu ("Button icons").
 
@@ -47,7 +47,8 @@ except (ImportError, OSError):  # no native cairo (e.g. Windows): use resvg
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCALE = 4
+SCALE = 6     # the controllers' sheets, with their half size beside them (_mip1): 4x was coarser than a large screen
+KIT = 4       # the keyboard's kit
 CELL = 24
 OUTLINE = (20, 22, 30)  # dark backing behind letters and around the glyph
 
@@ -67,6 +68,7 @@ def read_mapping():
 
 STYLES = ("Xbox", "PlayStation", "Switch")
 KEYBOARD = "Keyboard"
+SHOULDERS = ("lb", "rb", "lt", "rt")
 SHEETS = (("window/icon.cms", 24), ("window/icon_wide.cms", 18))   # cell width: normal, for 16:9
 KENNEY_SET = {"Xbox": "Xbox Series", "PlayStation": "PlayStation Series", "Switch": "Nintendo Switch"}
 
@@ -165,14 +167,23 @@ def fit_glyph(kenney, glyph, box_w, box_h, ring):
     return with_backing(canvas, ring)
 
 
-def load_base(src_dir, hd_dir, png, w, h):
+def save_levels(im, path):
+    """with the half size as level 1: the game reads these pictures with GX_NEAR, and Aurora filters a replacement
+    only when it has more than one level (jagged letters otherwise)"""
+    im.save(path + ".png", optimize=True)
+    im.convert("RGBa").resize((im.width // 2, im.height // 2), Image.BOX).convert("RGBA").save(path + "_mip1.png", optimize=True)
+
+
+def load_base(src_dir, hd_dir, png, w, h, scale):
     hd = os.path.join(hd_dir, png) if hd_dir else None
     if hd and os.path.exists(hd):
         im = Image.open(hd).convert("RGBA")
-        if im.size == (w * SCALE, h * SCALE):
+        if im.size == (w * 4, h * 4):
+            if scale != 4:
+                im = im.convert("RGBa").resize((w * scale, h * scale), Image.LANCZOS).convert("RGBA")
             return im, "hd"
     im = Image.open(os.path.join(src_dir, png)).convert("RGBA")
-    return im.resize((w * SCALE, h * SCALE), Image.NEAREST), "original"
+    return im.resize((w * scale, h * scale), Image.NEAREST), "original"
 
 
 def find(dirpath, png):
@@ -200,17 +211,17 @@ def main():
 
     mapping = read_mapping()
     styles = read_styles()
-    ring = 3  # px at 4x
+    ring = round(0.75 * SCALE)
     previews = []  # (label, image of rows 1-3 of icon.cms at 4x)
 
-    def base_for(source, index):
+    def base_for(source, index, scale=SCALE):
         r = keys[(source, index)]
         w, h = int(r["w"]), int(r["h"])
         sd = find(args.src, r["png"])
         hd = find(args.hd, r["png"]) if args.hd else None
         if sd is None:
             sys.exit(f"missing decoded texture {r['png']} under {args.src}")
-        im, kind = load_base(sd, hd, r["png"], w, h)
+        im, kind = load_base(sd, hd, r["png"], w, h, scale)
         orig = Image.open(os.path.join(sd, r["png"])).convert("RGBA")
         return r, w, h, im, kind, orig
 
@@ -224,15 +235,15 @@ def main():
             f.write("# a picture and the texture it replaces, then its cells: x, y, w, h (pixels), "
                     "the width before the squeeze, the button that goes there\n")
             for source, cw in SHEETS:
-                r, w, h, im, kind, orig = base_for(source, 0)
+                r, w, h, im, kind, orig = base_for(source, 0, KIT)
                 name = os.path.basename(source)[:-4] + ".png"
                 f.write("%s\t%s\n" % (name, r["key"]))
                 for m in mapping:
                     if m["sheet"] != "icon":
                         continue
-                    x0, y0, bw, bh = (v * SCALE for v in (m["col"] * cw, m["row"] * CELL, m["span"] * cw, CELL))
+                    x0, y0, bw, bh = (v * KIT for v in (m["col"] * cw, m["row"] * CELL, m["span"] * cw, CELL))
                     im.paste(Image.new("RGBA", (bw, bh), (0, 0, 0, 0)), (x0, y0))
-                    f.write("%d\t%d\t%d\t%d\t%d\t%s\n" % (x0, y0, bw, bh, m["span"] * CELL * SCALE, m["role"]))
+                    f.write("%d\t%d\t%d\t%d\t%d\t%s\n" % (x0, y0, bw, bh, m["span"] * CELL * KIT, m["role"]))
                 im.save(os.path.join(kit, name), optimize=True)
                 print(f"{KEYBOARD}: kit of {r['key']}.png (base {kind})")
 
@@ -263,12 +274,19 @@ def main():
                 bh = CELL * SCALE
                 # render at the unsqueezed width, then squeeze like the game's wide sheet
                 full_w = m["span"] * CELL * SCALE
-                g = fit_glyph(args.kenney, glyph(m["role"]), full_w, bh, ring)
+                glyph_w = full_w
+                if m["span"] > 1 and m["role"] in SHOULDERS:   # not much larger than in one cell
+                    glyph_w = round(1.25 * CELL * SCALE)
+                g = fit_glyph(args.kenney, glyph(m["role"]), glyph_w, bh, ring)
+                if glyph_w != full_w:
+                    cell = Image.new("RGBA", (full_w, bh), (0, 0, 0, 0))
+                    cell.alpha_composite(g, ((full_w - glyph_w) // 2, 0))
+                    g = cell
                 if bw != full_w:
                     g = g.resize((bw, bh), Image.LANCZOS)
                 im.paste(Image.new("RGBA", (bw, bh), (0, 0, 0, 0)), (x0, y0))
                 im.alpha_composite(g, (x0, y0))
-            im.save(os.path.join(tex, r["key"] + ".png"), optimize=True)
+            save_levels(im, os.path.join(tex, r["key"]))
             print(f"{style}: {source}[0] -> {r['key']}.png (base {kind})")
             if source == "window/icon.cms":
                 previews.append((style, im.crop((0, CELL * SCALE, im.width, 4 * CELL * SCALE))))
@@ -287,11 +305,11 @@ def main():
                 im.alpha_composite(g, ((W - d) // 2, (H - d) // 2))
             else:
                 sz = min(W, H)
-                wide = m["role"] in ("lb", "rb", "lt", "rt")
+                wide = m["role"] in SHOULDERS
                 g = fit_glyph(args.kenney, glyph(m["role"]), W if wide else sz, sz, ring)
                 im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
                 im.alpha_composite(g, ((W - g.width) // 2, (H - g.height) // 2))
-            im.save(os.path.join(tex, r["key"] + ".png"), optimize=True)
+            save_levels(im, os.path.join(tex, r["key"]))
             print(f"{style}: window/ctrlinfo.tpl[{idx}] -> {r['key']}.png (base {kind})")
 
     if args.style and args.style != STYLES[0]:   # the mod's own files: once
@@ -299,7 +317,7 @@ def main():
     with open(os.path.join(args.out, "mod.ini"), "w", encoding="utf-8") as f:
         f.write("[mod]\nname = Button Icons\n"
                 "description = Wii button icons shown as Xbox, PlayStation or Switch buttons "
-                "or as your keys, 4x\n"
+                "or as your keys\n"
                 "priority = 10\ndefault = on\ncategories = ignore\n"
                 "variants = " + ", ".join(STYLES + (KEYBOARD,)) + "\n")
     # copies carry a provenance line (the repo's game-data guard refuses files identical to
