@@ -17,6 +17,8 @@
    The squares in reach: the unit's menu shows them at Attack, the weapon menu at a weapon, the choice of the
    enemy again, and every time they grow anew. Where the weapon menu is skipped they stay as they are from the
    first to the last (fe10_squares_*), on the way there and on the way back.
+   Behind the weapon's name stands what the weapon menu would have shown: the uses left and all ("24/50"), in
+   its colours; as there, nothing for a weapon that never breaks.
    Left to the game: no forecast (options), attacks on things (command 0x28), no weapon that reaches.
    Game thread. FE10_TRACE_FORECAST=1 logs. FE10_BOT runs have it off without FE10_FORECAST=1. */
 #include "fe10/vcall.h"   /* before the C++ headers: libstdc++ takes the name __is_pointer */
@@ -49,6 +51,9 @@ void* fn_80085EF8(uint8_t id);                            /* menu item process *
 void fn_8012A088(void* unit, int slot);                   /* equips */
 signed char fn_80127520(void* unit);                      /* the equipped weapon's slot, -1 none */
 const char* fn_80110F08(void* slot);                      /* its name */
+uint64_t* fn_801116B8(void* slot);                        /* what kind of item */
+int fn_800CA3DC(const char* s, int font, float scale);    /* a text's width */
+void fn_800CB3A8(float scale, float slant, int16_t x, int16_t y, int colour, int, int, const char* fmt, ...);
 void fn_80039AE4(void* unit, void* item);                 /* targets and squares of one weapon */
 void* fn_800CFC50(void* list, signed char x, signed char y, uint8_t unit, void* more);
 uint32_t* fn_80060728(void* gameData);                    /* the options; bits 8-9 the forecast (Wii order), 2 off */
@@ -380,6 +385,27 @@ void fe10_forecast_shown(const void* proc, int x, int y, int alpha) {
     const Foe* f = ours(lbl_803CA7C0) && option() != 2 ? chosen(proc) : nullptr;
     const int bits = f ? kinds(f->reach) : 0;
     gShown = {x, y, alpha & 0xFF, gFrame, (bits & (bits - 1)) != 0};
+}
+
+/* rB fn_8003DD6C: the name of the player's weapon, at x, y in the window. 1: drawn here, with its uses */
+int fe10_forecast_weapon(void* slot, int x, int y, const char* name) {
+    const uint8_t* s = (const uint8_t*)slot;
+    const uint8_t* item = (const uint8_t*)at32(s);
+    /* never breaks: as in the item lists (rP fn_80107AE0); +5 bit 0x10 is f10 in host bit order */
+    if (!mode() || !item || !name || (*fn_801116B8(slot) & 0x0001000000000040ull) || s[5] & 0x10) return 0;
+    char left[8], all[8];
+    snprintf(left, sizeof left, "%d/", s[4]), snprintf(all, sizeof all, "%d", item[0x1B]);
+    float number = 0.8f, atLeft, atAll, size;
+    for (const float w = fn_800CA3DC(name, -1, 1);; number = 0.66f) {   /* a very long name: both give way */
+        atAll = 176 - fn_800CA3DC(all, -1, number);   /* the window's frame begins at 184 */
+        atLeft = atAll - fn_800CA3DC(left, -1, number);
+        size = std::min(1.f, (atLeft - 5 - x) / w);
+        if (size > 0.75f || number < 0.8f) break;
+    }
+    fn_800CB3A8(size, 0, x, y + (1 - size) * 11, 1, 1, 0, "%s", name);
+    fn_800CB3A8(number, 0, atLeft, y + (1 - number) * 15, 1, 1, 0, "%s", left);
+    fn_800CB3A8(number, 0, atAll, y + (1 - number) * 15, 0xC, 1, 0, "%s", all);
+    return 1;
 }
 
 /* hud.cpp, every picture: an arrow and a button at both ends of the weapon's row */
