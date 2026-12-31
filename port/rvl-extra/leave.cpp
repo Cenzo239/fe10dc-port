@@ -91,13 +91,14 @@ int fe10_nand_busy(void);
 int fe10_restart_leaving(void);
 }
 namespace {
-constexpr int kFadeMs = 250, kFadeRounds = 20, kGiveUp = 1800, kTitleWait = 1800;
+constexpr int kFadeMs = 250, kFadeRounds = 20, kGiveUp = 1800, kTitleWait = 1800, kAskWait = 180;
 constexpr uint32_t kSkip[] = {0x80382440, 0x803818A8, 0x803818E0, 0x80381A18, 0x80383CC0};   /* battle, movies */
 constexpr uint32_t kGc = 0x803832E0, kAfterMap = 0x4E0, kFace = 0x80382918, kVisualize = 0x8037F9D8, kMapDisp = 0x80386148;
 
 std::vector<uint8_t> gImage;   /* waits for the way out */
 int gRounds, gSkip, gTitle;
 bool gFromTitle;   /* the file menu is only passed through and stays black */
+bool gAsks;        /* it asks something first (no save file yet: "Create a new file?") and is seen */
 
 bool trace() {
     static const bool t = getenv("FE10_TRACE_CHECKPOINTS") != nullptr;
@@ -172,7 +173,7 @@ void giveUp(const char* why) {
     gImage.clear();
     gRounds = gSkip = gTitle = 0;
     if (gFromTitle) fn_800C835C(0, 0);
-    gFromTitle = false;
+    gFromTitle = gAsks = false;
     fe10_checkpoint_failed();
 }
 bool fileMenuList() {   /* the main list waits for a choice */
@@ -186,6 +187,7 @@ Proc* titleScreen() {
 }
 void titleTick() {
     if (gFromTitle && find(0x803887F8) && (fn_800C7F90() || !fn_800C7FA0())) fn_800C835C(1, 0);   /* instead of its fade in */
+    if (gAsks && titleScreen()) return giveUp("the file menu was left");
     if (Proc* p = titleScreen()) {   /* as + does (rN fn_8026B96C) */
         ((uint8_t*)p)[0x55] = 1;
         fn_800CD4A4(7);
@@ -194,15 +196,20 @@ void titleTick() {
         gFromTitle = true;
     } else if (fileMenuList() && !fn_800C7F90()) {   /* as a loaded save does (rF fn_8019AEA8, state 0x1022) */
         if (!gFromTitle) fn_800C835C(3, kFadeMs);
-        gFromTitle = false;
+        gFromTitle = gAsks = false;
         fn_80252984(kFadeMs);
         fn_800CD4A4(0x1F);
         fn_80083B78(find(0x803887F8));
         gTitle = 0;
         fe10_restart_checkpoint(std::move(gImage));
         gImage.clear();
-    } else if (++gTitle > kTitleWait) {
-        giveUp("the file menu did not come");
+    } else if (gAsks) {   /* the player answers; the list comes after that */
+        if (!find(0x803887F8)) giveUp("the file menu was left");
+    } else if (++gTitle > (gFromTitle && find(0x803887F8) ? kAskWait : kTitleWait)) {
+        if (!find(0x803887F8)) return giveUp("the file menu did not come");
+        if (gFromTitle) fn_800C835C(2, kFadeMs);
+        gFromTitle = false;
+        gAsks = true;
     }
 }
 }  // namespace
@@ -258,6 +265,7 @@ uint32_t fe10_leave_buttons(uint32_t* trig) {
 void fe10_leave(std::vector<uint8_t> image) {
     gImage = std::move(image);
     gRounds = gSkip = 0;
+    gAsks = false;
     gTitle = !inChapter();
 }
 
