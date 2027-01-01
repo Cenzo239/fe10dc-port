@@ -605,7 +605,7 @@ class Retarget:
         mrest, brest, restl = self._rest
         for mi, bi, c in pairs:
             want[bi] = mul(mul(mul(rot(mw[mi]), mrest[mi]), c), brest[bi])
-        # review round 12 (Black Knight, Enzo: keep everything, only the right arm looked
+        # review round 12 (Black Knight: keep everything, only the right arm looked
         # twisted): swing the right upper arm toward hanging by BM_RARM_DOWN (0..1); the forearm
         # keeps its world rotation, so the sword keeps its direction
         rd = float(os.environ.get("BM_RARM_DOWN", "0") or 0)
