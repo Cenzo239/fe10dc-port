@@ -253,6 +253,10 @@ EOF
 cp "$A/radiant-dawn.desktop" "$A/usr/share/applications/radiant-dawn.desktop"
 cp "$ROOT/tools/linux/AppRun" "$A/AppRun"
 chmod 755 "$A/AppRun" "$A/usr/bin/fe10_host"
+# how RecompLauncher and Quiver start the game: they read it at the top of the AppImage (docs/port/LAUNCHERS.md)
+python3 -I -c 'import json, sys; assert json.load(open(sys.argv[1], encoding="utf-8"))["format"] == 1' "$ROOT/port/recomplauncher.json" ||
+  { echo "error: port/recomplauncher.json is missing or not valid (format 1)" >&2; exit 1; }
+install -m 644 "$ROOT/port/recomplauncher.json" "$A/recomplauncher.json"
 echo "== folder: $A (start ./AppRun)"
 
 if (( RELEASE )); then

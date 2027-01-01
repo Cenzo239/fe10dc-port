@@ -23,6 +23,7 @@
 #include "fe10/input.h"
 #include "fe10/keyicons.h"
 #include "fe10/encounter.h"
+#include "fe10/launcher.h"
 #include "fe10/mods.h"
 #include "fe10/rewind.h"
 #include "fe10/update.h"
@@ -792,7 +793,8 @@ void rowsMain(GRows& r) {
 #if !defined(FE10_IOS)
     sec("Saves", "Export your saves to files and import saves (also from Dolphin or a Wii).");
     const std::string update = fe10_update_value();
-    sec("Updates", update.empty() ? "Look for a newer version of the game and install it."
+    sec("Updates", fe10_launched() ? "The version of the game, and how it is updated."
+                   : update.empty() ? "Look for a newer version of the game and install it."
                                   : "There is a newer version of the game: see what is new and install it.");
     if (!update.empty()) r.back().names = {update};
     if (fe10_touch_enabled())

@@ -30,6 +30,7 @@
                                   also "por_import:PATH", "ask_por_import", "por_remove": the Path of
                                   Radiance save (card_host.cpp, docs/port/POR_TRANSFER.md) */
 #include "fe10/gamemenu.h"
+#include "fe10/launcher.h"
 #include "fe10/mods.h"
 #include "fe10/replacefile.h"
 #include "fe10/setup.h"
@@ -1037,6 +1038,27 @@ std::string dolphinDat() {
 #endif
 }
 
+/* started by a launcher, the saves are in its folder (launcher.cpp): the save file of the game as it is
+   played without one, in the system's user folder (host_main.cpp). "" = none */
+std::string olderDat() {
+    if (!fe10_launched()) return "";
+    const std::string dir = localDir(), user = dirOf(dirOf(dirOf(dirOf(dirOf(dir)))));
+#if defined(_WIN32)
+    const char* a = getenv("APPDATA");
+    const std::string base = a ? a : "";
+#elif defined(__linux__)
+    const char* h = getenv("HOME");
+    const char* x = getenv("XDG_DATA_HOME");
+    const std::string base = x && *x == '/' ? std::string(x) : std::string(h ? h : "") + "/.local/share";
+#else
+    const char* h = getenv("HOME");
+    const std::string base = std::string(h ? h : "") + "/Library/Application Support";
+#endif
+    if (base.empty() || dir.size() <= user.size()) return "";
+    const std::string home = base + "/Radiant Dawn", p = home + dir.substr(user.size()) + "/" + kDatName;
+    return home != user && isFile(p) ? p : "";
+}
+
 void askImport(const std::string& given = {}) {
     dialogThread([given] {
         std::string p = !given.empty() ? given
@@ -1160,6 +1182,9 @@ void testCommands(int frame) {
         else if (field(0) == "ask_export") askExportSlot(atoi(field(1).c_str()) - 1);
         else if (field(0) == "ask_import") askImport();
         else if (field(0) == "ask_import_dolphin") askImport(dolphinDat());
+        else if (field(0) == "ask_import_older") {
+            if (std::string o = olderDat(); !o.empty()) askImport(o);
+        }
         else if (field(0) == "slots") {   /* the list as the menu shows it */
             for (const std::string& t : localSlotTexts()) fprintf(stderr, "fe10-saves: slot: %s\n", t.c_str());
             continue;
@@ -1344,7 +1369,15 @@ void fe10_rows_saves(GRows& r) {
                           "first; the game restarts.");
     im.enabled = !gBusy;
     r.push_back(im);
-    static bool sDolphin = isFile(dolphinDat());   /* once: the page is built every frame */
+    static const std::string sOlder = olderDat();   /* once: the page is built every frame */
+    if (!sOlder.empty()) {
+        GRow o = grow_action("Import Older Saves", [] { askImport(sOlder); },
+                             "Your saves from playing without the launcher: all or one slot. They stay where they are. "
+                             "Your saves here are backed up first; the game restarts.");
+        o.enabled = !gBusy;
+        r.push_back(o);
+    }
+    static bool sDolphin = isFile(dolphinDat());
     if (sDolphin) {
         GRow d = grow_action("Import from Dolphin", [] { askImport(dolphinDat()); },
                              "Your Dolphin saves of this game (Dolphin's Wii save folder on this Mac): all or one slot. "

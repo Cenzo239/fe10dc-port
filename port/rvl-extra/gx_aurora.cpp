@@ -28,6 +28,7 @@
 #include <dolphin/pad.h>
 
 #include "fe10/encounter.h"
+#include "fe10/launcher.h"
 #include "fe10/mods.h"
 #include "fe10/input.h"
 #include "fe10/setup.h"
@@ -367,7 +368,7 @@ static void gameConfig(AuroraConfig& cfg) {
         if (const char* x = getenv("XDG_DATA_HOME"); x && *x) old = fs::path(x) / "FE10";
         else if (const char* h = getenv("HOME")) old = fs::path(h) / ".local/share/FE10";
 #endif
-        if (!old.empty())
+        if (!old.empty() && !fe10_launched())
             for (const char* f : {"imgui.ini", "input.json"}) {
                 fs::path from = old / f, to = fs::path(userCfg) / f;
                 if (!fs::exists(to, ec) && fs::exists(from, ec)) fs::copy_file(from, to, ec);
@@ -377,9 +378,10 @@ static void gameConfig(AuroraConfig& cfg) {
         snprintf(gPipelineBad, sizeof gPipelineBad, "%s/pipeline_cache.bad", userCfg.c_str());
     }
     /* Radiant Dawn.app (host_main.cpp sets FE10_APP): Aurora's caches (pipeline, Dawn) go to
-       <user dir>/cache instead of ~/Library/Application Support/FE10 */
+       <user dir>/cache instead of ~/Library/Application Support/FE10. A launcher wants them in its
+       folder on every system (docs/port/LAUNCHERS.md) */
     static std::string appCache;
-    if (!cfg.cachePath && getenv("FE10_APP")) {
+    if (!cfg.cachePath && (getenv("FE10_APP") || fe10_launched())) {
         appCache = std::string(fe10_user_dir()) + "/cache";
 #ifdef _WIN32
         _mkdir(appCache.c_str());

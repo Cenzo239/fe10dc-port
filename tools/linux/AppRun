@@ -6,6 +6,12 @@
 HERE="$(dirname "$(readlink -f "$0")")"
 export FE10_BUNDLED_MODS="$HERE/usr/share/radiant-dawn/mods"
 export FE10_APP=1
+# This folder, also when it is not mounted by the AppImage runtime but unpacked (RecompLauncher and
+# Quiver do that, docs/port/LAUNCHERS.md): the mod builder is found through APPDIR. An APPDIR of
+# another folder comes from another AppImage that started this one (a launcher, a terminal), and so
+# does its APPIMAGE: settings or an update would go to that file's folder.
+if [ -n "$APPIMAGE" ] && [ "$(readlink -f "${APPDIR:-/}")" != "$HERE" ]; then unset APPIMAGE; fi
+export APPDIR="$HERE"
 LIBS="$HERE/usr/lib"
 # the bundled libstdc++ / libgcc_s only where the system's are older than the build machine's
 need_compat() {

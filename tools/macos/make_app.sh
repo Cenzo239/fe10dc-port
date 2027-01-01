@@ -7,7 +7,8 @@
 #     -r  release (docs/port/RELEASE.md): refuses a build with embedded game data, strips the
 #         debug map, bundles the mod builder (Python + Pillow + numpy, the scripts, pre-rendered
 #         button glyphs), runs check_release.py and check_paths.py on the whole app and makes
-#         dist/ferd-macOS-arm64.dmg. Inputs (environment):
+#         dist/ferd-macOS-arm64.dmg, and the same app with recomplauncher.json as
+#         dist/ferd-macOS-arm64.zip for game launchers. Inputs (environment):
 #           FE10_RELEASE_PYTHON  python-build-standalone "install_only" CPython 3.11,
 #                                aarch64-apple-darwin: unpacked folder or .tar.gz; unset: the
 #                                pinned archive below is downloaded and its SHA-256 checked
@@ -218,5 +219,15 @@ if (( RELEASE )); then
   hdiutil create -quiet -volname "$NAME" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG"
   rm -rf "$STAGE"
   echo "dmg: $DMG ($(du -h "$DMG" | cut -f1))"
+  # the same app for RecompLauncher and Quiver, which want recomplauncher.json beside it in a .zip
+  # (docs/port/LAUNCHERS.md); the .dmg stays as the updater of installed games knows it
+  ZIP="$OUT/ferd-macOS-arm64.zip"
+  STAGE="$(mktemp -d "$OUT/.radiant-dawn-zip.XXXXXX")"
+  ditto "$APP" "$STAGE/$NAME.app"
+  cp "$ROOT/port/recomplauncher.json" "$STAGE/"
+  rm -f "$ZIP"
+  ditto -c -k --norsrc --noextattr --noqtn "$STAGE" "$ZIP"
+  rm -rf "$STAGE"
+  echo "zip: $ZIP ($(du -h "$ZIP" | cut -f1))"
 fi
 echo "user data: ~/Library/Application Support/$NAME (the first start asks for your disc)"

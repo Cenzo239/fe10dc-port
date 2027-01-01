@@ -42,6 +42,9 @@ The game plays straight from your disc image. Nothing gets unpacked.
 
 To build it yourself instead, see [below](#building-it-yourself).
 
+The game also works with **RecompLauncher** and **Quiver**. Started from one of them, it keeps its saves, settings and mods
+in the launcher's folder, and the launcher installs the updates ([details](docs/port/LAUNCHERS.md)).
+
 ### Optional extras
 
 Neither is needed to play, and both can be changed later in the mod menu.

@@ -64,6 +64,9 @@ refined props, battle models), the HD texture pack, the Wii SD key, a local app 
 number. The packaging scripts refuse a program that says another one. Rules for release notes and
 file names, which the updater in the mod menu relies on: [UPDATE.md](UPDATE.md#rules-for-a-release).
 
+Every package for a launcher holds `port/recomplauncher.json` ([LAUNCHERS.md](LAUNCHERS.md)); the packaging
+scripts put it there. The Mac has a file of its own for it, `ferd-macOS-arm64.zip`, beside the `.dmg`.
+
 ## First start (all platforms)
 
 `port/rvl-extra/setupui.cpp` shows one page in the game's window, before the game starts, the same

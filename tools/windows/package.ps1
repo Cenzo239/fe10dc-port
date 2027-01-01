@@ -89,6 +89,8 @@ if (-not $NoVcRuntime) {
 Copy-Item -LiteralPath $NodDll -Destination (Join-Path $OutDir "nod.dll") -Force
 Copy-Item -LiteralPath (Join-Path $Root "LICENSE") -Destination $OutDir -Force
 Copy-Item -LiteralPath (Join-Path $Root "tools\windows\THIRD_PARTY.txt") -Destination $OutDir -Force
+# for RecompLauncher and Quiver, next to the program (docs/port/LAUNCHERS.md)
+Copy-Item -LiteralPath (Join-Path $Root "port\recomplauncher.json") -Destination $OutDir -Force
 
 $readme = @'
 Radiant Dawn (native PC port, Windows x64)

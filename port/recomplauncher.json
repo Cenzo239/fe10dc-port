@@ -1,0 +1,204 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Radiant Dawn",
+  "repo": "Cenzo239/fe10dc-port",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your disc image of Fire Emblem: Radiant Dawn, Wii, USA, revision 1 (.wbfs, .iso, .rvz, .wia, .ciso, .gcz)",
+      "help": "WBFS, ISO, RVZ, WIA, CISO or GCZ. It is only read, never changed.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "wbfs",
+            "iso",
+            "rvz",
+            "wia",
+            "ciso",
+            "gcz"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "RFEE01"
+        ]
+      }
+    }
+  ],
+  "start": {
+    "program": [
+      "fe10_host.exe",
+      "Radiant Dawn.app",
+      "ferd-linux-x86_64.AppImage",
+      "AppRun"
+    ],
+    "args": [
+      "--data={data}",
+      "--game={input:game}"
+    ],
+    "opens": "game"
+  },
+  "saves": [
+    "{data}/nand",
+    "{data}/checkpoints",
+    "{data}/restart",
+    "{data}/por_save",
+    "{data}/rewind_uses.txt"
+  ],
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/settings.ini"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Window mode",
+      "help": "F11 switches in the game.",
+      "group": "Display",
+      "choices": [
+        { "label": "Fullscreen", "set": { "graphics/fullscreen": "on" } },
+        { "label": "Window", "set": { "graphics/fullscreen": "off" } }
+      ],
+      "defaults": {
+        "graphics/fullscreen": "on"
+      }
+    },
+    {
+      "id": "resolution",
+      "label": "Internal resolution",
+      "help": "Window size draws at the size of the window or screen.",
+      "group": "Display",
+      "choices": [
+        { "label": "Window size", "set": { "graphics/resolution": "window" } },
+        { "label": "1x (Original)", "set": { "graphics/resolution": "1" } },
+        { "label": "2x", "set": { "graphics/resolution": "2" } },
+        { "label": "3x", "set": { "graphics/resolution": "3" } },
+        { "label": "4x", "set": { "graphics/resolution": "4" } }
+      ],
+      "defaults": {
+        "graphics/resolution": "window"
+      }
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect ratio",
+      "help": "16:9 is the game's own widescreen mode.",
+      "group": "Display",
+      "choices": [
+        { "label": "16:9", "set": { "graphics/aspect": "16:9" } },
+        { "label": "4:3", "set": { "graphics/aspect": "4:3" } },
+        { "label": "Fill window", "set": { "graphics/aspect": "stretch" } }
+      ],
+      "defaults": {
+        "graphics/aspect": "16:9"
+      }
+    },
+    {
+      "id": "side_panels",
+      "label": "Side pattern",
+      "help": "Ornamental panels beside conversations and other 4:3 scenes. Off is black.",
+      "group": "Display",
+      "choices": [
+        { "label": "On", "set": { "graphics/black_borders": "off" } },
+        { "label": "Off", "set": { "graphics/black_borders": "on" } }
+      ],
+      "defaults": {
+        "graphics/black_borders": "off"
+      },
+      "when": {
+        "graphics/aspect": "16:9"
+      }
+    },
+    {
+      "id": "vsync",
+      "label": "VSync",
+      "help": "Prevents tearing.",
+      "group": "Display",
+      "choices": [
+        { "label": "On", "set": { "graphics/vsync": "on" } },
+        { "label": "Off", "set": { "graphics/vsync": "off" } }
+      ],
+      "defaults": {
+        "graphics/vsync": "on"
+      }
+    },
+    {
+      "id": "msaa",
+      "label": "Anti-aliasing",
+      "help": "Smooths the edges of 3D models.",
+      "group": "Graphics",
+      "choices": [
+        { "label": "4x MSAA", "set": { "graphics/msaa": "4" } },
+        { "label": "Off", "set": { "graphics/msaa": "1" } }
+      ],
+      "defaults": {
+        "graphics/msaa": "4"
+      }
+    },
+    {
+      "id": "anisotropy",
+      "label": "Texture filter",
+      "help": "Sharpness of textures seen at an angle.",
+      "group": "Graphics",
+      "choices": [
+        { "label": "16x anisotropic", "set": { "graphics/anisotropy": "16" } },
+        { "label": "4x anisotropic", "set": { "graphics/anisotropy": "4" } },
+        { "label": "Bilinear", "set": { "graphics/anisotropy": "1" } }
+      ],
+      "defaults": {
+        "graphics/anisotropy": "16"
+      }
+    },
+    {
+      "id": "shadows",
+      "label": "Unit shadows",
+      "help": "Shadows in the shape of the unit on the map. Off saves graphics power.",
+      "group": "Graphics",
+      "choices": [
+        { "label": "On", "set": { "map/battle_models_shadow": "on" } },
+        { "label": "Off", "set": { "map/battle_models_shadow": "off" } }
+      ],
+      "defaults": {
+        "map/battle_models_shadow": "on"
+      }
+    }
+  ],
+  "folders": {
+    "mods": [
+      {
+        "path": "{data}/mods"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "open": "mods"
+    }
+  ],
+  "system": {
+    "linux": {
+      "glibc": "2.38"
+    },
+    "macos": {
+      "version": "13"
+    }
+  }
+}

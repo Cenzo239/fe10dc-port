@@ -1250,7 +1250,7 @@ static void SDLCALL toggleFullscreen(void*) {
         const bool on = !(SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN);
         SDL_SetWindowFullscreen(w, on);
         /* remembered for the next start (settings.ini [graphics] fullscreen, mod menu "Start in fullscreen") */
-        fe10_setting_set("graphics.fullscreen", on ? "1" : "0");
+        fe10_setting_set("graphics.fullscreen", on ? "on" : "off");   /* as the menu and recomplauncher.json write it */
         fe10_settings_save();
     }
 }

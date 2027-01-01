@@ -28,6 +28,7 @@
 #include <SDL3/SDL_timer.h>
 
 #include "fe10/gamemenu.h"
+#include "fe10/launcher.h"
 #include "fe10/mods.h"
 #include "fe10/setup.h"
 #include "fe10/update.h"
@@ -539,6 +540,13 @@ std::string loadingText(const Status& s) {
     const int pc = s.size > 0 ? (int)std::min(100LL, s.done * 100 / s.size) : 0;
     return "Downloading version " + s.version + ": " + std::to_string(pc) + " %";
 }
+/* started by a launcher, which installs the releases itself: no check, no download, no swap */
+std::string launcherText() {
+    const std::string n = fe10_launcher_name();
+    return n.empty() ? "In-game updates are not supported when the game is started with a launcher such as RecompLauncher or "
+                       "Quiver. Please update the game in the launcher."
+                     : "In-game updates are not supported in combination with " + n + ". Please update the game in " + n + ".";
+}
 const char kBuilding[] = "Your mods are being made right now. The update can be installed as soon as they are done.";
 const char kOnline[] = "Asks GitHub whether there is a newer version. Without this the game never goes online.";
 const char kAuto[] = "Asks GitHub once at every start of the game and shows a note when there is a newer version. "
@@ -550,6 +558,12 @@ void fe10_rows_updates(GRows& r) {
     gPageFrame = gFrame;
     const Status s = status();
     r.push_back(grow_info(std::string("Installed: version ") + fe10_version()));
+    if (fe10_launched()) {
+        GRow i = grow_info(launcherText(), true);
+        i.wrap = true;
+        r.push_back(i);
+        return;
+    }
     if (!gRolledBack.empty()) r.push_back(grow_info(rolledBackText(), true));
     static bool sCan;
     static int sAge;
@@ -628,6 +642,10 @@ void fe10_rows_updates(GRows& r) {
 void fe10_update_menu(void) {
     const Status s = status();
     ImGui::Text("Installed: version %s", fe10_version());
+    if (fe10_launched()) {
+        ImGui::TextWrapped("%s", launcherText().c_str());
+        return;
+    }
     if (s.phase == Available) ImGui::Text("Version %s is available.", s.version.c_str());
     else if (s.phase == Checking) ImGui::TextUnformatted("Asking GitHub...");
     else if (s.phase == Loading) ImGui::TextUnformatted(loadingText(s).c_str());
@@ -658,6 +676,7 @@ std::string fe10_update_note(void) {
 extern "C" {
 
 void fe10_update_boot(void) {
+    if (fe10_launched()) return;
     State s = readState();
     if (s.empty()) return;
     if (app().dir.empty() || s["dir"] != app().dir.string()) return;   /* another copy with the same user folder */
@@ -707,6 +726,7 @@ void fe10_update_clean_exit(void) {
 
 void fe10_update_frame(void) {
     const int frame = ++gFrame;
+    if (fe10_launched()) return;
     if (gRetry && frame % 120 == 0) retryPutBack();
     static bool sTidy;
     if (!sTidy && frame >= kConfirmFrames) {

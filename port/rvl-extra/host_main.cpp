@@ -34,6 +34,7 @@
 
 #include "fe10/disc_image.h"
 #include "fe10/host.h"
+#include "fe10/launcher.h"
 #include "crashissue.h"
 #include "fe10_build_id.h"   /* made by every build (port/tools/build_id.cmake) */
 
@@ -408,7 +409,6 @@ int main(int argc, char** argv) {
 #if defined(_WIN32)
     openStdStreams();
 #endif
-    gArgc = argc, gArgv = argv;
 #if defined(__linux__)
     /* The game window needs fixed low addresses (0x10000000.., 0x50000000.., 0x80000000..). With
        address randomisation the kernel puts the brk heap anywhere up to 1 GB after the executable
@@ -436,6 +436,8 @@ int main(int argc, char** argv) {
         unsetenv("FE10_ORIG_LD_LIBRARY_PATH");
     }
 #endif
+    argc = fe10_launcher_args(argc, argv);   /* --game, --data; the folder a launcher gives */
+    gArgc = argc, gArgv = argv;
     if (argc > 1 && !strcmp(argv[1], "--fe10-crash-dialog")) return fe10_crash_dialog_main(argc, argv);
     if (argc > 2 && !strcmp(argv[1], "--fe10-crash-issue")) {   /* tests: the address behind "Report on GitHub" */
         puts(fe10_crash_issue_url(argv[2]).c_str());

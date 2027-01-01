@@ -37,6 +37,7 @@
 #include <unistd.h>
 #endif
 
+#include "fe10/launcher.h"
 #include "fe10/mods.h"
 #include "fe10/setup.h"
 #include "fe10/update.h"
@@ -613,7 +614,10 @@ const char* fe10_setup_run(int argc, char** argv, const char* userDir, const cha
     gExe = exeDir ? exeDir : ".";
     fe10_modbuild_cleanup();
     if (fe10_setup_automated()) return fe10_game_setup(gUser.c_str(), gExe.c_str());
-    files = fe10_game_stored(gUser);
+    std::string given = fe10_launcher_game(), why;   /* the disc a launcher hands in is taken over at every start */
+    if (!given.empty() && !(why = fe10_game_use(given, files)).empty())
+        fprintf(stderr, "fe10-setup: %s: %s\n", given.c_str(), why.c_str());
+    if (given.empty() || !why.empty()) files = fe10_game_stored(gUser);
     if (!files.empty() && !modsPageDue()) {
         gSetupFiles = files;
         if (fe10_modbuild_outdated() && !getenv("FE10_NO_MODS_SETUP")) {
@@ -631,7 +635,7 @@ const char* fe10_setup_run(int argc, char** argv, const char* userDir, const cha
         const char* src = fe10_setting("game.source", "");
         gDisc = src && *src ? src : files;
     } else {
-        gDiscError = fe10_game_problem();
+        gDiscError = !why.empty() ? why : fe10_game_problem();
         if (!modsPageDue()) fe10_modbuild_pack_off();   /* only the disc is missing: the mods are there */
     }
     fprintf(stderr, "fe10-setup: page: setup\n");
