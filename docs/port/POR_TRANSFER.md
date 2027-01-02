@@ -20,19 +20,17 @@ save is only read. It is looked for in
 (`fe9_save_dir` / `profileDir` in the Path of Radiance port's `app_mac.cpp`.)
 
 Game launchers (RecompLauncher, Quiver) give each game a folder of its own, and the port's save is then in
-`<game folder>/recompdata/card_a`, whatever the game folder is called. These are searched too, only reading, on a
-thread at the start and at most every 30 seconds while a menu asks for the card:
+`<game folder>/recompdata/card_a`. Both keep a list of their games with each one's folder. That list is read, and in
+each of these folders only this one place is looked at; no folder is searched and nothing is written:
 
-* the folders beside our own, when a launcher started this game too (`RECOMPLAUNCHER_DATA`);
-* RecompLauncher's usual library (`%SystemDrive%\Recomp Library`, `~/Games/Recomp Library`) and, from its
-  `com.recomplauncher.app/library.json`, `library_dir`, `library_dirs` and the `path` of each game;
-* Quiver's `com.quiverlauncher.app/apps` or the folder in its `apps-folder.json`, also one folder deeper (it can sort
-  games by console), and the `dir` of each game in `installs.json`.
+* RecompLauncher: `com.recomplauncher.app/library.json`, the `path` of each game;
+* Quiver: `com.quiverlauncher.app/installs.json`, the `folder` of each game (in `apps` beside it or the folder in
+  `apps-folder.json`) or its `dir`. A portable Quiver's list is found when it started this game too.
 
-(Both data folders: `%APPDATA%`, `~/Library/Application Support`, `$XDG_DATA_HOME`, `~/.local/share`, and that of
-RecompLauncher's Flatpak.) At most 5000 folder entries are looked at, never a whole drive. Not found: a portable copy
-of a launcher, unless it started this game too, and, from inside RecompLauncher's Flatpak, a save outside the folders
-that the Flatpak may read. Of several finished saves the one saved last is used (the time in the `.gci` header).
+(Both in `%APPDATA%`, `~/Library/Application Support`, `$XDG_DATA_HOME`, `~/.local/share` or the data folder of
+RecompLauncher's Flatpak.) The lists are read on a thread at the start and at most every 30 seconds while a menu asks
+for the card. Not found: saves of a portable RecompLauncher, and what a Flatpak may not read. Of several finished
+saves the one saved last is used (the time in the `.gci` header).
 
 Other saves, mod menu, page **Saves**, "Path of Radiance save...":
 

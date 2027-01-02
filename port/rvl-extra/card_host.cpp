@@ -273,29 +273,18 @@ std::string dataHome() {
 /* ---- saves of a Path of Radiance port that a game launcher started (docs/port/POR_TRANSFER.md)
 
    Launchers give each game a folder of its own, <game folder>/recompdata, and the port's memory card is card_a
-   in it. Looked for, only reading, in the game folders beside our own (when a launcher started us too), in the
-   libraries of RecompLauncher and Quiver, and in the game folders their lists name. What the game folder is
-   called does not matter. On a thread of its own: a library may be on a slow drive. */
+   in it. RecompLauncher and Quiver keep a list of their games with each one's folder: that is read, and in each
+   of these folders only this one place is looked at. No folder is searched. Nothing is written. On a thread of
+   its own: a game may be on a slow drive. */
 constexpr const char* kData = "recompdata";
 
-/* can p be turned into a string? (Windows: path::string() ends the program for what the code page lacks) */
-#ifdef _WIN32
-extern "C" __declspec(dllimport) unsigned __stdcall GetACP(void);
-#endif
-bool named(const fs::path& p) {
-#ifdef _WIN32
-    static const bool u8 = GetACP() == 65001;   /* as the manifest asks for */
-    for (wchar_t c : p.native())
-        if (u8 ? c >= 0xD800 && c < 0xE000 : c > 126) return false;
-#endif
-    (void)p;
-    return true;
-}
 bool utf8(const std::string& s) {
     for (size_t i = 0; i < s.size();) {
         const uint8_t c = (uint8_t)s[i++];
         int n = c < 0x80 ? 0 : c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : -1;
         if (n < 0) return false;
+        const uint8_t d = i < s.size() ? (uint8_t)s[i] : 0;   /* no lone surrogates, overlong forms, ends at 10FFFF */
+        if ((c == 0xED && d >= 0xA0) || (c == 0xE0 && d < 0xA0) || (c == 0xF0 && d < 0x90) || (c == 0xF4 && d >= 0x90)) return false;
         for (; n; n--)
             if (i >= s.size() || ((uint8_t)s[i++] & 0xC0) != 0x80) return false;
     }
@@ -337,13 +326,11 @@ std::string jsonString(const std::string& s, size_t& i) {
     i++;
     return o;
 }
-/* absolute paths that a JSON file has under this key, as "key": "path" or "key": ["path", ...], at any depth */
-void jsonPaths(const std::string& s, const char* key, std::vector<std::string>& out) {
+/* the texts that a JSON file has under this key ("key": "text"), at any depth */
+std::vector<std::string> jsonTexts(const std::string& s, const char* key) {
+    std::vector<std::string> out;
     auto space = [&](size_t& i) {
         while (i < s.size() && (s[i] == ' ' || s[i] == '\n' || s[i] == '\r' || s[i] == '\t')) i++;
-    };
-    auto add = [&](const std::string& p) {
-        if (!p.empty() && p.find('\0') == std::string::npos && utf8(p) && fs::path(p).is_absolute()) out.push_back(p);
     };
     for (size_t i = 0; i < s.size();) {
         if (s[i] != '"') {
@@ -354,15 +341,11 @@ void jsonPaths(const std::string& s, const char* key, std::vector<std::string>& 
         space(i);
         if (i >= s.size() || s[i] != ':') continue;
         space(++i);
-        const bool list = i < s.size() && s[i] == '[';
-        if (list) space(++i);
-        while (i < s.size() && s[i] == '"') {
-            add(jsonString(s, i));
-            space(i);
-            if (!list || i >= s.size() || s[i] != ',') break;
-            space(++i);
-        }
+        if (i >= s.size() || s[i] != '"') continue;
+        const std::string t = jsonString(s, i);
+        if (!t.empty() && t.find('\0') == std::string::npos && utf8(t)) out.push_back(t);
     }
+    return out;
 }
 std::string readText(const std::string& file) {
     std::vector<uint8_t> d;
@@ -374,71 +357,49 @@ std::string readText(const std::string& file) {
 struct Places {   /* from the environment, which a thread must not read */
     std::string own;                  /* RECOMPLAUNCHER_DATA */
     std::vector<std::string> homes;   /* data folders of this user's programs */
-    std::string library;              /* RecompLauncher's usual library */
 };
 Places launcherPlaces() {
     Places p;
     if (const char* d = getenv("RECOMPLAUNCHER_DATA")) p.own = d;
     while (p.own.size() > 1 && (p.own.back() == '/' || p.own.back() == '\\')) p.own.pop_back();
     if (std::string h = dataHome(); !h.empty()) p.homes.push_back(h);
-#if defined(_WIN32)
-    const char* drive = getenv("SystemDrive");
-    p.library = std::string(drive && *drive ? drive : "C:") + "\\Recomp Library";
-#else
-    const char* h = getenv("HOME");
-    if (!h || !*h) return p;
-    p.library = std::string(h) + "/Games/Recomp Library";
 #if defined(__linux__)
     /* inside a Flatpak XDG_DATA_HOME is the Flatpak's own; RecompLauncher's Flatpak keeps its list there,
        Quiver's uses ~/.local/share */
-    p.homes.push_back(std::string(h) + "/.local/share");
-    p.homes.push_back(std::string(h) + "/.var/app/com.recomplauncher.RecompLauncher/data");
-#endif
+    if (const char* h = getenv("HOME"); h && *h)
+        for (const char* d : {"/.local/share", "/.var/app/com.recomplauncher.RecompLauncher/data"})
+            p.homes.push_back(std::string(h) + d);
 #endif
     return p;
 }
 
 std::vector<std::string> launcherDirs(const Places& p) {
-    std::vector<std::string> roots, games, out;
-    auto once = [](std::vector<std::string>& v, const std::string& x) {
-        if (std::find(v.begin(), v.end(), x) == v.end()) v.push_back(x);
+    std::vector<std::string> out;
+    auto game = [&](const fs::path& folder) {
+        std::error_code ec;
+        const fs::path c = folder / kData / "card_a";
+        if (!folder.is_absolute() || !fs::is_directory(c, ec)) return;
+        if (std::string d = c.string(); std::find(out.begin(), out.end(), d) == out.end()) out.push_back(d);
     };
+    auto quiver = [&](const fs::path& data) {
+        const std::string list = readText((data / "installs.json").string());
+        if (list.empty()) return;
+        fs::path apps = data / "apps";
+        for (const std::string& d : jsonTexts(readText((data / "apps-folder.json").string()), "path"))
+            if (fs::path(d).is_absolute()) apps = d;
+        /* a game is in the apps folder, or where "dir" says */
+        for (const std::string& f : jsonTexts(list, "folder"))
+            if (f.find_first_of("/\\:") == std::string::npos && f != "." && f != "..") game(apps / f);
+        for (const std::string& d : jsonTexts(list, "dir")) game(d);
+    };
+    for (const std::string& h : p.homes) {
+        for (const std::string& g : jsonTexts(readText(h + "/com.recomplauncher.app/library.json"), "path")) game(g);
+        quiver(fs::path(h) / "com.quiverlauncher.app");
+    }
+    /* started by a portable Quiver, whose list is at no known place: <its data folder>/apps/<our folder>/recompdata */
     if (utf8(p.own))
         if (const fs::path own(p.own); own.is_absolute() && own.filename() == kData)
-            once(roots, own.parent_path().parent_path().string());
-    once(roots, p.library);
-    for (const std::string& h : p.homes) {
-        const std::string rl = readText(h + "/com.recomplauncher.app/library.json"), quiver = h + "/com.quiverlauncher.app";
-        for (const char* key : {"library_dir", "library_dirs"}) jsonPaths(rl, key, roots);
-        jsonPaths(rl, "path", games);
-        once(roots, quiver + "/apps");
-        jsonPaths(readText(quiver + "/apps-folder.json"), "path", roots);
-        jsonPaths(readText(quiver + "/installs.json"), "dir", games);
-    }
-    int budget = 5000;   /* folder entries: never a whole drive, whatever a list names */
-    std::error_code ec;
-    auto game = [&](const fs::path& g) {   /* a game folder that a launcher gave its data folder */
-        if (!fs::is_directory(g / kData, ec)) return false;
-        if (fs::is_directory(g / kData / "card_a", ec)) once(out, (g / kData / "card_a").string());
-        return true;
-    };
-    auto inside = [&](const std::string& root, std::vector<std::string>* rest) {
-        for (fs::directory_iterator it(root, ec), end; !ec && it != end && budget > 0; it.increment(ec), budget--) {
-            std::error_code e2;
-            const fs::path& g = it->path();
-            if (!named(g) || !it->is_directory(e2) || g.filename().string()[0] == '.') continue;
-            if (!game(g) && rest) rest->push_back(g.string());
-        }
-    };
-    for (const std::string& g : games)
-        if (budget-- > 0) game(g);
-    std::vector<std::string> seen, groups;
-    for (const std::string& r : roots) {
-        if (std::find(seen.begin(), seen.end(), r) != seen.end()) continue;
-        seen.push_back(r);
-        inside(r, &groups);
-    }
-    for (const std::string& g : groups) inside(g, nullptr);   /* Quiver sorts games into folders, one per console */
+            quiver(own.parent_path().parent_path().parent_path());
     return out;
 }
 
@@ -586,7 +547,7 @@ extern "C" {
 
 void fe10_CARDInit(void) {}
 
-/* at the start of the game, so that the search is over when a menu asks for the card */
+/* at the start of the game, so that the lists are read when a menu asks for the card */
 void fe10_por_search(void) { launched(false); }
 
 int32_t fe10_CARDProbeEx(int32_t chan, int32_t* memSize, int32_t* sectorSize) {

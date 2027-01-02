@@ -5,8 +5,8 @@
  *       port/rvl-extra/card_host.cpp -o save_test
  *       (add -static on Windows, -framework CoreFoundation on macOS, -lSDL3 on Linux)
  *   save_test WORK                                       WORK: a scratch folder, emptied
- *   save_test WORK LAYOUT                                part 4 instead of 3, for each LAYOUT of: default library_dir
- *                                                        library_dirs game quiver quiver_moved beside broken
+ *   save_test WORK LAYOUT                                part 4 instead of 3, for each LAYOUT of: recomplauncher
+ *                                                        quiver quiver_moved quiver_portable broken
  *
  * Part 1 saves four times the way the game does (safe open, write, safe close), reads each one back,
  * deletes and creates. Part 2 imports a made-up Path of Radiance save twice, removes it, imports again.
@@ -256,7 +256,6 @@ int main(int argc, char** argv) {
     if (argc <= 2) {
         putEnv("FE10_POR_SAVE", "");
         for (const char* v : {"APPDATA", "HOME", "XDG_DATA_HOME"}) putEnv(v, (work / "profile").string());
-        putEnv("SystemDrive", (work / "profile").string());
         fs::remove_all(work / "por_save", ec);
         const fs::path now = work / "profile"
 #ifdef __APPLE__
@@ -332,24 +331,23 @@ int main(int argc, char** argv) {
         for (auto& e : fs::recursive_directory_iterator(work / "profile", ec)) files += e.is_regular_file();
         CHECK(files == 2);
     }
-    /* part 4: the port's folder in a game launcher's library. One layout per run: the search is made every 30 s */
+    /* part 4: the port's folder in a game launcher's library. One layout per run: the lists are read every 30 s */
     if (argc > 2) {
         putEnv("FE10_POR_SAVE", "");
         fs::remove_all(work / "por_save", ec);
         fs::remove_all(work / "profile", ec);
         const std::string how = argv[2];
-        const fs::path home = work / "profile", lib = work / "my \"games\" \xC3\xA4" ;
+        const fs::path home = work / "profile";
         for (const char* v : {"APPDATA", "HOME", "XDG_DATA_HOME"}) putEnv(v, home.string());
-        putEnv("SystemDrive", home.string());
 #ifdef __APPLE__
         const fs::path data = home / "Library" / "Application Support";
 #else
         const fs::path data = home;
 #endif
 #ifdef _WIN32
-        const fs::path usual = home / "Recomp Library", moved = work / "my games";   /* no quotes in names there */
+        const fs::path moved = work / "my games";   /* no quotes in names there */
 #else
-        const fs::path usual = home / "Games" / "Recomp Library", moved = lib;
+        const fs::path moved = work / "my \"games\" \xC3\xA4";
 #endif
         auto put = [&](const fs::path& game, uint8_t mark, uint8_t time) {
             std::vector<uint8_t> x = g;
@@ -378,32 +376,32 @@ int main(int argc, char** argv) {
             return o + "\"";
         };
         int want = 31;
-        if (how == "default") put(usual / "whatever", 31, 1), put(usual / "newer", want = 32, 2);
-        else if (how == "library_dir") {
+        const fs::path rl = data / "com.recomplauncher.app" / "library.json", quiver = data / "com.quiverlauncher.app";
+        auto games = [&](const std::string& list) {
+            json(rl, "{\"format\": 4, \"installed\": {\"a\": {\"name\": \"\\\"path\\\": [\", \"path\" : " + list + "}}, \"settings\": {\"library_dir\": " +
+                     quoted(moved) + "}}");
+        };
+        if (how == "recomplauncher") {
+            put(moved / "a", 31, 1), put(moved / "b", want = 32, 2);
+            put(moved / "left over", 33, 3);   /* in the library, but not in the list */
+            games(quoted(moved / "a") + "}, \"b\": {\"path\":" + quoted(moved / "b") + "}, \"c\": {\"path\":" + quoted(work / "gone"));
+        } else if (how == "quiver") {
+            put(quiver / "apps" / "x", 31, 1), put(moved / "GameCube" / "y", want = 32, 2);
+            json(quiver / "installs.json", "{\"1\": {\"folder\": \"x\"}, \"2\": {\"folder\": \"y\", \"dir\": " + quoted(moved / "GameCube" / "y") + "}}");
+        } else if (how == "quiver_moved") {
             put(moved / "x", 31, 1);
-            json(data / "com.recomplauncher.app" / "library.json",
-                 "{\"installed\": {\"a\": {\"name\": \"\\\"library_dir\\\": [\"}}, \"settings\": {\"library_dir\" : " + quoted(moved) + "}}");
-        } else if (how == "library_dirs") {
-            put(moved / "x", 31, 1);
-            json(data / "com.recomplauncher.app" / "library.json",
-                 "{\"settings\":{\"library_dir\":\"\",\"library_dirs\":[" + quoted(work / "gone") + ", " + quoted(moved) + "]}}");
-        } else if (how == "game") {
-            put(moved / "a" / "b" / "c", 31, 1);
-            json(data / "com.recomplauncher.app" / "library.json", "{\"installed\":{\"z\":{\"path\":" + quoted(moved / "a" / "b" / "c") + "}}}");
-        } else if (how == "quiver") put(data / "com.quiverlauncher.app" / "apps" / "GameCube" / "x", 31, 1);
-        else if (how == "quiver_moved") {
-            put(moved / "x", 31, 1);
-            json(data / "com.quiverlauncher.app" / "apps-folder.json", "{\n  \"path\": " + quoted(moved) + "\n}");
-        } else if (how == "beside") {
-            put(moved / "por", 31, 1);
-            fs::create_directories(moved / "rd" / "recompdata");
-            putEnv("RECOMPLAUNCHER_DATA", (moved / "rd" / "recompdata").string());
+            json(quiver / "installs.json", "{\"1\": {\"folder\": \"x\"}, \"2\": {\"folder\": \"../x\"}}");
+            json(quiver / "apps-folder.json", "{\n  \"path\": " + quoted(moved) + "\n}");
+        } else if (how == "quiver_portable") {
+            put(moved / "data" / "apps" / "por", 31, 1);
+            json(moved / "data" / "installs.json", "{\"1\": {\"folder\": \"por\"}, \"2\": {\"folder\": \"rd\"}}");
+            putEnv("RECOMPLAUNCHER_DATA", (moved / "data" / "apps" / "rd" / "recompdata").string());
         } else if (how == "broken") {
             want = -1;
-            json(data / "com.recomplauncher.app" / "library.json", "{\"library_dir\": \"\\u12");
-            json(data / "com.quiverlauncher.app" / "installs.json", "{\"dir\": [\"a\", 3, \"\\ud800\\u0041\", \"/\xFF\"");
-            fs::create_directories(usual / "other game" / "recompdata" / "saves");
-        }
+            put(moved / "x", 31, 1);
+            json(rl, "{\"path\": \"\\u12");
+            json(quiver / "installs.json", "{\"dir\": \"/\\ud800\\u0041\", \"dir\": \"/\xFF\", \"folder\": \"\\udfff\", \"dir\": [\"a\", 3, \"/b\"");
+        } else CHECK(!"known layout");
         uint8_t fi[0x14];
         static uint8_t buf[0x200];
         int got = -1;
