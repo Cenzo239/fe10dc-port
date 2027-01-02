@@ -16,6 +16,10 @@ extern u8 lbl_80367458[];
 extern u8 lbl_80384ED0[];
 extern void* fn_8001D3B4(const char*);
 extern Vec fn_800D5DC4(Handle*);
+#if TARGET_PC
+extern Vec fn_800D5C44(Handle*);
+void fe10_fight_plates(void* plates, int i, const f32* at);
+#endif
 extern G* fn_80081050(void*, GP*);
 static inline void SetP(G* g, f32 x, f32 y) { g->x = x; g->y = y; }
 void fn_800EF6F4(GP* p, Handle* a, Handle* b, int mode) {
@@ -39,8 +43,15 @@ void fn_800EF6F4(GP* p, Handle* a, Handle* b, int mode) {
     cnt = 0;
     switch (m2) {
     case 0:
+#if TARGET_PC   /* they move along when the player turns the camera (port/rvl-extra/mouse.cpp) */
+        fe10_fight_plates(p, -1, 0);
+#endif
         for (i = 0; i < 2; i++) {
             if (p->h[i]) {
+#if TARGET_PC
+                Vec w = fn_800D5C44(p->h[i]);
+                fe10_fight_plates(p, i, &w.x);
+#endif
                 Vec v = fn_800D5DC4(p->h[i]);
                 if (mn > v.y) mn = v.y;
                 if (mx < v.y) mx = v.y;

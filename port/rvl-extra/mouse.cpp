@@ -24,6 +24,7 @@
 
    Threads: SDL events on the main thread (fe10_mouse_motion, fe10_mouse_left), everything else
    on the game thread. One mutex. */
+#include "fe10/encounter.h"
 #include "fe10/input.h"
 #include "fe10/vcall.h"
 #include "fe10/mods.h"
@@ -63,6 +64,9 @@ void* fn_8013B9A8(void);                                  /* the map */
 extern signed char lbl_804CB83A, lbl_804CB83B;            /* its fog's start and end, in tiles */
 extern uint8_t lbl_804CB820;                              /* 0: the player's camera, else a scene's */
 void* fn_800CFCB4(void* list, signed char x, signed char y); /* its entry for a tile, or null */
+int fe10_proc_running(uint32_t script);                   /* leave.cpp */
+void* fn_80083B84(void* script);                          /* the process of a script, or null */
+void fn_80011B90(void* camera, const float* at, float* out);   /* world -> 608 x 448 */
 }
 
 namespace {
@@ -179,6 +183,14 @@ constexpr float kNearest = 0.7f, kFurthest = 1.6f;   /* x the game's own nearest
 float gZoomDist;   /* the player's last choice, and the number of the game's own distance it belongs to */
 int gZoomMode;
 bool gZoomGame;
+bool gFightZoom, gFightTilt, gFightMoved;   /* done by the player during the fight that is running on the map; moved = any of it */
+struct Plates { uint8_t pad[0x30]; uint8_t mode, b31, pad32[2]; int32_t x[2], y; uint32_t font, g[2], h[2]; };   /* rE fn_800EF6F4 */
+struct Plate { uint8_t pad[0x30]; float x, y; };
+Plates* gPlates;
+float gPlatesAt[2][3];
+int gPlatesN;
+void movePlates();
+bool fightCam();
 /* the nearest and furthest distance of the game's camera mode button */
 void camSteps(Cam* c, float& lo, float& hi) {
     lo = 1e9f, hi = 0.f;
@@ -551,6 +563,37 @@ bool demo() {
     if (gClick == kPending) gClick = kReady, gClickFrame = gFrame;
     gChase.on = gCyc.on = gIdx.on = gOwn = gPanned = gByMouse = false;   /* gOwn: the camera is the script's */
     return true;
+}
+
+/* A fight, a staff or a skill runs on the map, drawn by the player's own camera: not in the 3D scene, not while a
+   conversation or an event moves the camera, not in a tutorial demonstration */
+constexpr uint32_t kPlates = 0x80384EE8;   /* E_OnBtWindow: the health plates of a fight on the map */
+constexpr uint32_t kFightCamera = 0x80383FB8, kBattle3D = 0x8038224C;   /* E_OnBtCamera; the 3D scene */
+bool fightCam() {
+    static const uint32_t seqs[] = {
+        0x8037AF80, 0x8037AE90, 0x8037AF08, 0x8037AF38,   /* E_BattleSeq, E_RodSeq, E_StealSeq, PostGalldrer */
+        0x8037B098, 0x8037B118, 0x8037B140, 0x8037B168,   /* E_RocDam, E_HealHandSeq, E_EvilEyeSeq, E_MetamorphoseSeq */
+        0x8037B1A8, 0x8037B210, 0x8037B058,               /* PostSprtHeal, PostSprtHealSp, E_FragSeq */
+    };
+    if (lbl_804CB820 || (lbl_804CB700 & 0x820) || gFrame - gCamFrame > 3 || fe10_talk_running() || fe10_proc_running(kBattle3D)) return false;
+    return std::any_of(std::begin(seqs), std::end(seqs), [](uint32_t s) { return fe10_proc_running(s) != 0; });
+}
+
+/* The health plates stand below the two who fight, at the height the game works out when they come (rE fn_800EF6F4:
+   48 under the lower one, 224 to 358). With the camera turned by the player it is worked out again */
+void movePlates() {
+    if (!gPlates || !gPlatesN || fn_80083B84(fe10_p32(kPlates)) != gPlates || gPlates->mode) return;
+    float low = -10000;
+    for (int i = 0; i < gPlatesN; i++) {
+        float s[3];
+        fn_80011B90(nullptr, gPlatesAt[i], s);
+        low = std::max(low, s[1]);
+    }
+    const int d = std::clamp((int)low + 0x30, 0xE0, 0x166) - gPlates->y;
+    if (!d) return;
+    gPlates->y += std::abs(d) < 4 ? (d > 0 ? 1 : -1) : d / 4;
+    for (uint32_t g : gPlates->g)
+        if (g) ((Plate*)fe10_p32(g))->y = (float)gPlates->y;
 }
 
 /* an action of the unit is being made. The battle preparations and the base keep their own command in the
@@ -1190,7 +1233,8 @@ void fe10_mouse_pan(float x, float y) { std::lock_guard lk{gM}; gPanX = x, gPanY
 void fe10_mouse_zoom(float d) {
     std::lock_guard lk{gM};
     Cam* c = mapCam();
-    if (!c || d == 0 || gFrame - gHookFrame > 3) return;
+    const bool cursor = gFrame - gHookFrame <= 3;
+    if (!c || d == 0 || (!cursor && !fightCam())) return;
     float lo, hi;
     camSteps(c, lo, hi);
     if (!(lo > 0.f) || hi <= lo) return;
@@ -1199,8 +1243,8 @@ void fe10_mouse_zoom(float d) {
     if (gTrace) fprintf(stderr, "fe10: zoom %.2f -> %.2f (own steps %.2f..%.2f, frame %d)\n", c->toDist, to, lo, hi, gFrame);
     c->toDist = to;
     fn_8012F58C(c);   /* where the camera mode button goes on from */
-    gZoomDist = to, gZoomMode = c->mode;
-    if (gByMouse && gMid != kMidDrag) {
+    gZoomDist = to, gZoomMode = c->mode, gFightZoom = gFightMoved = true;
+    if (cursor && gByMouse && gMid != kMidDrag) {
         if (gAnchor.on) gAnchor.until = gFrame + 40;
         else anchor(gU, gV, 40);
     }
@@ -1220,7 +1264,7 @@ void fe10_zoom_step(void* cam) {
     if (gTrace) fprintf(stderr, "fe10: zoom step %.2f -> %.2f (own %.2f %.2f %.2f %.2f, frame %d)\n", c->toDist, to, all[1], all[2], all[3], all[4], gFrame);
     c->toDist = to;
     fn_8012F58C(c);
-    gZoomDist = to, gZoomMode = c->mode;
+    gZoomDist = to, gZoomMode = c->mode, gFightZoom = gFightMoved = true;
 }
 /* rA fn_800109B8: how much further away the fog of the map begins, in world units. It is measured from the camera and
    set up for the game's own distances: from further away the whole map would darken in it */
@@ -1249,7 +1293,7 @@ void fe10_zoom_put(float dist) {
 /* the close view of an animation: the next one is the game's own distance */
 void fe10_zoom_game(void) { gZoomGame = true; }
 /* the player's choice ends: a new chapter, a restart, a loaded checkpoint. Openings are made for the map's own distance */
-void fe10_zoom_forget(void) { gZoomDist = 0.f; }
+void fe10_zoom_forget(void) { gZoomDist = 0.f, gFightZoom = gFightTilt = gFightMoved = false; }
 /* rL fn_80134B80: a map gets its distance, a new one as well as the same one after a 3D battle */
 void fe10_zoom_map(void) {
     static int chapter;
@@ -1261,6 +1305,34 @@ void fe10_zoom_map(void) {
 float fe10_zoom_own(int mode, float dist) {
     if (gZoomGame) return gZoomGame = false, dist;
     return gZoomDist > 0.f && gZoomMode == mode ? gZoomDist : dist;
+}
+/* During a fight, a staff or a skill on the map the game keeps the pad away from its camera (lbl_804CB818) and, in
+   its process E_OnBtCamera (rK fn_800D6950 .. fn_800D68C0), goes further away for long ranges, closer for some
+   animations, tilts a flat view, and puts all of it back at the end. Here the camera's controls work on, and what
+   the player has zoomed or tilted meanwhile is neither overruled nor put back. */
+int fe10_fight_cam(void) {
+    std::lock_guard lk{gM};
+    const bool on = fightCam();
+    if (const Cam* c = gTrace && on && gFrame % 10 == 0 ? (const Cam*)fn_8012FCD0() : nullptr)
+        fprintf(stderr, "fe10: fight camera: yaw %.1f tilt %.1f distance %.2f (now %.2f), own %d, at %.2f,%.2f (frame %d)\n", c->toYaw, c->toTilt, c->toDist, c->dist, c->mode, c->at[0], c->at[1], gFrame);
+    return on;
+}
+void fe10_fight_moved(float yaw, float tilt) {
+    std::lock_guard lk{gM};
+    if (tilt != 0) gFightTilt = true;
+    if (yaw != 0 || tilt != 0) gFightMoved = true;
+    if (gFightMoved) movePlates();
+}
+void fe10_fight_plates(void* p, int i, const float* at) {
+    if (i < 0) gPlates = (Plates*)p, gPlatesN = 0;
+    else memcpy(gPlatesAt[gPlatesN++], at, sizeof gPlatesAt[0]);
+}
+void fe10_fight_cam_start(void) { gFightZoom = gFightTilt = gFightMoved = false; }
+int fe10_fight_cam_end(void) { return gFightTilt; }
+int fe10_zoom_fight(void* cam) {
+    if (!gFightZoom || lbl_804CB820 || cam != fn_8012FCD0() || !fe10_proc_running(kFightCamera)) return 0;
+    gZoomGame = false;
+    return 1;
 }
 /* the map cursor is there, free or choosing a target: the camera can be zoomed */
 int fe10_mouse_map_shown(void) { std::lock_guard lk{gM}; return gFrame - gHookFrame <= 3 && !demo(); }
