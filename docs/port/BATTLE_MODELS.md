@@ -549,7 +549,8 @@ blows is `bat_ready_<w>.ga`, the battle idle.
   (a special attack ends in the unit's own stance; flyers dropped 4 units after Stun), `follow` (double strikes: `bat_att2`
   comes out of the first strike at the map's pace, 24 to 50 frames between the hits; it was up to 150), `aside` (Myrmidons dodge
   as far to the side as the later classes, the lance went through their legs, as on the map).
-- **Sizes**: Tauroneo 2.0 (was 2.38 and 2.48), Gatrie 1.89 / 2.0 (2.07 / 2.25), Brom 1.71 (1.8). The Black Knight stays as chosen.
+- **Sizes**: Tauroneo, Gatrie and the Black Knight are as tall as the enemy generals (head at 16.6 map units while standing):
+  Tauroneo 1.80 / 1.82 (was 2.38 and 2.48), Gatrie 1.73 / 1.80 (2.07 / 2.25), Black Knight 1.64 (1.98). Brom 1.71 (1.8). Meg never changed.
 
 To look at it: `FE10_TESTMAP=1` and the bot commands `testmap CHARACTER CLASS`, `setting testmap.skills on` (every skill sets
 in). Mastery skills of melee weapons only come at distance 1.
