@@ -547,7 +547,9 @@ blows is `bat_ready_<w>.ga`, the battle idle.
 - **Arrow in the hand**: `BMW_ArrowMtx` takes the matrix of the hand when `_cam_` has no height.
 - **Flare** (`flare` in battle_specials.py, all Arch Sages and Sanaki): the battle scene's own motion `arca1` in place of the
   retargeted map motion, on the spot, with the map motion's hit, light and sounds at the matching moments. The arms went through
-  the capes before, and no simulation made that look right. About 0.6 to 1 second longer than on the map.
+  the capes before, and no simulation made that look right. 0.6 to 1.9 seconds longer than on the map, depending on the figure.
+- **Stun of the wyvern riders** (`GLIDE` / `glide`): the frames after the blow run slower and slower (70 instead of about 50) and
+  the change into the stance fills all of them, the wyvern sinks back calmly. Elincia and the Seraph Knights keep the short one.
 - **battle_specials.py**, the last step: `spin` (Silver Knights: the lance points where the map model's does in Sol), `soft_ends`
   (a special attack ends in the unit's own stance; flyers dropped 4 units after Stun), `follow` (double strikes: `bat_att2`
   comes out of the first strike at the map's pace, 24 to 50 frames between the hits; it was up to 150), `aside` (Myrmidons dodge

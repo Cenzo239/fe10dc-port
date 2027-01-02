@@ -6,6 +6,7 @@ battle_stances.py and battle_attacks.py (docs/port/BATTLE_MODELS.md, "The specia
              joint for the weapon, so that turn goes on it. Without it Fiona's lance pointed backwards in Sol.
   soft_ends  the map motion starts and ends in the map model's stance, the unit stands in the battle stance: the first
              and last frames go over into that one (a wyvern hovers 4 units lower there and dropped at once after Stun).
+  glide      the wyverns' way home after Stun takes longer, so that they sink into the stance.
   follow     a weapon that strikes twice (Amiti, the brave weapons): the second strike (bat_att2) comes out of the first
              one as fast as on the map in the original. Before, it swung back from the guard as if it were a new attack.
   flare      the battle scene's own Flare (arca1), on the spot, with the hit, the light and the sounds of the map at the
@@ -217,7 +218,24 @@ def flare(files, motions, key, zu, scale, bs, map_raw):
     return br.sort_tracks(st.with_scales(out, {i: v for i, v in scales.items() if bs.nodes[i].name != "_cam_"}))
 
 
-def soft_ends(bs, raw, poises, stance):
+# wyverns sink back from the blow (Stun): the way home takes longer and the change into the stance fills all of it
+GLIDE = {"d_knight3_h": 70, "d_knight3_j": 70}
+
+
+def glide(bs, raw, last):
+    """the frames after the blow slower and slower, so that there are `last` of them"""
+    c = ba.Clip(raw, bs)
+    c.an.has_events = 0
+    a = min(c.hit + 8, c.n - 20)
+    left = c.n - 1 - a
+    if left >= last:
+        return raw
+    k = last / float(left)   # (starts at the old speed and ends calmly)
+    c.retime([float(t) for t in range(a)] + [a + left * (1 - (1 - i / float(last)) ** k) for i in range(last + 1)])
+    return put(c)
+
+
+def soft_ends(bs, raw, poises, stance, end=END):
     """raw with the ends that are a pose of the map stance (poises) led over into the battle stance"""
     a, b = gmodel.GAnim(raw), gmodel.GAnim(stance)
     s, e = a.start_frame, a.end_frame
@@ -239,9 +257,9 @@ def soft_ends(bs, raw, poises, stance):
     _, bch = b.channels(b.start_frame, b.end_frame)
     todo = []
     for t in range(n):
-        f = max((1 - t / START) if first and t < START else 0.0, (1 - (n - 1 - t) / END) if last and n - 1 - t < END else 0.0)
+        f = max((1 - t / START) if first and t < START else 0.0, (1 - (n - 1 - t) / end) if last and n - 1 - t < end else 0.0)
         if f > 0:
-            k = (-(n - 1 - t)) % long_ if n - 1 - t < END else t % long_   # the stance starts anew after the attack
+            k = (-(n - 1 - t)) % long_ if n - 1 - t < end else t % long_   # the stance starts anew after the attack
             todo.append((t, f * f * (3 - 2 * f), k))
     mix(bs, fl, ch, n, todo, bch)
     return write(a, fl, ch)
@@ -312,7 +330,10 @@ def main(argv=None):
                     out = spin(bs, out, ms, f.read())
             turned = out is not raw
             if stance:
-                out = soft_ends(bs, out, poises, read(stance))
+                if key in GLIDE:
+                    out = soft_ends(bs, glide(bs, out, GLIDE[key]), poises, read(stance), GLIDE[key])
+                else:
+                    out = soft_ends(bs, out, poises, read(stance))
             if out is not raw:
                 gmodel.GAnim(out)   # parses
                 with open(os.path.join(od, x), "wb") as f:
