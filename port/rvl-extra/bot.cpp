@@ -6,7 +6,7 @@
    Script: one command per line, '#' comments.
      wait N                 idle N frames
      press MASK [HOLD] [AFTER]   hold MASK for HOLD reads (default 4), then idle AFTER frames (30)
-     key NAME               hold a key, mouse or controller button for 6 frames ("F5", "Return", "south"), like a
+     key NAME [FRAMES]      hold a key, mouse or controller button for 6 or FRAMES frames ("F5", "Return", "south"), like a
                             real one: also in the mod menu, the rewind and the checkpoint window
      cursor X Y             move the map cursor to tile X,Y (d-pad; when it does not move, OK to
                             dismiss a dialog, up to 20 times)
@@ -1437,11 +1437,13 @@ void step() {
             next();
         } else if (c.b && gStepFrames % 60 == 0) press((uint32_t)c.b, 4);
     } else if (c.op == "key") {   /* key NAME: like a real key or button (input.cpp), also in the port's windows */
+        const size_t gap = c.text.rfind(' ');   /* FRAMES: a number behind the name */
+        const int n = gap == std::string::npos ? 0 : atoi(c.text.c_str() + gap);
         if (gStepFrames == 1) {
             fprintf(stderr, "fe10-bot: key %s (frame %d)\n", c.text.c_str(), gFrame);
-            fe10_input_sim_key(c.text.c_str(), 6);
+            fe10_input_sim_key((n > 0 ? c.text.substr(0, gap) : c.text).c_str(), n > 0 ? n : 6);
         }
-        if (gStepFrames >= 30) next();
+        if (gStepFrames >= std::max(n, 6) + 24) next();
     } else if (c.op == "cpsave") {   /* cpsave [TIMEOUT]: save a checkpoint at the next free cursor */
         if (fe10_checkpoint_ready()) {
             const int i = fe10_checkpoint_save(-1);
