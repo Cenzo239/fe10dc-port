@@ -49,8 +49,8 @@ REVIEW = {
     "knight2_sw_m": {"size": 1.15},                       # Makalov bigger
     "knight2_t": {"size": 1.15},                          # Titania bigger
     "knight2_o": {"size": 1.08},                          # Oscar a bit bigger
-    "armor_2_ta~": {"size": 1.38}, "armor3_t": {"size": 1.32, "cape_follow": [(r"Mant(1|6|11)$", ["manto1", "manto2", "manto3"], 1.0, 1.0, 1.0)]},   # Tauroneo: as big as the map model
-    "armor2_ga": {"size": 1.15}, "armor3_g": {"size": 1.25},    # Gatrie: body bigger
+    "armor_2_ta~": {"size": 1.11}, "armor3_t": {"size": 1.11, "cape_follow": [(r"Mant(1|6|11)$", ["manto1", "manto2", "manto3"], 1.0, 1.0, 1.0)]},   # Tauroneo (1.38 and 1.32 until 2027-01-02, much too big beside the others)
+    "armor2_ga": {"size": 1.05}, "armor3_g": {"size": 1.11},    # Gatrie: body a little bigger
     "armor_2hi": {"size": 1.1, "cloth_held": True},   # round 10: the review keeps the round-2 files (runs\bm\gen\keep_bk_r2); this entry is not used for him   # round 7: cape as in round 1, arms from the current tool                           # Black Knight a bit bigger
     # laguz dragons (2026-12-26): as big as the map ones, the wings of the battle model reach much wider
     **{k: {"size": 0.87} for k in ("dragon_d", "dragon_g", "dragon_k", "dragon_n", "dragon_p", "dragon_r", "dragon_w", "dragon_w~")},
@@ -62,7 +62,7 @@ REVIEW = {
     "soldier3_u": {"battle_motions": True, "cloth_held": True},
     "nesara": {"cape_on_back": True},   # Naesala: coat along the back
     "mage2_w_s": {"arm_r_rest": True},   # Soren: right arm relaxed when standing (round 4)
-    "thief2_s": {"arm_l_from": "thief3_s"},              # Sothe: left arm like Whisper (round 3)
+    "thief2_s": {"arm_l_from": "thief3_s", "flip_weapon": True},              # Sothe: left arm like Whisper (round 3)
     "kainegis": {"cloth_bind": True, "cape_follow": [
         ("Cloth1_1", ["M_front1", "M_front2", "M_front_su1", "M_front_su2", "joint2"], 1.0, 1.0, 1.0),
         ("Cloth2_1", ["M_side3", "M_side4", "M_side_su1", "M_side_su2"], 1.0, 1.0, 1.0),
@@ -79,7 +79,7 @@ REVIEW = {
     # 2026-12-26 (picks on the overview page): capes fly behind the unit while walking, like on the map
     # attacks (2026-12-26): the cape stayed under the armour in the lunge, the map model's flies up
     "armor3_m": {"cape_attack": [(r"Mant(1|7|13|19|25)$", ["manto1", "manto2", "manto3"], 1.0, 1.0, 1.0)]},
-    "armor3_c": {"cape_attack": [(r"Mant(1|6|11)$", ["manto1", "manto2", "manto3"], 1.0, 1.0, 1.0)]},
+    "armor2_ch": {"size": 0.95}, "armor3_c": {"size": 0.95, "cape_attack": [(r"Mant(1|6|11)$", ["manto1", "manto2", "manto3"], 1.0, 1.0, 1.0)]},
     "mage2_t_e": {"cape_follow": [("magMant", ["manto1", "manto2", "manto3"])]},
     "mage3_p": {"cape_follow": [("Mant", ["manto1", "manto2", "manto3"])]},
     "mage3_s": {"cape_follow": [("Coat", ["skirt_b1", "skirt_b2", "skirt_b3"])]},
@@ -2529,6 +2529,9 @@ def main(argv=None, todo=None):
         mdir = m.get("dir", mid)   # "<dir>~": named unit of a shared folder (virtual folder in the port)
         try:
             ms = gmodel.GScene(open_pack(os.path.join(a.files, "ymu", mdir, "pack.cmp")).get("skeleton.g"))
+            for n in ms.nodes:   # Lucia and Mia as Trueblades, Mist as a Valkyrie: the hand marker lacks its last "_",
+                if n.name == "_r_hand":   # their sword was not turned to the map model's
+                    n.name = "_r_hand_"
             bs = gmodel.GScene(open_pack(os.path.join(a.files, "zu", bid, "pack.cmp")).get("skeleton.g"))
         except Exception as e:  # noqa: BLE001
             print("%s <- %s: skipped (%s)" % (mid, bid, e))

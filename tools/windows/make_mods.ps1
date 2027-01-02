@@ -219,6 +219,7 @@ if (Want "models") {
     Run-Py (Join-Path $Root "tools\mods\battle_retarget.py") (Join-Path $T "motions") --files $Files @extra
     Run-Py (Join-Path $Root "tools\mods\battle_stances.py") (Join-Path $T "motions") --files $Files
     Run-Py (Join-Path $Root "tools\mods\battle_attacks.py") (Join-Path $T "motions") --files $Files
+    Run-Py (Join-Path $Root "tools\mods\battle_specials.py") (Join-Path $T "motions") --files $Files
     Write-Lf (Join-Path $T "mod.ini") @"
 [mod]
 name = Battle Models: Map Animations

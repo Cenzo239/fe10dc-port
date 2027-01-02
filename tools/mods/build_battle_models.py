@@ -11,7 +11,8 @@ Writes MODS_DIR/battle-models/{mod.ini, motions/} in the approved final state of
 Black Knight (armor_2hi, battle_retarget_bk.py with BM_RARM_DOWN=0.5, weapon ^1.9) and Sanaki
 (battle_retarget_r1.py) with the tools of their review round. N workers (default: one per CPU) take
 one model after the other, the biggest first: its motions, then standing and running like in battle
-(battle_stances.py), then the attacks (battle_attacks.py).
+(battle_stances.py), then the attacks (battle_attacks.py) and the special attacks and double strikes
+(battle_specials.py).
 
 The new motions are built next to the old ones and swapped in at the end; the previous motions
 folder is kept as motions.bak_regen (one generation back). Progress lines go to --status
@@ -33,6 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')   # (see build_all.py)
 sys.path.insert(0, HERE)
 import battle_attacks  # noqa: E402
+import battle_specials  # noqa: E402
 import battle_stances  # noqa: E402
 import mod_versions  # noqa: E402
 from fullspeed import full_speed  # noqa: E402  (tools/formats)
@@ -106,6 +108,7 @@ def one_model(a, k, todo):
         lst = sorted(q for q in (ln.split("=", 1)[0] for ln in lines) if q in keys)
         if lst:
             tool.main([out, "--files", a.files, "--only", ",".join(lst)])
+    battle_specials.main([out, "--files", a.files])   # last: the special attacks end in the stance, double strikes
 
 
 def worker(a):

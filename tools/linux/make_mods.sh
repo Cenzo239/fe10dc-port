@@ -154,6 +154,7 @@ if want models; then
   "$PY" tools/mods/battle_retarget.py "$T/motions" --files "$FILES" ${only[@]+"${only[@]}"} >/dev/null
   "$PY" tools/mods/battle_stances.py "$T/motions" --files "$FILES" >/dev/null
   "$PY" tools/mods/battle_attacks.py "$T/motions" --files "$FILES" >/dev/null
+  "$PY" tools/mods/battle_specials.py "$T/motions" --files "$FILES" >/dev/null
   cat > "$T/mod.ini" <<INI
 [mod]
 name = Battle Models: Map Animations

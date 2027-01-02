@@ -14,7 +14,7 @@ the map motion. Changes against the battle scene's motion:
  - the second attack starts from the frame of the first one that fits it;
  - sounds and timing events are the map motion's, moved to the battle motion's own hit; the swing trail
    (0x50 / 0x51) and the steps (0x32) are the battle motion's;
- - bows: the scale of _cam_ says when the arrow is in the hand (1) and how far it has flown (2..3, see
+ - bows: the scale of _cam_ says when the arrow is in the hand (1; no height: turned like the hand) and how far it has flown (2..3, see
    BMW_ArrowFlag in fn_800F7890.cpp); the hit waits for it (FLIGHT).
 Pure Python, no packages. Game data: never commit the output.
 """
@@ -411,7 +411,8 @@ def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=Fals
             a = next((f for f, ev in c.own if any(i == ARROW for i, _ in ev)), 0)
             b = next((f for f, ev in c.own if any(i == 0x12 for i, _ in ev)), 0)
             v = [1.0 if a <= t < b else 2.0 + (t - b) / float(FLIGHT - 1) if fly and b <= t < b + FLIGHT else 0.0 for t in range(c.n)]
-            c.ch[cam], c.fl[cam] = {k: list(v) for k in range(3)}, 8
+            # (no height = the hand of the battle motion holds the arrow as it should lie, BMW_ArrowMtx does not aim it at the grip)
+            c.ch[cam], c.fl[cam] = {0: list(v), 1: [0.0] * c.n, 2: list(v)}, 8
     new = events(c.own, map_raw, 0, c.n - 1, bow, loop, chain, fly)
     if new is None:
         return None

@@ -822,6 +822,7 @@ CAPE_CLEAR.update({
     "priest3_f": _cape(r"(Left|Right)Mant\d"),
     "priest3_l": _cape(r"(Left|Right)_Mant\d"), "priest3_o": _cape(r"(Left|Right)_Mant\d"),
     "thief1": _cape(r"thiMant\d"), "thief3_h": _cape(r"(Left|Right)Muf\d"), "thief3_s": _cape(r"Mant\d"),
+    "mikaya1": _cape(r"(Left|Right)_Muffler\d") + ((r"Hair\d", r"(Left|Right)_Muf|Spine", -0.3, 0.10, 0.30, True),),
     "zelgius": _cape(r"mant_\d|joint[1-5]$"),
 })
 KEYS = set(STANCES) | set(HAIR) | set(CLOTH_TILT) | set(CAPE_CLEAR)   # the forms this tool changes
@@ -1015,14 +1016,194 @@ def cape_clear(files, sub, raw, pat, block, room, high, wide, whole, behind=Fals
     return br.sort_tracks(br.write_ga(a, [(i, fl[i], {k: (br.unwrap(x) if 3 <= k < 6 else x) for k, x in c.items()}) for i, c in sorted(ch.items())], s, e))
 
 
-def capes(files, motions, key, zu):
+# the left arm holds the tome: where it hangs back through the cape, it swings forward at the shoulder (pat = the cape)
+ARM_CLEAR = {"mikaya2": r"Mant\d", "mikaya3": r"Mant\d"}
+TOME = "xwp/thany/thany.cmp"   # all tomes have about its size
+
+
+@functools.lru_cache(8)
+def tome_points(files):
+    p = br.open_pack(os.path.join(files, *TOME.split("/")))
+    return sorted(set(tuple(round(c, 1) for c in v) for v in gmodel.GModel(p.get("thany.gs")).positions))
+
+
+@functools.lru_cache(8)
+def skinned_parts(files, sub, pat, arm):
+    """([corner, ..] of the triangles that hang on joints named pat, [corner, ..] of those on joints named arm)"""
+    mo, bs = body(files, sub), scene(files, sub)
+    sheet, limb = [], {}
+    for me in mo.meshes:
+        for tri in me.triangles():
+            pts, names = [], []
+            for v in tri:
+                if me.uses_envelope:
+                    k, infl = me.node, mo.envelope.vertices[v["pos"]]["influences"]
+                    names.append(bs.nodes[max(infl, key=lambda x: x[1])[0]].name)
+                else:
+                    k = me.palette[v.get("pnmtx", 0) // 3] if me.palette else me.node
+                    names.append(bs.nodes[k].name if 0 <= k < len(bs.nodes) else "")
+                pts.append((v["pos"], k, me.uses_envelope))
+            if all(re.match(pat, n) for n in names):
+                sheet.append(pts)
+            for q, n in zip(pts, names):
+                if re.match(arm, n):
+                    limb[q] = 1
+    return sheet, list(limb)
+
+
+def arm_clear(files, sub, raw, pat, room=0.06):
+    """raw with the left arm swung forward as far as the forearm, the hand and the tome need it to stay in front of the cape"""
+    mo, bs = body(files, sub), scene(files, sub)
+    sheet, limb = skinned_parts(files, sub, pat, r"Left(ForeArm|Hand)")
+    a = gmodel.GAnim(raw)
+    s, e = a.start_frame, a.end_frame
+    n = e - s + 1
+    fl, ch = a.channels(s, e)
+    at = {x.name: x.index for x in bs.nodes}
+    arm, hand, hip, rest = at["LeftArm"], at["_l_hand_"], at["Hips"], bs.world_matrices()
+    tome = tome_points(files)
+
+    def frame(t):
+        w = bs.world_matrices(a.sample(s + t))
+        return w, br.yaw_m(br.mul(br.rot(w[hip]), br.tr(br.rot(rest[hip]))))
+
+    def need(t, room):
+        w, y = frame(t)
+        yt, sk, mix = br.tr(y), bs.skin_matrices(w), {}
+        mats = {i: gmodel.mat_mul(w[i], bs.nodes[i].inv_bind) for i in mo.envelope.bone_nodes()} if mo.envelope else {}
+
+        def put(q):
+            i, k, on = q
+            if on:
+                v = mo.envelope.vertices[i]
+                if v["batch"] not in mix:
+                    mix[v["batch"]] = mo.envelope.blend_matrix(v["influences"], mats)
+                p = gmodel.mat_apply(mix[v["batch"]], v["pos"])
+            else:
+                p = mo.positions[i]
+            return br.mul_v(yt, gmodel.mat_apply(sk[k], p) if 0 <= k < len(sk) else p)
+        o, near = br.mul_v(yt, br.pos(w[arm])), {}   # the cape's triangles by place, seen from behind
+        for tri in sheet:
+            tri = [put(q) for q in tri]
+            lo, hi = ([int(f(q[x] for q in tri) // 0.25) for x in (0, 1)] for f in (min, max))
+            for cell in itertools.product(range(lo[0], hi[0] + 1), range(lo[1], hi[1] + 1)):
+                near.setdefault(cell, []).append(tri)
+        pts = [put(q) for q in limb] + [br.mul_v(yt, gmodel.mat_apply(w[hand], p)) for p in tome]
+
+        def behind(p):
+            for u, v, q in near.get((int(p[0] // 0.25), int(p[1] // 0.25)), ()):
+                d = (v[0] - u[0]) * (q[1] - u[1]) - (q[0] - u[0]) * (v[1] - u[1])
+                if abs(d) < 1e-9:
+                    continue
+                f = ((p[0] - u[0]) * (q[1] - u[1]) - (q[0] - u[0]) * (p[1] - u[1])) / d
+                g = ((v[0] - u[0]) * (p[1] - u[1]) - (p[0] - u[0]) * (v[1] - u[1])) / d
+                if f >= 0 and g >= 0 and f + g <= 1 and 0 < u[2] + f * (v[2] - u[2]) + g * (q[2] - u[2]) - p[2] + room < 1.5:
+                    return True
+            return False
+        best = (1e9, 0.0)
+        for g in TURN:
+            co, si = math.cos(g), math.sin(g)
+            bad = 0
+            for p in pts:
+                x, b, c = p[0] - o[0], p[1] - o[1], p[2] - o[2]
+                bad += behind((o[0] + x, o[1] + co * b + si * c, o[2] - si * b + co * c))
+            best = min(best, (bad * 0.05 + g, g))
+            if not bad:
+                break
+        return best[1]
+
+    keys = sorted(set(range(0, n, 3)) | {n - 1})
+    if not any(need(t, 0.0) for t in keys):   # nothing comes through: as it is
+        return raw
+    got = [need(t, room) for t in keys]
+    many = range(len(keys))
+    top = [max(got[u] for u in many if abs(u - t) < 2) for t in many]
+    even = [sum(top[u] for u in many if abs(u - t) < 2) / sum(abs(u - t) < 2 for u in many) for t in many]
+    for t in range(n):
+        j = max(k for k in many if keys[k] <= t)
+        k = min(j + 1, len(keys) - 1)
+        f = (t - keys[j]) / float(max(1, keys[k] - keys[j]))
+        g = -(even[j] * (1 - f) + even[k] * f)
+        w, y = frame(t)
+        r = br.mul(y, br.mul([[1, 0, 0], [0, math.cos(g), -math.sin(g)], [0, math.sin(g), math.cos(g)]], br.tr(y)))
+        eu = br.track_euler(bs.nodes[arm], br.mul(br.tr(br.rot(w[bs.nodes[arm].parent])), br.mul(r, br.rot(w[arm]))))
+        fl[arm] = fl.get(arm, 0) | 0x10
+        for x in range(3):
+            ch.setdefault(arm, {}).setdefault(3 + x, [0.0] * n)[t] = eu[x]
+    return br.sort_tracks(br.write_ga(a, [(i, fl[i], {k: (br.unwrap(x) if 3 <= k < 6 else x) for k, x in c.items()}) for i, c in sorted(ch.items())], s, e))
+
+
+# The special attacks whose coat battle_cloth.py hangs (Leonardo's Deadeye, Nolan's Colossus; 2027-01-02). Only the
+# forms where the stiff coat stuck out or the legs went through; the others looked better as they were.
+COAT = ("archer3_c", "archer3_l", "archer3_le", "fighter3_b", "fighter3_n", "priest3_h", "thief3_h", "thief3_v")
+
+# Capes that hang by battle_cloth.py in some motions, where turning the strands back (CAPE_CLEAR) left them stiff, slanted
+# or let an arm or the robe through (dodge and Flare of the mages, 2027-01-02): key -> [(motions, names of the cape's
+# joints, it lies over the arms, it lies over a long robe that hangs as well, passes of CAPE_CLEAR to leave out)]
+CAPE_HANG = {
+    "magef": [(r"avoid_", r"Mant\d", True, False, 0)],
+    "mage2_t_p": [(r"avoid_", r"[RLC]_([SF]_)?Mantle\d?$", True, False, 1)],
+    "mage3_c": [(r"arc_1", r"(mag)?Mant\d", False, False, 0)], "mage3_e": [(r"arc_1", r"magMant\d", False, False, 0)],
+    "mage3_p": [(r"avoid_", r"Mant\d", True, True, 1), (r"arc_1", r"Mant\d", False, True, 1)],
+    "mage3_u": [(r"avoid_", r"Mant\d", True, True, 1), (r"arc_1", r"Mant\d", False, True, 1)],
+}
+
+
+def cape_hang(files, sub, raw, pat, arms, robe):
+    import battle_cloth as bc   # (it needs this module's tables)
+    under = ()
+    if robe:
+        raw = bc.clear(files, sub, raw)
+        names = [x.name for x in scene(files, sub).nodes]
+        under = [[names[i] for i in c] for c in bc.strands(files, sub)[0]]
+    return bc.clear(files, sub, raw, bc.cape(pat, arms, robe=under))
+
+
+# Sothe as a Rogue holds his dagger with the blade at the little finger, as his map model does (the blade of all other
+# daggers, and of his own later form, is at the thumb). The weapon hangs on _r_hand_, so that joint is turned round; the
+# retargeter has the hand the matching way ("flip_weapon" in its REVIEW table).
+KNIFE_BACK = ("thief2_s", "thief2_s_no")
+KEYS |= set(ARM_CLEAR) | set(COAT) | set(CAPE_HANG) | set(KNIFE_BACK)
+
+
+def knife_back(bs, raw):
+    """the weapon in the right hand turned end for end"""
+    a = gmodel.GAnim(raw)
+    s, e = a.start_frame, a.end_frame
+    fl, ch = a.channels(s, e)
+    i = next(x.index for x in bs.nodes if x.name == "_r_hand_")
+    up = bs.nodes[i].parent
+    eu = []
+    for t in range(s, e + 1):
+        w = bs.world_matrices(a.sample(t))
+        m = br.mul(br.tr(br.rot(w[up])), br.rot(w[i]))
+        eu.append(br.track_euler(bs.nodes[i], br.mul(m, [[1, 0, 0], [0, -1, 0], [0, 0, -1]])))
+    fl[i] = fl.get(i, 0) | 0x10
+    for k in range(3):
+        ch.setdefault(i, {})[3 + k] = [q[k] for q in eu]
+    return br.sort_tracks(br.write_ga(a, [(i, fl[i], {k: (br.unwrap(x) if 3 <= k < 6 else x) for k, x in c.items()}) for i, c in sorted(ch.items())], s, e))
+
+
+def touch_up(files, motions, key, zu):
+    """capes, arms, coats and Sothe's dagger in the motions the retargeter made"""
     for f in sorted(os.listdir(os.path.join(motions, key))):
         if f.endswith(".ga") and not f.startswith("bat_"):   # the battle scene's own motions move the cape themselves
             path = os.path.join(motions, key, f)
             with open(path, "rb") as h:
                 raw = out = h.read()
-            for how in CAPE_CLEAR[key]:
+            skip = 0
+            for clips, pat, arms, robe, left in CAPE_HANG.get(key, ()):
+                if re.match(clips, f):
+                    out, skip = cape_hang(files, "zu/" + zu, out, pat, arms, robe), left
+            for how in CAPE_CLEAR.get(key, ())[skip:]:
                 out = cape_clear(files, "zu/" + zu, out, *how)
+            if key in ARM_CLEAR:
+                out = arm_clear(files, "zu/" + zu, out, ARM_CLEAR[key])
+            if key in COAT and re.match(r"arc\d*_", f):
+                import battle_cloth   # (it needs this module's tables)
+                out = battle_cloth.clear(files, "zu/" + zu, out)
+            if key in KNIFE_BACK:
+                out = knife_back(scene(files, "zu/" + zu), out)
             if out != raw:
                 with open(path, "wb") as h:
                     h.write(out)
@@ -1033,8 +1214,8 @@ def build(files, motions, key, zu):
         hair(files, motions, key, zu)
     if key in CLOTH_TILT:
         cloth_tilt(files, motions, key, zu)
-    if key in CAPE_CLEAR:
-        capes(files, motions, key, zu)
+    if key in CAPE_CLEAR or key in ARM_CLEAR or key in COAT or key in KNIFE_BACK or key in CAPE_HANG:
+        touch_up(files, motions, key, zu)
     if key not in STANCES:
         return []
     choice, rate, opt = STANCES[key]
@@ -1053,6 +1234,8 @@ def build(files, motions, key, zu):
         data = cloth_in(key, scene(files, "zu/" + zu), data, name)
         if key in CLOTH_OFF:
             data = cloth_off(key, scene(files, "zu/" + zu), data, None if name.startswith("bat_move") else 0)
+        if key in KNIFE_BACK:
+            data = knife_back(scene(files, "zu/" + zu), data)
         data = br.sort_tracks(with_scales(data, scales))   # (a few battle clips are out of order)
         gmodel.GAnim(data)   # parses
         with open(os.path.join(od, name + ".ga"), "wb") as f:
