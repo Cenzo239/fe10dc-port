@@ -210,6 +210,10 @@ WHOLE = ("lord2", "lord3")
 # legs and body stay the battle scene's, the arm named here comes from the map motion, seen from the chest
 ON_SHOULDER = {("lord3", "sw"): "RightShoulder"}
 CLIPS = {"wait": "pois", "poise": "pois", "twait": "tpoi", "avoid": "dog1", "damage": "dam1", "dead": "dead"}
+# The map's thieves guard with the left hand before the face: dodging, being hit and dying began and ended like that (review of
+# 2027-01-02). These come from the battle scene. Their dodge leaps back 20 units and stays there: here DODGE, and home
+# while they get up
+GUARDED, DODGE, UP_FROM, UP_N = re.compile("thief"), 4.5, 22, 26
 HOME_FROM, HOME_N = 44, 26   # dodge: from this frame on he comes back to his place, in so many frames
 # Bane and Lethality: the battle scene runs on through the enemy, on the map that is a run through him on the spot. Up to
 # the crouch (after the play with the dagger) it is the battle scene's, then the map motion leaps out of its own crouch.
@@ -268,9 +272,12 @@ def whole(files, motions, key, zu, scale, bs):
     od = os.path.join(motions, key)
     scales = st.fixed_scales(os.path.join(od, "wait_1.ga"))
     hip = next(x.index for x in bs.nodes if x.name in ("Hips", "_waist"))
-    for x, weapons in sorted(skill_weapons(files, "(%s)$" % "|".join(CLIPS)).get(folder, {}).items()):
+    thief = GUARDED.match(key)
+    for x, weapons in sorted(skill_weapons(files, "(%s)$" % "|".join(("avoid", "damage", "dead") if thief else CLIPS)).get(folder, {}).items()):
         kind = x.split("_")[0]
         w = next((w for w in ("sw", "ax", "ha", "no") if w in weapons and st.clip(files, zu, w, CLIPS[kind])), None)
+        if thief:
+            w = "kn" if st.clip(files, zu, "kn", CLIPS[kind]) else None
         if not w or not os.path.exists(os.path.join(od, x)):
             continue
         raw, map_raw = st.clip(files, zu, w, CLIPS[kind]), st.map_clip(files, folder, x)
@@ -284,8 +291,17 @@ def whole(files, motions, key, zu, scale, bs):
                     got = with_arm(bs, f.read(), own, top)
                 with open(os.path.join(od, stand), "wb") as f:
                     f.write(got)
+        if key in st.KNIFE_BACK:
+            raw = st.knife_back(bs, raw)
         c = ba.Clip(raw, bs)
-        if kind == "avoid":   # the battle scene's goes back further than a tile, and he stays there
+        if kind == "avoid" and thief:
+            z = [br.pos(m[hip])[2] for m in c.world]
+            g = gmodel.GAnim(st.clip(files, zu, w, "pois"))
+            home = br.pos(bs.world_matrices(g.sample(g.start_frame))[hip])[2]
+            share = DODGE / scale / (z[0] - min(z))
+            ba.shifted(c, [(0.0, 0.0, (share - 1.0) * (q - z[0]) + ba.ease(min(1.0, max(0.0, (t - UP_FROM) / float(UP_N)))) * (home - z[0] - share * (z[-1] - z[0])))
+                           for t, q in enumerate(z)], ba.carriers(c, None))
+        elif kind == "avoid":   # the battle scene's goes back further than a tile, and he stays there
             g = ba.Clip(st.clip(files, zu, w, "pois"), bs)
             far = lambda ws: min(br.pos(m[hip])[2] for m in ws) - br.pos(ws[0][hip])[2]  # noqa: E731
             share = min(1.0, far(ba.Clip(open(os.path.join(od, x), "rb").read(), bs).world) / far(c.world))
@@ -535,7 +551,7 @@ def glide(bs, raw, last):
     return put(c)
 
 
-def soft_ends(bs, raw, poises, stance, end=END):
+def soft_ends(bs, raw, poises, stance, end=END, least=50):
     """raw with the ends that are a pose of the map stance (poises) led over into the battle stance"""
     a, b = gmodel.GAnim(raw), gmodel.GAnim(stance)
     s, e = a.start_frame, a.end_frame
@@ -551,7 +567,7 @@ def soft_ends(bs, raw, poises, stance, end=END):
             got.append(max(math.dist(br.pos(w[i]), br.pos(v[i])) for i in body))
         return min(got)
     first, last = far(s) < 3.0, True   # (a later part of a chain, Astra, starts where the part before ended)
-    if n < 50 or not (first or last):
+    if n < least or not (first or last):
         return raw
     fl, ch = a.channels(s, e)
     _, bch = b.channels(b.start_frame, b.end_frame)
@@ -591,7 +607,7 @@ def main(argv=None):
         names = sorted(os.listdir(od))
         arcs = [x for x in names if re.match(r"arc\d*_\d+\.ga$", x)]
         twice = [w for w in ("sw", "sp", "ax", "kn", "bw") if "bat_att1_%s.ga" % w in names and "bat_att2_%s.ga" % w in names]
-        if not arcs and not twice and key not in ASIDE and not key.startswith(("bea_", "bird_")):
+        if not arcs and not twice and key not in ASIDE and not GUARDED.match(key) and not key.startswith(("bea_", "bird_")):
             continue
         read = lambda x: open(os.path.join(od, x), "rb").read()  # noqa: E731
         folder_name = re.sub("~.*", "", key)
@@ -658,7 +674,13 @@ def main(argv=None):
                     with open(os.path.join(od, x), "wb") as f:
                         f.write(out)
                     done.append(x[:-3] + " shorter leap")
-        if key in WHOLE:
+        for x in [x for x in names if GUARDED.match(key) and stance and re.match(r"flip2?_\d", x)]:   # (a parry, same end)
+            out = soft_ends(bs, read(x), poises, read(stance), least=30)
+            gmodel.GAnim(out)
+            with open(os.path.join(od, x), "wb") as f:
+                f.write(out)
+            done.append(x[:-3])
+        if key in WHOLE or GUARDED.match(key):
             done += whole(a.files, a.motions, key, zu, scale, bs)
         if done:
             print("%s special attacks: %s" % (key, ", ".join(done)), flush=True)
