@@ -1138,14 +1138,13 @@ def arm_clear(files, sub, raw, pat, room=0.06):
 COAT = ("archer3_c", "archer3_l", "archer3_le", "fighter3_b", "fighter3_n", "priest3_h", "thief3_h", "thief3_v")
 
 # Capes that hang by battle_cloth.py in some motions, where turning the strands back (CAPE_CLEAR) left them stiff, slanted
-# or let an arm or the robe through (dodge and Flare of the mages, 2027-01-02): key -> [(motions, names of the cape's
+# or let an arm or the robe through (dodge of the mages, 2027-01-02; their Flare is the battle scene's, battle_specials.py): key -> [(motions, names of the cape's
 # joints, it lies over the arms, it lies over a long robe that hangs as well, passes of CAPE_CLEAR to leave out)]
 CAPE_HANG = {
     "magef": [(r"avoid_", r"Mant\d", True, False, 0)],
     "mage2_t_p": [(r"avoid_", r"[RLC]_([SF]_)?Mantle\d?$", True, False, 1)],
-    "mage3_c": [(r"arc_1", r"(mag)?Mant\d", False, False, 0)], "mage3_e": [(r"arc_1", r"magMant\d", False, False, 0)],
-    "mage3_p": [(r"avoid_", r"Mant\d", True, True, 1), (r"arc_1", r"Mant\d", False, True, 1)],
-    "mage3_u": [(r"avoid_", r"Mant\d", True, True, 1), (r"arc_1", r"Mant\d", False, True, 1)],
+    "mage3_p": [(r"avoid_", r"Mant\d", True, True, 1)],
+    "mage3_u": [(r"avoid_", r"Mant\d", True, True, 1)],
 }
 
 

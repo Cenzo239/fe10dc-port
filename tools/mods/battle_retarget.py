@@ -49,9 +49,10 @@ REVIEW = {
     "knight2_sw_m": {"size": 1.15},                       # Makalov bigger
     "knight2_t": {"size": 1.15},                          # Titania bigger
     "knight2_o": {"size": 1.08},                          # Oscar a bit bigger
-    "armor3_t": {"size": 1.01, "cape_follow": [(r"Mant(1|6|11)$", ["manto1", "manto2", "manto3"], 1.0, 1.0, 1.0)]},   # Tauroneo, Gatrie and the Black Knight: as tall as the enemy generals (head 16.6 map units; 2027-01-02)
-    "armor2_ga": {"size": 0.96},
-    "armor_2hi": {"size": 0.91, "cloth_held": True},   # round 10: the review keeps the round-2 files (runs\bm\gen\keep_bk_r2); this entry is not used for him   # round 7: cape as in round 1, arms from the current tool                           # Black Knight
+    "lord2": {"size": 0.97, "weapon": 1.03},              # Ike, Hero: as big as the map model, the sword as it was (2027-01-02)
+    "armor_2_ta~": {"size": 1.033}, "armor3_t": {"size": 1.033, "cape_follow": [(r"Mant(1|6|11)$", ["manto1", "manto2", "manto3"], 1.0, 1.0, 1.0)]},   # Tauroneo, Gatrie, the Black Knight and Brom: the head as high as the map model's, each for itself (2027-01-02, measured in the game)
+    "armor2_ga": {"size": 0.978}, "armor3_g": {"size": 1.033},
+    "armor_2hi": {"size": 1.0, "cloth_held": True},   # round 10: the review keeps the round-2 files (runs\bm\gen\keep_bk_r2); this entry is not used for him   # round 7: cape as in round 1, arms from the current tool                           # Black Knight
     # laguz dragons (2026-12-26): as big as the map ones, the wings of the battle model reach much wider
     **{k: {"size": 0.87} for k in ("dragon_d", "dragon_g", "dragon_k", "dragon_n", "dragon_p", "dragon_r", "dragon_w", "dragon_w~")},
     "cleric": {"flip_weapon": True},                      # Mist: sword the other way round
@@ -79,7 +80,7 @@ REVIEW = {
     # 2026-12-26 (picks on the overview page): capes fly behind the unit while walking, like on the map
     # attacks (2026-12-26): the cape stayed under the armour in the lunge, the map model's flies up
     "armor3_m": {"cape_attack": [(r"Mant(1|7|13|19|25)$", ["manto1", "manto2", "manto3"], 1.0, 1.0, 1.0)]},
-    "armor2_ch": {"size": 0.95}, "armor3_c": {"size": 0.95, "cape_attack": [(r"Mant(1|6|11)$", ["manto1", "manto2", "manto3"], 1.0, 1.0, 1.0)]},
+    "armor2_ch": {"size": 0.933}, "armor3_c": {"size": 0.878, "cape_attack": [(r"Mant(1|6|11)$", ["manto1", "manto2", "manto3"], 1.0, 1.0, 1.0)]},
     "mage2_t_e": {"cape_follow": [("magMant", ["manto1", "manto2", "manto3"])]},
     "mage3_p": {"cape_follow": [("Mant", ["manto1", "manto2", "manto3"])]},
     "mage3_s": {"cape_follow": [("Coat", ["skirt_b1", "skirt_b2", "skirt_b3"])]},
