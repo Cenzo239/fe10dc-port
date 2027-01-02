@@ -105,6 +105,15 @@ game reads rotated) and the bindings belong in settings.ini next to the other sw
   works as before and the Y tap (danger zone) is not triggered. Test: `FE10_VPAD=xbox
   FE10_VPAD_PRESS="3000:rightx+:30;3300:rightx-:30;3800:righty+:80;4100:rightstick:6"` from
   prologue_pp1 (map ~2700).
+- **Turning all the way round** (2027-01-02): the game stops at 45 degrees to either side; `fn_80131828` now turns on in
+  steps of 45 degrees through all eight directions (`fe10_camera_turn`, mouse.cpp), held it goes on turning. The target yaw stays
+  within -180..180 (battle saves keep it as s16 x 64). The stick, the mouse, the camera keys and direct movement follow the
+  camera's yaw anyway; the d-pad moved along the map's axes and is now turned with the view in quarters
+  (`fe10_camera_pad`; the game's own three directions keep the map's north up, as before). Scenes are made for those three
+  directions: when an event script moves or turns the camera, or a scene brings its own (`fn_8013067C`), a view from further
+  round goes to the front first and comes back with the map cursor (`sceneCamera`). Events that only talk leave it alone.
+  A rewind keeps direction and tilt. Trace: `FE10_TRACE_MOUSE=1` ("camera turn", "to the front for a scene", "back to the
+  player's", yaw in the "mouse frame" lines).
 - **Unit status in one press** (2026-12-20): action `status` (LT, key E) holds the game's own
   Wii B + 1 (status of the unit under the map cursor, friend or enemy; Help in menus that offer
   B + 1). The map help bar (rF fn_801912E0) then shows the trigger cell `#P048` (Classic ZL,

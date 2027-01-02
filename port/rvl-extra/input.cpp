@@ -89,7 +89,7 @@ struct ActionInfo {
 };
 const char* const kDirHelp = "Moves the cursor on the map and in menus.";
 const char* const kPanHelp = "Moves the camera on the map; in menus it moves the cursor.";
-const char* const kTurnHelp = "Turns and tilts the camera on the map.";
+const char* const kTurnHelp = "Turns (all the way round) and tilts the camera.";
 /* order = FE10_ACT_* in input.h */
 const ActionInfo kActs[FE10_ACT_COUNT] = {
     {"up", "Cursor up", "Up", "dpup, lefty-", "Up, W", "W", kDirHelp},

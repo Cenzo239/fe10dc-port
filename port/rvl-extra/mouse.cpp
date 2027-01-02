@@ -62,6 +62,7 @@ void fn_8012F58C(void* cam);                              /* its mode (0..2) fro
 void* fn_8013B9A8(void);                                  /* the map */
 extern signed char lbl_804CB83A, lbl_804CB83B;            /* its fog's start and end, in tiles */
 extern uint8_t lbl_804CB820;                              /* 0: the player's camera, else a scene's */
+int fe10_proc_running(uint32_t script);                   /* leave.cpp */
 void* fn_800CFCB4(void* list, signed char x, signed char y); /* its entry for a tile, or null */
 }
 
@@ -179,6 +180,27 @@ constexpr float kNearest = 0.7f, kFurthest = 1.6f;   /* x the game's own nearest
 float gZoomDist;   /* the player's last choice, and the number of the game's own distance it belongs to */
 int gZoomMode;
 bool gZoomGame;
+constexpr float kTurn = 45.f;   /* one step of turning the camera */
+bool gTurned;      /* a scene has turned the camera from the player's direction to the front */
+float gTurnedTo;   /* that direction */
+/* every frame: an event script that moves the camera (one that only talks or sets something leaves the view alone) */
+void sceneCamera() {
+    constexpr uint32_t kEventScript = 0x80381B80;   /* rD fn_8009E5B8: there as long as the script runs */
+    static bool was;
+    static float from[3];
+    const float* at = (const float*)(lbl_803CAB38 + 0x93C);
+    const bool event = fe10_proc_running(kEventScript);
+    Cam* c = mapCam();
+    if (event && !was) from[0] = at[0], from[1] = at[1], from[2] = c ? c->toYaw : 0.f;
+    was = event;
+    if (!event || !c || std::fabs(from[2]) <= kTurn + 1.f) return;
+    const bool own = c->toYaw != from[2];   /* the script has turned it itself */
+    if (!own && std::fabs(at[0] - from[0]) + std::fabs(at[1] - from[1]) < 2.f) return;
+    const float to = fe10_camera_scene(from[2]);
+    if (!own) c->toYaw = to;
+    if (gTrace) fprintf(stderr, "fe10: camera to the front for a scene (from %.0f%s, frame %d)\n", from[2], own ? ", its own" : "", gFrame);
+    from[2] = 0.f;
+}
 /* the nearest and furthest distance of the game's camera mode button */
 void camSteps(Cam* c, float& lo, float& hi) {
     lo = 1e9f, hi = 0.f;
@@ -434,6 +456,7 @@ void fe10_mouse_frame(void) {
     load();
     gFrame++;
     parseSim(gFrame);
+    sceneCamera();
 }
 
 /* is "Mouse Left" held as far as the bindings are concerned (fe10_input_port_buttons) */
@@ -1034,7 +1057,8 @@ void fe10_mouse_map_drawn(const float* view) {
         int ix = (int)cx, iy = (int)cy;
         if (ix >= 0 && iy >= 0 && ix < 64 && iy < 64 &&
             project(ix + 0.5f, iy + 0.5f, (fn_801146A8(lbl_803EC898, ix, iy, 0) + fn_801146A8(lbl_803EC898, ix, iy, 3)) * 0.5f, sx, sy, d))
-            fprintf(stderr, "fe10: mouse frame %d cursor %d,%d at content %.3f,%.3f camera %.2f,%.2f flags %#x hook %d cmd %02x %02x %02x %02x\n", gFrame, ix, iy, sx / gFbW, sy / gFbH, *(float*)(lbl_803CAB38 + 0x93C), *(float*)(lbl_803CAB38 + 0x940), lbl_804CB700, gFrame - gHookFrame, lbl_803CA870[0xC], lbl_803CA870[0xD], lbl_803CA870[0xE], lbl_803CA870[0xF]);
+            fprintf(stderr, "fe10: mouse frame %d cursor %d,%d at content %.3f,%.3f camera %.2f,%.2f flags %#x hook %d cmd %02x %02x %02x %02x yaw %.1f scene %d\n", gFrame, ix, iy, sx / gFbW, sy / gFbH, *(float*)(lbl_803CAB38 + 0x93C), *(float*)(lbl_803CAB38 + 0x940), lbl_804CB700, gFrame - gHookFrame, lbl_803CA870[0xC], lbl_803CA870[0xD], lbl_803CA870[0xE], lbl_803CA870[0xF],
+                    *(const float*)((const uint8_t*)fn_8000F470() + 0x108), lbl_804CB820);
     }
 }
 
@@ -1054,6 +1078,10 @@ int fe10_mouse_cursor(float cx, float cy, float* x, float* y) {
     const bool target = gSelect || ((lbl_804CB700 & 0x400) && action());
     const bool script = demo();
     if (!target && !script) gFreeFrame = gFrame;
+    if (Cam* c = mapCam(); c && gTurned && !script && !fe10_proc_running(0x80381B80)) {
+        if (gTrace) fprintf(stderr, "fe10: camera back to the player's %.0f (frame %d)\n", gTurnedTo, gFrame);
+        c->toYaw = gTurnedTo, gTurned = false;
+    }
     static float camWas[3];
     if (const Cam* c = mapCam();
         c && std::fabs(c->toYaw - camWas[0]) + std::fabs(c->toTilt - camWas[1]) + std::fabs(c->toDist - camWas[2]) > 0.05f) {
@@ -1222,6 +1250,55 @@ void fe10_zoom_step(void* cam) {
     fn_8012F58C(c);
     gZoomDist = to, gZoomMode = c->mode;
 }
+/* rH fn_80131828, turning the map camera: on by 45 degrees in either direction, all the way round (the game has only
+   the three from the front). Held, it goes on turning. The target stays within -180..180, the camera's own value
+   goes along, so that it never turns back the long way */
+void fe10_camera_turn(void* cam, int press, int held) {
+    static int way, frames;
+    Cam* c = (Cam*)cam;
+    if (press || held != way) way = held, frames = 0;
+    else if (held && ++frames >= 30) frames = 15, press = held;
+    if (!press) return;
+    const float at = c->toYaw / kTurn;   /* a scene may leave any direction */
+    c->toYaw = (press > 0 ? std::floor(at + 0.01f) + 1.f : std::ceil(at - 0.01f) - 1.f) * kTurn;
+    if (c->toYaw > 180.f) c->toYaw -= 360.f, c->yaw -= 360.f;
+    else if (c->toYaw <= -180.f) c->toYaw += 360.f, c->yaw += 360.f;
+    if (gTrace) fprintf(stderr, "fe10: camera turn %.0f (from %.1f, frame %d)\n", c->toYaw, c->yaw, gFrame);
+}
+/* the d-pad moves along the map's squares: up is the map's direction that goes up on the picture. The game's own three
+   directions keep the map's north, as they always did; half way between two squares' directions the one nearer to it */
+uint32_t fe10_camera_pad(uint32_t d) {
+    enum { LEFT = 1, RIGHT = 2, DOWN = 4, UP = 8 };
+    const Cam* c = mapCam();
+    if (!c || !(d & 0xF)) return d & 0xF;
+    const float yaw = std::remainder(c->toYaw, 360.f);
+    int q = (int)std::ceil((std::fabs(yaw) - 45.01f) / 90.f);
+    if (q <= 0) return d & 0xF;
+    if (yaw < 0.f) q = 4 - q;
+    for (; q > 0; q--)
+        d = (d & UP ? RIGHT : 0) | (d & RIGHT ? DOWN : 0) | (d & DOWN ? LEFT : 0) | (d & LEFT ? UP : 0);
+    return d;
+}
+/* Scenes are made for the game's three directions. Where one shows something, the camera goes back to the front first if
+   the player looks from further round, and the player's direction comes back with the map cursor.
+   rH fn_8013067C: a scene with its own camera begins, where the player's is turned to */
+float fe10_camera_scene(float yaw) {
+    if (std::fabs(yaw) <= kTurn + 1.f) return yaw;
+    if (!gTurned) gTurned = true, gTurnedTo = yaw;
+    return 0.f;
+}
+/* rH fn_80130468: it ends, the map's camera goes on from where it was */
+float fe10_camera_scene_end(float yaw) { return std::clamp(std::remainder(yaw, 360.f), -kTurn, kTurn); }
+/* over a rewind */
+void fe10_camera_get(float* yaw, float* tilt) {
+    const Cam* c = mapCam();
+    *yaw = c ? c->toYaw : 1e9f, *tilt = c ? c->toTilt : 0.f;
+}
+void fe10_camera_put(float yaw, float tilt) {
+    Cam* c = mapCam();
+    if (!c || yaw > 1e8f) return;
+    c->toYaw = c->yaw = yaw, c->toTilt = c->tilt = tilt;
+}
 /* rA fn_800109B8: how much further away the fog of the map begins, in world units. It is measured from the camera and
    set up for the game's own distances: from further away the whole map would darken in it */
 float fe10_zoom_fog(const void* fog) {
@@ -1249,7 +1326,7 @@ void fe10_zoom_put(float dist) {
 /* the close view of an animation: the next one is the game's own distance */
 void fe10_zoom_game(void) { gZoomGame = true; }
 /* the player's choice ends: a new chapter, a restart, a loaded checkpoint. Openings are made for the map's own distance */
-void fe10_zoom_forget(void) { gZoomDist = 0.f; }
+void fe10_zoom_forget(void) { gZoomDist = 0.f, gTurned = false; }
 /* rL fn_80134B80: a map gets its distance, a new one as well as the same one after a 3D battle */
 void fe10_zoom_map(void) {
     static int chapter;

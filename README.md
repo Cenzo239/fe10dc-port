@@ -135,7 +135,7 @@ mode without a Normal clear and Restart after a Game Over.
 | Middle mouse button | hold and move: drag the map; click: unit status |
 | Left click, Space or Return | confirm |
 | Right click, Escape or Backspace | back |
-| Q / E, Page Up / Page Down | turn / tilt the camera |
+| Q / E, Page Up / Page Down | turn the camera, all the way round / tilt it |
 | Tab / C / M | next unit / unit status and help / map menu |
 | V / R / F | danger zone / rewind / turbo |
 | F5 / F9 | save a checkpoint / load the newest (when checkpoints are on) |
@@ -155,7 +155,7 @@ for the port's own controls.
 | Y | Triangle | unit status and help |
 | RB | R1 | map menu |
 | LT | L2 | camera distance |
-| Right stick | Right stick | turn and tilt the camera |
+| Right stick | Right stick | turn the camera, all the way round, and tilt it |
 | Menu | Options | conditions, skip |
 | View (Select) | Create / Share | **mod menu** |
 | LB / RT / R3 | L1 / R2 / R3 | danger zone / turbo / rewind |

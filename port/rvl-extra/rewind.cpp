@@ -817,8 +817,11 @@ int restoreTo(int i, bool force) {
     dropTrapModels();
     MemStream r{};
     const float zoom = fe10_zoom_get();
+    float yaw, tilt;
+    fe10_camera_get(&yaw, &tilt);
     fn_8008A48C(&r, s.data.data());
     fn_8024C434(&r);
+    fe10_camera_put(yaw, tilt);
     fe10_zoom_put(zoom);   /* the player's view stays as it is now */
     r.vtbl = lbl_80380940;
     memcpy(lbl_803CAB38 + kFlagNames, s.flagNames, kFlagNamesSize);

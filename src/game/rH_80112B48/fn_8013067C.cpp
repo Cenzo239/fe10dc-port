@@ -145,6 +145,9 @@ static inline void Rst(Cam* c) {
     c->col.z = 0.0f;
     c->v68 = 1.0f;
 }
+#if TARGET_PC
+f32 fe10_camera_scene(f32 yaw);
+#endif
 void fn_8013067C(Evs* s, u32 x) {
     Vec t2;
     Vec t1;
@@ -162,11 +165,18 @@ void fn_8013067C(Evs* s, u32 x) {
     if (s->cnt[2] == 0) {
         Cam* k = (Cam*)lbl_8041349C;
         f32 q;
-        q = c->a.x; k->a.x = q; k->b.x = q;
+        q = c->a.x;
+#if TARGET_PC
+        q = fe10_camera_scene(q);
+#endif
+        k->a.x = q; k->b.x = q;
         q = c->a.y; k->a.y = q; k->b.y = q;
         q = c->a.z; k->a.z = q; k->b.z = q;
     } else {
         {f32 x,y,z; x=c->a.x; y=c->a.y; z=c->a.z; t2.x=x; t2.y=y; t2.z=z;}
+#if TARGET_PC   /* scenes begin at the front (port/rvl-extra/mouse.cpp) */
+        t2.x = fe10_camera_scene(t2.x);
+#endif
         if (!Has(s, 2, 0.0f)) {
             Add(s, 2, t2);
         }

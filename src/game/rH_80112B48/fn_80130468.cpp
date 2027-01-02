@@ -101,6 +101,9 @@ static inline void Set0(Cam* k, Cam* o) {
 extern u32 lbl_804CB700;
 extern u8 fn_800C7FF4(void);
 #define k ((Cam*)lbl_804133B8)
+#if TARGET_PC
+f32 fe10_camera_scene_end(f32 yaw);
+#endif
 void fn_80130468(Evs* s) {
     Cam* c = lbl_804CB81C;
     lbl_804CB820 = 0;
@@ -121,6 +124,9 @@ void fn_80130468(Evs* s) {
     q = c->b.x; k->a.x = q; k->b.x = q;
     q = c->b.y; k->a.y = q; k->b.y = q;
     }
+#if TARGET_PC   /* the map's camera turns all the way round, it no longer limits what a scene leaves (port/rvl-extra/mouse.cpp) */
+    k->a.x = k->b.x = fe10_camera_scene_end(k->a.x);
+#endif
     Rst(c);
     if ((lbl_804CB700 & 0x8001) || fn_800C7FF4()) {
         if (!(lbl_804CB838 & 8)) {

@@ -330,6 +330,10 @@ int cursorStep(int tx, int ty, bool allowOk) {
         return 2;
     }
     int k = cx < tx ? 0 : cx > tx ? 1 : cy < ty ? 2 : 3;
+    static const uint32_t bit[4] = {2, 1, 4, 8};   /* the game's pad bits of gDir */
+    const uint32_t want = bit[k];
+    for (int i = 0; i < 4; i++)
+        if (fe10_camera_pad(bit[i]) == want) k = i;   /* the camera may be turned */
     gLastX = cx;
     gLastY = cy;
     gLastMask = gDir[k];
