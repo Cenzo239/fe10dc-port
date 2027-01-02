@@ -8,6 +8,8 @@ battle_stances.py and battle_attacks.py (docs/port/BATTLE_MODELS.md, "The specia
              and last frames go over into that one (a wyvern hovers 4 units lower there and dropped at once after Stun).
   follow     a weapon that strikes twice (Amiti, the brave weapons): the second strike (bat_att2) comes out of the first
              one as fast as on the map in the original. Before, it swung back from the guard as if it were a new attack.
+  flare      the battle scene's own Flare (arca1), on the spot, with the hit, the light and the sounds of the map at the
+             matching moments: the map motion swings the arms through capes it knows nothing of.
   aside      the Myrmidons step further to the side when they dodge: a lance went through their legs, as on the map.
 
   python tools/mods/battle_specials.py <motions> --files <files> [--only key,..]
@@ -195,6 +197,26 @@ def follow(bs, one, two, map_one, map_two, scale, flier):
     return put(a), put(b)
 
 
+# everybody with Flare (the Arch Sages and Sanaki)
+FLARE = ("mage3_c", "mage3_e", "mage3_p", "mage3_s", "mage3_t", "mage3_u", "sanaki")
+
+
+def flare(files, motions, key, zu, scale, bs, map_raw):
+    """the battle scene's Flare as arc_1, or None"""
+    raw, guard = st.clip(files, zu, "mg", "arca1"), st.clip(files, zu, "mg", "pois")
+    if not raw or not guard or not map_raw:
+        return None
+    g = gmodel.GAnim(guard)
+    hip = next(x.index for x in bs.nodes if x.name in ("Hips", "_waist"))
+    home = br.pos(bs.world_matrices(g.sample(g.start_frame))[hip])
+    out = ba.attack(raw, map_raw, bs, scale, False, home, False, None)
+    if not out:
+        return None
+    scales = st.fixed_scales(os.path.join(motions, key, "wait_1.ga"))
+    out = st.cloth_off(key, bs, st.cloth_in(key, bs, out, "bat_att1"), 0)
+    return br.sort_tracks(st.with_scales(out, {i: v for i, v in scales.items() if bs.nodes[i].name != "_cam_"}))
+
+
 def soft_ends(bs, raw, poises, stance):
     """raw with the ends that are a pose of the map stance (poises) led over into the battle stance"""
     a, b = gmodel.GAnim(raw), gmodel.GAnim(stance)
@@ -253,7 +275,8 @@ def main(argv=None):
         if not arcs and not twice and key not in ASIDE:
             continue
         read = lambda x: open(os.path.join(od, x), "rb").read()  # noqa: E731
-        bs, folder, done = st.scene(a.files, "zu/" + zu), os.path.join(a.files, "ymu", re.sub("~.*", "", key)), []
+        folder_name = re.sub("~.*", "", key)
+        bs, folder, done = st.scene(a.files, "zu/" + zu), os.path.join(a.files, "ymu", folder_name), []
         for x in names if key in ASIDE else ():
             if re.match(r"avoid_\d+\.ga$", x):
                 raw = aside(bs, read(x), ASIDE[key])
@@ -278,6 +301,12 @@ def main(argv=None):
         poises = [read(x) for x in names if re.match(r"poise_\d", x)]
         for x in arcs:
             raw = out = read(x)
+            own = key in FLARE and x == "arc_1.ga" and flare(a.files, a.motions, key, zu, scale, bs, st.map_clip(a.files, folder_name, x))
+            if own:
+                with open(os.path.join(od, x), "wb") as f:
+                    f.write(own)
+                done.append("arc_1 (battle scene)")
+                continue   # (it starts and ends in the battle stance)
             if ms and os.path.exists(os.path.join(folder, x)):
                 with open(os.path.join(folder, x), "rb") as f:
                     out = spin(bs, out, ms, f.read())
