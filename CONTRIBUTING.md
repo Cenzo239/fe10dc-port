@@ -79,7 +79,8 @@ A build of your own can use the same folder for saves and settings as the releas
 
 ## Pull requests
 
-- Fork the repository, push a branch and open a pull request against `main`.
+- Fork the repository, start from the branch `next` and open the pull request against `next`. The next version is
+  collected there, while `main` holds the released one.
 - Planning a new feature? Open an issue first and describe how it should feel for the player. Then we can agree on it
   before you put work into it.
 - Keep pull requests small: one fix or one feature.
