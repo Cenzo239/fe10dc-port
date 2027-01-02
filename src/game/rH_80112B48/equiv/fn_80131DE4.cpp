@@ -92,9 +92,15 @@ static inline void Snap(void) {
         G.f938 = (int)G.f938 + 0.5f;
     }
 }
+#if TARGET_PC   /* the d-pad's directions as the turned camera shows them (port/rvl-extra/mouse.cpp) */
+u32 fe10_camera_pad(u32 pad);
+#define PADDIR(p) fe10_camera_pad((p) & 0xF)
+#else
+#define PADDIR(p) ((p) & 0xF)
+#endif
 static inline void Step(int pad) {
     if (W.b6D5) {
-        u32 d = pad & 0xF;
+        u32 d = PADDIR(pad);
         if (d != 0 && !(lbl_804CB700 & 0x80)) {
             f32 ox = G.f934;
             f32 nx = ox + lbl_80369430[d][0];
@@ -118,7 +124,7 @@ static inline void Step(int pad) {
                 int ay = (int)ny;
                 if (((s16*)M.cur)[(s8)cx + ((s8)cy << 6)] >= 0
                     && ((s16*)M.cur)[(s8)ax + ((s8)ay << 6)] < 0
-                    && d != (lbl_804CB5B8->v48() & 0xF)) {
+                    && d != PADDIR(lbl_804CB5B8->v48())) {
                     return;
                 }
             }

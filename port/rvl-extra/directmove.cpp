@@ -179,7 +179,7 @@ bool pushed(float& x, float& y) {
         const float a = cam ? -rd<float>(cam + 0x108) * 0.017453292f : 0.f, c = std::cos(a), s = std::sin(a);
         x = c * sx - s * sy, y = -(s * sx + c * sy);
     } else {
-        const signed char* d = lbl_80369430[pad<uint32_t>(0x34) & 0xF];
+        const signed char* d = lbl_80369430[fe10_camera_pad(pad<uint32_t>(0x34) & 0xF)];
         x = d[0], y = d[1];
     }
     const float len = std::hypot(x, y);

@@ -111,6 +111,12 @@ void fe10_zoom_game(void);              /* the next one is the game's own again 
 void fe10_zoom_forget(void);
 void fe10_zoom_map(void);               /* rL: a map is loaded */
 float fe10_zoom_fog(const void* fog);   /* rA: the fog of the map from further away */
+void fe10_camera_turn(void* cam, int press, int held);   /* rH: the map camera one step round, 1 / -1 */
+uint32_t fe10_camera_pad(uint32_t dpad);   /* rH: the d-pad's four bits -> the map's directions */
+float fe10_camera_scene(float yaw);        /* rH: a scene begins: the direction it starts from */
+float fe10_camera_scene_end(float yaw);    /* rH: and ends: the one the map goes on with */
+void fe10_camera_get(float* yaw, float* tilt);
+void fe10_camera_put(float yaw, float tilt);
 void fe10_mouse_zoom(float notches);    /* game thread: map camera, < 0 nearer */
 int fe10_mouse_map_shown(void);         /* 1 while the map cursor is there, free or choosing a target */
 /* buttons drawn over the game (hud.cpp): n of x0 y0 x1 y1, 0..1 of the picture, with ids > 0 */
