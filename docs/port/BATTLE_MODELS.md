@@ -610,6 +610,10 @@ blows is `bat_ready_<w>.ga`, the battle idle.
 - **Transformed laguz** (`DEEP`, `FLIGHT` / `shorter`): no part of them gets further than 18.5 (wolves reached 23.7, ravens 22.6); the leap is
   that much shorter, only while they are in the air.
 
+**Version 14 (2027-01-02, motions only).** The map's thieves guard with the left hand before the face; dodging, being hit, dying and
+the parry began or ended like that. `GUARDED` in battle_specials.py: all thief classes take the first three from the battle scene
+(the dodge leaps back 4.5 units instead of 20 and comes home while they get up), the parry ends in the battle stance.
+
 To look at it: `FE10_TESTMAP=1` and the bot commands `testmap CHARACTER CLASS`, `setting testmap.skills on` (every skill sets
 in). Mastery skills of melee weapons only come at distance 1.
 
