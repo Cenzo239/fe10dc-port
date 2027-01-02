@@ -64,7 +64,6 @@ REVIEW = {
     "nesara": {"cape_on_back": True},   # Naesala: coat along the back
     "mage2_w_s": {"arm_r_rest": True},   # Soren: right arm relaxed when standing (round 4)
     "thief2_s": {"arm_l_from": "thief3_s", "flip_weapon": True},              # Sothe: left arm like Whisper (round 3)
-    "thief3_s": {"flip_weapon": True},                    # Whisper: he holds the dagger like the Rogue (KNIFE_BACK in battle_stances.py)
     "kainegis": {"cloth_bind": True, "cape_follow": [
         ("Cloth1_1", ["M_front1", "M_front2", "M_front_su1", "M_front_su2", "joint2"], 1.0, 1.0, 1.0),
         ("Cloth2_1", ["M_side3", "M_side4", "M_side_su1", "M_side_su2"], 1.0, 1.0, 1.0),
@@ -100,7 +99,6 @@ REVIEW = {
     "nasir": {"cape_back": 0.6, "cape_follow": [("Cape_", ["manto1", "manto2", "manto3"])]},
     "lord3": {"cape_follow": [(r"manto(N1|R1|L1|N6|N7)$", ["manto1", "manto2", "manto3"])]},
     "ena": {"sleeve_rigid": True},
-    "fighter2_b": {"weapon": 1.3},   # Boyd as Warrior: axe a bit bigger (as Reaver in its own size again, 2027-01-02)
 }
 # wings turned about their own bones too (2026-12-26, review: "Laufanimation Flügel": the bone direction
 # alone left the feathers in the wrong plane, the wings cut the air edge-on)
@@ -1882,6 +1880,11 @@ def key_tables(tracks, frames):
         tbuf += struct.pack(">IIII", node, flags, ncurve, len(chans))
         for ch in sorted(chans):
             vals = chans[ch]
+            if 3 <= ch < 6 and min(vals) < -360.0:
+                # the game takes every angle below -360 for 0 (fn_8001D748: one turn is added too few, and a
+                # negative number becomes 0 as an unsigned one): Edward stood on his head in Astra's third blow
+                turn = 360.0 * math.ceil((-360.0 - min(vals)) / 360.0)
+                vals = [v + turn for v in vals]
             fast = _curve(vals, frames, at) if _curve and type(vals) is list and vals else None
             if fast:
                 shift, last, n, raw = fast

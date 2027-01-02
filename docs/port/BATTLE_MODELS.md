@@ -577,8 +577,8 @@ blows is `bat_ready_<w>.ga`, the battle idle.
 - **Effects only the battle scene has** (events 500 to 999, names in `EIDTable` of FE10Effect.cms, always at the attacker):
   the circle of light on the ground of Flare, Corona and Micaiah's special attack, the swirl of wind of Luna. The map shows its
   own light and sparks instead, as it always did.
-- **Sizes**: Kieran as Gold Knight is as big as in his second class. Boyd's axe as Reaver has the scene's own size; as Warrior it
-  is still 1.3 times as big (`REVIEW`).
+- **Sizes**: Kieran as Gold Knight is as big as in his second class. Boyd's axe has the scene's own size in both
+  classes (version 13).
 - **Stun of the wyvern riders** (`GLIDE` / `glide`): the frames after the blow run slower and slower (70 instead of about 50) and
   the change into the stance fills all of them, the wyvern sinks back calmly. Elincia and the Seraph Knights keep the short one. Only used for the map's motion (`MAP_SKILLS`).
 - **battle_specials.py**, the last step: `spin` (Silver Knights: the lance points where the map model's does in Sol), `soft_ends`
@@ -588,6 +588,27 @@ blows is `bat_ready_<w>.ga`, the battle idle.
 - **Sizes**: Tauroneo, Gatrie, Brom and the Black Knight each stand with the head as high as their own map model, measured in
   the game: Tauroneo 1.86 (was 2.38 and 2.48), Gatrie 1.76 / 1.86 (2.07 / 2.25), Brom 1.68 / 1.58 (1.8), Black Knight 1.80 (1.98);
   Ike as Hero 1.75 (1.8, his sword as before). Meg never changed.
+
+**Version 13 (second look at the Test Map, 2027-01-02).** Needs the program of the same day (bows, blades with the staff flag).
+
+- **Angles below -360 degrees**: the game's curve code reads them as 0. `key_tables` shifts such a curve by full turns. This turned
+  Astra's third blow and the wyverns of Stun upside down.
+- **Blades with the staff flag** (item `f0 & 0x4000000`: Ragnell and others that strike from afar): the program looked for a staff motion,
+  found none and played the map's old `atk_1.ga` with its stiff cape. `fn_800F002C` now only takes kinds above 4 for staves;
+  next to the enemy they use the plain blow (`sw`), from afar the sword beam (`ms`), with the map's events for the beam.
+- **Bows** (`BMW_Bow`, fn_800F7890.cpp): the weapon's joints BW001 to BW007 follow the unit's, its skin is made anew, as in the battle
+  scene. The bow bends and turns in the hand (Sol). Crossbows (BG joints) still keep their string still.
+- **Standing** (`LOOP`, `STILL`): arms, books and capes that jerked at the seam of a loop.
+- **Ike as Vanguard** (`ON_SHOULDER` / `with_arm`): he stands with Ragnell on his shoulders, the right arm is the map's, all else
+  the battle scene's.
+- **Aether** (`AETHER` / `aether`): he turns where he came down instead of sliding back; the somersault of the second blow ends in
+  the air, he lands on his feet in the crouch of the first part and gets up.
+- **Feet** (`with_the_feet`): the way back to the tile is only walked while the feet move (Eclipse, Luna, Impale). Colossus starts at
+  the back of the tile.
+- **Leaps** (`LEAP`, `BANE`): Deadeye and Bane are lower.
+- **Daggers** (`KNIFE_BACK`): Sothe, Heather and Volke hold them the same way. Plain thieves were not changed.
+- **Transformed laguz** (`DEEP`, `FLIGHT` / `shorter`): no part of them gets further than 18.5 (wolves reached 23.7, ravens 22.6); the leap is
+  that much shorter, only while they are in the air.
 
 To look at it: `FE10_TESTMAP=1` and the bot commands `testmap CHARACTER CLASS`, `setting testmap.skills on` (every skill sets
 in). Mastery skills of melee weapons only come at distance 1.

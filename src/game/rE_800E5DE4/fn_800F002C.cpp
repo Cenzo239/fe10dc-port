@@ -204,7 +204,8 @@ void fe10_bm_weapon(int kind, int ranged);   /* battlemodels.cpp */
 #endif
 int fn_800F002C(Unit* u, int a) {
 #if TARGET_PC   /* mod: battle stances on the map, by the weapon in hand (0x13: none) */
-    if (u && u->d) fe10_bm_weapon(fn_801116B8(u)->f0 & 0x4000000 ? 0xB : Kind(u), fn_801108D8(u->d) > 1 && !(fn_801116B8(u)->f4 & 0x200));
+    /* (blades that also strike from afar, Ragnell for one, carry the staff flag: they stay swords) */
+    if (u && u->d) fe10_bm_weapon(fn_801116B8(u)->f0 & 0x4000000 && Kind(u) > 4 ? 0xB : Kind(u), fn_801108D8(u->d) > 1 && !(fn_801116B8(u)->f4 & 0x200));
     else fe10_bm_weapon(0x13, 0);
 #endif
     if (u == 0) goto def;

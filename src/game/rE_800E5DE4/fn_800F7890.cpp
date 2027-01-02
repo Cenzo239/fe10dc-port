@@ -194,6 +194,9 @@ extern int fn_80009BC8(void*, const char*);
 extern void* fn_800078E4(void*, int);
 extern void fn_80007860(void*, int, Mtx34*);
 extern void fn_8000F328(void*, Mtx34*);
+extern void* fn_800080E4(void*);   /* an actor's skin matrices */
+extern void fn_8001CD78(void*);   /* an actor's skinned points from them */
+extern int fn_80312494(Mtx34*, Mtx34*);   /* inverse */
 extern void fn_80007C58(void*);   /* actor pose: node matrices from the .g (and .ga), hierarchical */
 extern int fn_8023F9F4(const char*);
 
@@ -279,17 +282,24 @@ static Mtx34* BMW_Buf(void* a) {
     }
     return NULL;
 }
-/* bow joints: the weapon's BW00k = the unit's BW00k (both actors draw their node matrices
-   with the same view, rA fn_80007860) */
-static void BMW_Bow(BMWeapon* w, void* mdl) {
+/* bow joints: the weapon's BW00k lie where the unit's are, as in the battle scene (rG fn_800BFA4C): the bow bends with
+   the string and turns in the hand (Sol with a bow: BW001 turns twice). The bow's mesh is skinned, so its skin matrices
+   and points are made anew. hand: the weapon's matrix without its scale; that one grows the bow round the grip. */
+static void BMW_Bow(BMWeapon* w, void* mdl, Mtx34* hand) {
     static const char* const kJ[] = {"BW001", "BW002", "BW003", "BW004", "BW005", "BW006", "BW007"};
     Mtx34* bw = BMW_Buf(w->obj);
-    Mtx34* bu = BMW_Buf(mdl);
-    if (!bw || !bu) return;
+    Mtx34* skin = (Mtx34*)fn_800080E4(w->obj);
+    if (!bw || !skin || !BMW_Buf(mdl)) return;
+    Mtx34 inv, nw;
+    fn_80312494(hand, &inv);
     for (int k = 0; k < 7; k++) {
         int wi = fn_80009BC8(w->obj, kJ[k]), ui = fn_80009BC8(mdl, kJ[k]);
-        if (wi >= 0 && ui >= 0) bw[wi] = bu[ui];
+        if (wi < 0 || ui < 0) continue;
+        fn_80007860(mdl, ui, &nw);
+        fn_80312378(&inv, &nw, &bw[wi]);
+        fn_80312378(&bw[wi], (Mtx34*)((u8*)fn_800078E4(w->obj, wi) + 0x10), &skin[wi]);
     }
+    fn_8001CD78(w->obj);
 }
 static f32 BMW_Len(const Mtx34* m, int c) {
     return sqrtf(m->m[0][c] * m->m[0][c] + m->m[1][c] * m->m[1][c] + m->m[2][c] * m->m[2][c]);
@@ -469,16 +479,18 @@ static int BMW_Plausible(u32 a) {
 }
 /* the weapon's matrices for the pose model mdl has now */
 static void BMW_Pose(BMWeapon* w, void* mdl) {
-    Mtx34 nw, bl, sc;
+    Mtx34 nw, bl, sc, hand;
     u8* b = (u8*)fn_800078E4(mdl, w->node);
     fn_80007860(mdl, w->node, &nw);
     fn_8000F328(b, &bl);
-    fn_80312378(&nw, &bl, (u8*)w->obj + 0x10);
+    fn_80312378(&nw, &bl, &hand);
+    *(Mtx34*)((u8*)w->obj + 0x10) = hand;
     if (w->scale != 1.0f) {
         fn_8031292C(&sc, w->scale, w->scale, w->scale);
         fn_80312378((Mtx34*)((u8*)w->obj + 0x10), &sc, (u8*)w->obj + 0x10);
     }
     fn_80007C58(w->obj);   /* no motion: fn_800081D4-style updates skip it, so build the pose here */
+    if (w->bow) BMW_Bow(w, mdl, &hand);
 }
 static void BMW_DrawOn(BMWeapon* w, void* mdl, GXColor c, u8 pass) {
     /* guard: a weapon whose model data is gone is skipped (and dropped) instead of crashing */
@@ -489,7 +501,6 @@ static void BMW_DrawOn(BMWeapon* w, void* mdl, GXColor c, u8 pass) {
         return;
     }
     BMW_Pose(w, mdl);
-    if (w->bow) BMW_Bow(w, mdl);
     fn_8001B254(w->obj);
     fn_80008F10(w->obj, c.r, c.g, c.b);   /* tint like the unit (greyed after moving, flashes) */
     fn_80008F20(w->obj, c.a);

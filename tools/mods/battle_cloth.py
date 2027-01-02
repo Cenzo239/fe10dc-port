@@ -17,7 +17,7 @@ import battle_retarget as br
 import battle_stances as st
 from battle_retarget import gmodel
 
-STRAND = re.compile(r"(?!Belt|.*West|.*Armor|HipCover$)[A-Za-z_]*([Ss]kirt|Skiet|[Cc]loth|[Cc]over|Cape|Kimono)_?\d")
+STRAND = re.compile(r"(?!Belt|.*West|.*Armor|HipCover$)[A-Za-z_]*([Ss]kirt|Skiet|[Cc]loth|[Cc]over|Cape|Kimono|Coat)_?\d")
 STEPS, FALL, DRAG = 4, 0.035, 0.50   # steps per frame, fall per frame^2, speed kept per frame
 SHAPE = 0.10                         # pull per frame to the shape of the standing body
 WIDE = math.cos(math.radians(65))    # a piece turns no further than this from that shape

@@ -871,7 +871,31 @@ def solid_flat(files, sub, pat):
     return pos, batch, node, len(at), first, bone, weight, list(bones), list(nodes)
 
 
-def cape_clear(files, sub, raw, pat, block, room, high, wide, whole, behind=False):
+# These motions run in a loop: the turns of capes and arms have to end as they begin, else they jump once every round.
+LOOP = re.compile(r"(wait|twait|poise|move|walk)_")
+STILL = re.compile(r"(wait|twait|poise)_")
+
+
+def eased(top, loop, still=False):
+    """[value, ..] of the keys: the most of the neighbours, then their mean, so it starts early and never jerks;
+    loop = the last key is the first one again; still = over about a second (somebody who stands breathes slowly)"""
+    n = len(top)
+    if loop and n > 3:
+        ring = [max(top[0], top[-1])] + list(top[1:-1])
+        m = len(ring)
+        ring = [max(ring[t - 1], ring[t], ring[(t + 1) % m]) for t in range(m)]
+        ring = [(ring[t - 1] + ring[t] + ring[(t + 1) % m]) / 3.0 for t in range(m)]
+        if still:
+            k = min(4, (m - 1) // 2)
+            far = [max(ring[(t + u) % m] for u in range(-k, k + 1)) for t in range(m)]
+            ring = [sum(far[(t + u) % m] for u in range(-k, k + 1)) / (2 * k + 1.0) for t in range(m)]
+        return ring + ring[:1]
+    near = [range(max(0, t - 1), min(n, t + 2)) for t in range(n)]
+    top = [max(top[u] for u in q) for q in near]
+    return [sum(top[u] for u in q) / len(q) for q in near]
+
+
+def cape_clear(files, sub, raw, pat, block, room, high, wide, whole, behind=False, loop=False, still=False):
     """raw with the strands of joints named pat turned backwards as far as the body needs it, piece by piece"""
     mo, bs, pts = body(files, sub), scene(files, sub), solid(files, sub, block)
     a = gmodel.GAnim(raw)
@@ -990,11 +1014,8 @@ def cape_clear(files, sub, raw, pat, block, room, high, wide, whole, behind=Fals
     got = [need(t) for t in keys]
     if max(g for f in got for r in f for g in r) == 0:
         return raw
-    # over the time: the most of the neighbours, then their mean, so it starts early and never jerks
-    many = range(len(keys))
-    top = [[[max(got[u][c][k] for u in many if abs(u - t) < 2) for k in range(len(r))] for c, r in enumerate(got[t])] for t in many]
-    mean = lambda x: sum(x) / len(x)  # noqa: E731
-    even = [[[mean([top[u][c][k] for u in many if abs(u - t) < 2]) for k in range(len(r))] for c, r in enumerate(top[t])] for t in many]
+    line = [[eased([f[c][k] for f in got], loop, still) for k in range(len(r))] for c, r in enumerate(got[0])]
+    even = [[[line[c][k][t] for k in range(len(r))] for c, r in enumerate(got[0])] for t in range(len(keys))]
     j = 0
     for t in range(n):
         while j + 2 < len(keys) and keys[j + 1] <= t:
@@ -1052,8 +1073,9 @@ def skinned_parts(files, sub, pat, arm):
     return sheet, list(limb)
 
 
-def arm_clear(files, sub, raw, pat, room=0.06):
-    """raw with the left arm swung forward as far as the forearm, the hand and the tome need it to stay in front of the cape"""
+def arm_clear(files, sub, raw, pat, room=0.06, loop=False, still=False):
+    """raw with the left arm swung forward as far as the forearm, the hand and the tome need it to stay in front of the cape;
+    still = by the same angle all the time (standing: an angle of its own for every moment made the arm twitch)"""
     mo, bs = body(files, sub), scene(files, sub)
     sheet, limb = skinned_parts(files, sub, pat, r"Left(ForeArm|Hand)")
     a = gmodel.GAnim(raw)
@@ -1117,11 +1139,9 @@ def arm_clear(files, sub, raw, pat, room=0.06):
     if not any(need(t, 0.0) for t in keys):   # nothing comes through: as it is
         return raw
     got = [need(t, room) for t in keys]
-    many = range(len(keys))
-    top = [max(got[u] for u in many if abs(u - t) < 2) for t in many]
-    even = [sum(top[u] for u in many if abs(u - t) < 2) / sum(abs(u - t) < 2 for u in many) for t in many]
+    even = [max(got)] * len(got) if still else eased(got, loop)
     for t in range(n):
-        j = max(k for k in many if keys[k] <= t)
+        j = max(k for k in range(len(keys)) if keys[k] <= t)
         k = min(j + 1, len(keys) - 1)
         f = (t - keys[j]) / float(max(1, keys[k] - keys[j]))
         g = -(even[j] * (1 - f) + even[k] * f)
@@ -1137,6 +1157,9 @@ def arm_clear(files, sub, raw, pat, room=0.06):
 # The special attacks whose coat battle_cloth.py hangs (Leonardo's Deadeye, Nolan's Colossus; 2027-01-02). Only the
 # forms where the stiff coat stuck out or the legs went through; the others looked better as they were.
 COAT = ("archer3_c", "archer3_l", "archer3_le", "fighter3_b", "fighter3_n", "priest3_h", "thief3_h", "thief3_v")
+# The same for map attacks whose body came through the coat (Zihark, 2027-01-02: seat and rear leg): key -> motions
+COAT_MOTIONS = {"sworder2_z": r"atk2?_|flip2?_", "sworder3_z": r"atk2?_|flip2?_"}
+COAT_SEAT = (r"Coat\d", r"Hips$|Spine$|(Left|Right)(UpLeg|Leg)", 0.10, 0.35, 0.50, False, True)
 
 # Capes that hang by battle_cloth.py in some motions, where turning the strands back (CAPE_CLEAR) left them stiff, slanted
 # or let an arm or the robe through (dodge of the mages, 2027-01-02; their Flare is the battle scene's, battle_specials.py): key -> [(motions, names of the cape's
@@ -1163,8 +1186,9 @@ def cape_hang(files, sub, raw, pat, arms, robe):
 # daggers is at the thumb). The weapon hangs on _r_hand_, so that joint is turned round; the retargeter has the hand the
 # matching way ("flip_weapon" in its REVIEW table). As a Whisper he holds it the same way (his map model does not), in
 # his special attack too (battle_specials.py).
-KNIFE_BACK = ("thief2_s", "thief2_s_no", "thief3_s")
-KEYS |= set(ARM_CLEAR) | set(COAT) | set(CAPE_HANG) | set(KNIFE_BACK)
+# Heather (both classes) and Volke hold theirs the same way (review of 2027-01-02).
+KNIFE_BACK = ("thief2_s", "thief2_s_no", "thief3_s", "thief2_h", "thief3_h", "thief3_v")
+KEYS |= set(ARM_CLEAR) | set(COAT) | set(COAT_MOTIONS) | set(CAPE_HANG) | set(KNIFE_BACK)
 
 
 def knife_back(bs, raw):
@@ -1198,12 +1222,14 @@ def touch_up(files, motions, key, zu):
                 if re.match(clips, f):
                     out, skip = cape_hang(files, "zu/" + zu, out, pat, arms, robe), left
             for how in CAPE_CLEAR.get(key, ())[skip:]:
-                out = cape_clear(files, "zu/" + zu, out, *how)
+                out = cape_clear(files, "zu/" + zu, out, *how, loop=bool(LOOP.match(f)), still=bool(STILL.match(f)))
             if key in ARM_CLEAR:
-                out = arm_clear(files, "zu/" + zu, out, ARM_CLEAR[key])
-            if key in COAT and re.match(r"arc\d*_", f):
+                out = arm_clear(files, "zu/" + zu, out, ARM_CLEAR[key], loop=bool(LOOP.match(f)), still=bool(STILL.match(f)))
+            if (key in COAT and re.match(r"arc\d*_", f)) or re.match(COAT_MOTIONS.get(key, r"$x"), f):
                 import battle_cloth   # (it needs this module's tables)
                 out = battle_cloth.clear(files, "zu/" + zu, out)
+            if re.match(COAT_MOTIONS.get(key, r"$x"), f):   # the seat lies outside the legs' bars
+                out = cape_clear(files, "zu/" + zu, out, *COAT_SEAT)
             if key in KNIFE_BACK:
                 out = knife_back(scene(files, "zu/" + zu), out)
             if out != raw:
@@ -1216,7 +1242,7 @@ def build(files, motions, key, zu):
         hair(files, motions, key, zu)
     if key in CLOTH_TILT:
         cloth_tilt(files, motions, key, zu)
-    if key in CAPE_CLEAR or key in ARM_CLEAR or key in COAT or key in KNIFE_BACK or key in CAPE_HANG:
+    if key in CAPE_CLEAR or key in ARM_CLEAR or key in COAT or key in COAT_MOTIONS or key in KNIFE_BACK or key in CAPE_HANG:
         touch_up(files, motions, key, zu)
     if key not in STANCES:
         return []
