@@ -1289,6 +1289,15 @@ float fe10_camera_scene(float yaw) {
 }
 /* rH fn_80130468: it ends, the map's camera goes on from where it was */
 float fe10_camera_scene_end(float yaw) { return std::clamp(std::remainder(yaw, 360.f), -kTurn, kTurn); }
+/* lids.cpp: the map is being shown from a direction that the game itself does not have */
+int fe10_camera_behind(void) {
+    static int frame = -1, behind;
+    if (frame != gFrame) {
+        const Cam* c = mapCam();
+        frame = gFrame, behind = c && std::fabs(std::remainder(c->yaw, 360.f)) > kTurn + 1.f && !fe10_proc_running(0x8038224C);   /* the 3D battle scene */
+    }
+    return behind;
+}
 /* over a rewind */
 void fe10_camera_get(float* yaw, float* tilt) {
     const Cam* c = mapCam();
