@@ -134,6 +134,9 @@ game reads rotated) and the bindings belong in settings.ini next to the other sw
 Still open: pinch zoom, haptics (item 15), virtual gamepad layout editor (item 12), tap on a
 map tile for touch (the mouse code below has the transform).
 
+Closed halls (1-4, 4-E-2, 4-E-4) have black lids over everything outside their walls, which hide the floor from behind.
+`rvl-extra/lids.cpp` leaves them out while the camera looks from further round than the game's own directions.
+
 ## The game's GameCube controller (2026-12-30)
 
 `[input] game_pad = gamecube | wii`, default `gamecube`. The game builds one pad object per channel from

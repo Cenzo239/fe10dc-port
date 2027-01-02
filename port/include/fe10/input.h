@@ -112,6 +112,8 @@ void fe10_camera_turn(void* cam, int press, int held);   /* rH: the map camera o
 uint32_t fe10_camera_pad(uint32_t dpad);   /* rH: the d-pad's four bits -> the map's directions */
 float fe10_camera_scene(float yaw);        /* rH: a scene begins: the direction it starts from */
 float fe10_camera_scene_end(float yaw);    /* rH: and ends: the one the map goes on with */
+int fe10_camera_behind(void);              /* the map is seen from further round than the game itself can turn it */
+int fe10_lids_shown(void);                 /* lids.cpp: black lids of a hall were left out of this frame; asked once per frame */
 void fe10_camera_get(float* yaw, float* tilt);
 void fe10_camera_put(float yaw, float tilt);
 void fe10_mouse_zoom(float notches);    /* game thread: map camera, < 0 nearer */

@@ -102,6 +102,7 @@ static inline BOOL endMat(GMat* m) {
 }
 #pragma use_lmw_stmw on
 #if TARGET_PC
+extern int fe10_lids_draw(const void* list, u32 size, u32 flags, const void* pos, int frac, const void* clr);   /* port lids.cpp */
 extern int fe10_bm_shadow_on;            /* port bmlight.cpp: the figure is drawn into its shadow */
 extern void fe10_bm_shadow_mode(int mode);
 #endif
@@ -254,6 +255,10 @@ void fn_80018888(u32* a, int k) {
             fn_800186C8(m);
             last = m;
         }
+#if TARGET_PC
+        if (ok && !(p->x8 & 1) && x94 == 0 && fe10_lids_draw(fe10_p32((uint32_t)p->x14), p->x18, v, md->x24, md->x5C, md->x30)) {
+        } else
+#endif
         if (ok) {
             fn_80307B58(p->x14, p->x18);
         }
