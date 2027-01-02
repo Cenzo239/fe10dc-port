@@ -1,7 +1,6 @@
 <h1 align="center">Fire Emblem: Radiant Dawn – native port</h1>
 <p align="center">A native port of <i>Fire Emblem: Radiant Dawn</i> for Windows, Mac and Linux.<br>
 <b>Playable from start to finish.</b> No emulator needed.</p>
-<p align="center"><a href="https://decompbuddy.com/games/fire-emblem-radiant-dawn-wii?install"><img src="https://decompbuddy.com/install-button.svg" alt="Install With Decomp Buddy"></a></p>
 
 ## Easy to set up
 
@@ -31,6 +30,8 @@ The first start may show a warning, because the game isn't signed:
 Later versions install from inside the game: mod menu > **Updates**. Saves, settings and mods stay.
 
 The game also works with **Quiver**.
+
+[![Install With Decomp Buddy](https://decompbuddy.com/install-button.svg)](https://decompbuddy.com/games/fire-emblem-radiant-dawn-wii?install)
 
 ## What you need
 
