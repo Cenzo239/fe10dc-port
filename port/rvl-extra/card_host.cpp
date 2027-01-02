@@ -238,26 +238,61 @@ bool exists(const std::string& p) {
     return fs::exists(p, ec);
 }
 
-/* the folders the Path of Radiance port keeps its memory card in (its fe9_save_dir), the current one
-   first, then the names it had before */
+bool utf8(const std::string& s) {
+    for (size_t i = 0; i < s.size();) {
+        const uint8_t c = (uint8_t)s[i++];
+        int n = c < 0x80 ? 0 : c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : -1;
+        if (n < 0) return false;
+        for (; n; n--)
+            if (i >= s.size() || ((uint8_t)s[i++] & 0xC0) != 0x80) return false;
+    }
+    return true;
+}
+
+/* save_locations.txt: a game launcher gives the Path of Radiance port a folder of its own, so the port notes
+   at every start where its memory card is: UTF-8, one absolute path to a card_a folder per line, the newest
+   first, at most 8 */
+void readLocations(const std::string& file, std::vector<std::string>& out) {
+    std::vector<uint8_t> d;
+    if (!readAll(file, d, 1u << 16)) return;
+    std::string all(d.begin(), d.end());
+    if (all.rfind("\xEF\xBB\xBF", 0) == 0) all.erase(0, 3);
+    size_t pos = 0;
+    for (int n = 0; n < 8 && pos < all.size();) {
+        const size_t e = std::min(all.find('\n', pos), all.size());
+        std::string l = all.substr(pos, e - pos);
+        pos = e + 1;
+        while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
+        if (l.empty()) continue;
+        n++;
+        if (l.find('\0') != std::string::npos || !utf8(l) || !fs::path(l).is_absolute()) continue;
+        if (std::find(out.begin(), out.end(), l) == out.end()) out.push_back(l);
+    }
+}
+
+/* the folders the Path of Radiance port may keep its memory card in: those it noted (save_locations.txt in its
+   usual folder), then its usual one (its fe9_save_dir), then the names that had before */
 std::vector<std::string> portDirs() {
-    std::vector<std::string> out;
+    std::vector<std::string> out, usual;
 #if defined(_WIN32)
     const char* a = getenv("APPDATA");
     if (!a || !*a) return out;
-    for (const char* n : {"Path of Radiance", "FE9Port"}) out.push_back(std::string(a) + "\\" + n + "\\card_a");
+    for (const char* n : {"Path of Radiance", "FE9Port"}) usual.push_back(std::string(a) + "\\" + n + "\\");
 #else
     const char* h = getenv("HOME");
     const std::string home = h ? h : "";
 #if defined(__linux__)
     const char* x = getenv("XDG_DATA_HOME");
     const std::string data = x && *x == '/' ? std::string(x) : home + "/.local/share";
-    for (const char* n : {"Path of Radiance", "FE9Port"}) out.push_back(data + "/" + n + "/card_a");
+    for (const char* n : {"Path of Radiance", "FE9Port"}) usual.push_back(data + "/" + n + "/");
 #else
     for (const char* n : {"FE9Port", "Fire Emblem Path of Radiance"})
-        out.push_back(home + "/Library/Application Support/" + n + "/card_a");
+        usual.push_back(home + "/Library/Application Support/" + n + "/");
 #endif
 #endif
+    readLocations(usual[0] + "save_locations.txt", out);
+    for (const std::string& u : usual)
+        if (std::find(out.begin(), out.end(), u + "card_a") == out.end()) out.push_back(u + "card_a");
     return out;
 }
 
@@ -269,7 +304,7 @@ bool automated() {
     return false;
 }
 
-/* the first of these folders with clear data ("" = none). The game asks for the card in every frame of the
+/* of these folders the one with the clear data saved last ("" = none). The game asks for the card in every frame of the
    file menu: the folders are looked at every 2 seconds, the saves read only when something changed */
 std::string autoSource(bool now = false) {
     static std::mutex mu;
@@ -294,12 +329,15 @@ std::string autoSource(bool now = false) {
     seen = state;
     have = true;
     found.clear();
+    uint32_t last = 0;
     for (const std::string& d : dirs) {
         std::vector<uint8_t> g;
         std::error_code ec;
         if (!fs::is_directory(d, ec) || !loadSource(d, g, nullptr).empty() || !clearCount(g)) continue;
+        const uint32_t saved = be32(g.data() + 0x28);   /* the card's time of the last write */
+        if (!found.empty() && saved <= last) continue;
         found = d;
-        break;
+        last = saved;
     }
     return found;
 }

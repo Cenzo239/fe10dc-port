@@ -17,8 +17,12 @@ save is only read. It is looked for in
 | Linux | `$XDG_DATA_HOME/Path of Radiance/card_a` (default `~/.local/share`), then `FE9Port/card_a` |
 | Mac | `~/Library/Application Support/FE9Port/card_a`, then `Fire Emblem Path of Radiance/card_a` |
 
-(`fe9_save_dir` / `profileDir` in the Path of Radiance port's `app_mac.cpp`.) A save that a game launcher keeps
-in a folder of its own is not found: import it.
+(`fe9_save_dir` / `profileDir` in the Path of Radiance port's `app_mac.cpp`.)
+
+A game launcher gives the port a folder of its own. So the port notes at every start where its memory card is, in
+`save_locations.txt` in the first folder of the table (beside `card_a`): UTF-8, one absolute path to a `card_a`
+folder per line, the newest first, at most 8 lines. Folders that are gone are skipped. Of several finished saves
+the one saved last is used (the time in the `.gci` header).
 
 Other saves, mod menu, page **Saves**, "Path of Radiance save...":
 

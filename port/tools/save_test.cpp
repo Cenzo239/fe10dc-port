@@ -264,13 +264,14 @@ int main(int argc, char** argv) {
         CHECK(fe10_por_port_dir(0, d0, sizeof d0) == 1 && fs::path(d0) == now);
         CHECK(fe10_por_port_dir(1, d0, sizeof d0) == 1);
         const fs::path old = d0;
-        auto put = [&](const fs::path& dir, const char* file, bool clear, uint8_t mark) {
+        auto put = [&](const fs::path& dir, const char* file, bool clear, uint8_t mark, uint8_t time = 0) {
             std::vector<uint8_t> x = g;
             uint8_t* h = x.data() + 0x40 + 0x2000;
             const uint8_t magic[8] = {0x46, 0x45, 0x38, 0x4A, 0x20, 0x05, 0x02, 0x01};
             memcpy(h + 0x40, magic, 8);
             h[0x64] = clear ? 0x20 : 1;
             x[0x40] = mark;
+            x[0x28] = time;
             fs::create_directories(dir);
             FILE* f = fopen((dir / file).string().c_str(), "wb");
             fwrite(x.data(), 1, x.size(), f);
@@ -319,6 +320,36 @@ int main(int argc, char** argv) {
         CHECK(fe10_por_auto(t, sizeof t) == 0);
         CHECK(fe10_por_remove() == 1);
         CHECK(card() == -1);
+        /* folders the port noted (started by a game launcher) */
+        CHECK(fe10_por_auto_set(1) == 1);
+        const fs::path la = work / "launcher a" / "card_a", lb = work / "launcher b" / "card_a";
+        auto note = [&](const std::string& text) {
+            FILE* f = fopen((now.parent_path() / "save_locations.txt").string().c_str(), "wb");
+            fwrite(text.data(), 1, text.size(), f);
+            fclose(f);
+        };
+        put(la, "a.gci", true, 20, 2);
+        put(lb, "a.gci", true, 21, 3);
+        CHECK(card() == 12);                       /* not noted */
+        note(la.string() + "\n");
+        CHECK(card() == 20);                       /* saved after the one in the usual folder */
+        note("\xEF\xBB\xBF" + (work / "gone" / "card_a").string() + "\r\n\r\nrelative/card_a\r\n\xFF\xFE\r\n" +
+             la.string() + "\r\n" + lb.string());
+        CHECK(card() == 21);                       /* the one saved last, not the first line */
+        put(lb, "a.gci", false, 22, 4);
+        CHECK(card() == 20);                       /* unfinished */
+        put(now, "b.gci", true, 12, 5);
+        CHECK(card() == 12);                       /* the usual folder's is newer */
+        std::string many;
+        for (int i = 0; i < 8; i++) many += (work / ("no" + std::to_string(i))).string() + "\n";
+        put(la, "a.gci", true, 20, 9);
+        note(many + la.string() + "\n");
+        CHECK(card() == 12);                       /* the ninth line */
+        note(la.string());
+        CHECK(card() == 20);
+        CHECK(fe10_por_remove() == 0);
+        CHECK(card() == -1);
+        fs::remove(now.parent_path() / "save_locations.txt", ec);
         int files = 0;
         for (auto& e : fs::recursive_directory_iterator(work / "profile", ec)) files += e.is_regular_file();
         CHECK(files == 3);
