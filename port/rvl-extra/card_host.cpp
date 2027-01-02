@@ -288,7 +288,7 @@ std::string autoSource(bool now = false) {
         for (const std::string& f : saveFiles(d)) {
             std::error_code e1, e2;
             state += f + "|" + std::to_string(fs::file_size(f, e1)) + "|" +
-                     std::to_string(fs::last_write_time(f, e2).time_since_epoch().count()) + "|";
+                     std::to_string((long long)fs::last_write_time(f, e2).time_since_epoch().count()) + "|";
         }
     if (have && state == seen) return found;
     seen = state;

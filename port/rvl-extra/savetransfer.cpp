@@ -1334,13 +1334,19 @@ void askPorImport() {
 void porImportFrom(const PorSource& s) {
     dialogThread([s] { importPor(s.path, s.label); });
 }
+/* the line on the page says it too: no new status row, which would move the selection to another row */
+void porStatus(const std::string& s) {
+    bool warn;
+    if (!status(&warn).empty()) setStatus(s);
+}
 void porRemove() {
     fe10_por_remove();
     gPor.at = 0;
-    setStatus("New games start without Path of Radiance data.");
+    porStatus("New games start without Path of Radiance data.");
 }
 void porOffer() {
-    setStatus(fe10_por_auto_set(1) ? "Start a New Game: the game asks whether to load the clear data." : "!Could not be changed.");
+    if (fe10_por_auto_set(1)) porStatus("Start a New Game: the game asks whether to load the clear data.");
+    else setStatus("!Could not be changed.");
     gPor.at = 0;
 }
 } // namespace
