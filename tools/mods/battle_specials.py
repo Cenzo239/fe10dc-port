@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""The special attacks (arc*_N.ga, Sol, Stun, Flare ..) and double strikes of the battle models on the map, after
+battle_stances.py and battle_attacks.py (docs/port/BATTLE_MODELS.md, "The special attacks"):
+
+  spin       the map motion turns the lance in the hand (its own joint under the hand marker); the battle model has one
+             joint for the weapon, so that turn goes on it. Without it Fiona's lance pointed backwards in Sol.
+  soft_ends  the map motion starts and ends in the map model's stance, the unit stands in the battle stance: the first
+             and last frames go over into that one (a wyvern hovers 4 units lower there and dropped at once after Stun).
+  follow     a weapon that strikes twice (Amiti, the brave weapons): the second strike (bat_att2) comes out of the first
+             one as fast as on the map in the original. Before, it swung back from the guard as if it were a new attack.
+  aside      the Myrmidons step further to the side when they dodge: a lance went through their legs, as on the map.
+
+  python tools/mods/battle_specials.py <motions> --files <files> [--only key,..]
+
+Pure Python, no packages. Game data: never commit the output.
+"""
+import argparse
+import math
+import os
+import re
+
+import battle_retarget as br
+import battle_stances as st
+import battle_attacks as ba
+from battle_retarget import gmodel
+
+START, END = 8, 26                                     # frames the change takes
+SPIN = ("knight3_f~", "knight3_j~", "knight3_o", "knight3_s")   # the Silver Knights: their hand is made for the bow
+
+
+def quat(m):
+    t = m[0][0] + m[1][1] + m[2][2]
+    if t > 0:
+        s = 2 * math.sqrt(t + 1)
+        return [s / 4, (m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s]
+    i = max(range(3), key=lambda x: m[x][x])
+    j, k = (i + 1) % 3, (i + 2) % 3
+    s = 2 * math.sqrt(max(1e-12, 1 + m[i][i] - m[j][j] - m[k][k]))
+    q = [(m[k][j] - m[j][k]) / s, 0.0, 0.0, 0.0]
+    q[1 + i], q[1 + j], q[1 + k] = s / 4, (m[j][i] + m[i][j]) / s, (m[k][i] + m[i][k]) / s
+    return q
+
+
+def between(a, b, f):
+    """the rotation that is f of the way from a to b"""
+    p, q = quat(a), quat(b)
+    d = sum(x * y for x, y in zip(p, q))
+    if d < 0:
+        q, d = [-x for x in q], -d
+    o = math.acos(min(1.0, d))
+    u, v = (1 - f, f) if o < 1e-3 else (math.sin((1 - f) * o) / math.sin(o), math.sin(f * o) / math.sin(o))
+    w, x, y, z = (u * i + v * j for i, j in zip(p, q))
+    n = math.sqrt(w * w + x * x + y * y + z * z)
+    w, x, y, z = w / n, x / n, y / n, z / n
+    return [[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+            [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+            [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]]
+
+
+def write(a, fl, ch):
+    return br.sort_tracks(br.write_ga(a, [(i, fl[i], {k: (br.unwrap(x) if 3 <= k < 6 else x) for k, x in c.items()})
+                                          for i, c in sorted(ch.items())], a.start_frame, a.end_frame))
+
+
+def spin(bs, raw, ms, map_raw):
+    """raw with the weapon pointing where the map model's points (as far from the first frame as there)"""
+    at, mt = ({x.name: x.index for x in s.nodes} for s in (bs, ms))
+    nodes = [mt[n] for n in br.WEAPON_NODES if n in mt]
+    a, m = gmodel.GAnim(raw), gmodel.GAnim(map_raw)
+    if not nodes or "_r_hand_" not in at or (a.start_frame, a.end_frame) != (m.start_frame, m.end_frame):
+        return raw
+    hand = at["_r_hand_"]
+    frames = range(a.start_frame, a.end_frame + 1)
+    mine = [bs.world_matrices(a.sample(t)) for t in frames]
+    its = [br.map_world(ms, m.sample(t)) for t in frames]
+    best = None
+    for k in nodes:   # (the map model carries all its weapons; those not in use turn as they like)
+        fixed = br.mul(br.tr(br.rot(its[0][k])), br.rot(mine[0][hand]))
+        want = [br.mul(br.rot(w[k]), fixed) for w in its]
+        off = max(math.acos(max(-1.0, min(1.0, sum(r[x][2] * w[hand][x][2] for x in range(3))))) for r, w in zip(want, mine))
+        if best is None or off < best[0]:
+            best = (off, want)
+    if best[0] < math.radians(30):
+        return raw
+    fl, ch = a.channels(a.start_frame, a.end_frame)
+    fl[hand] = fl.get(hand, 0) | 0x10
+    up = bs.nodes[hand].parent
+    out = [br.track_euler(bs.nodes[hand], br.mul(br.tr(br.rot(w[up])), r)) for r, w in zip(best[1], mine)]
+    for x in range(3):
+        ch.setdefault(hand, {})[3 + x] = [e[x] for e in out]
+    return write(a, fl, ch)
+
+
+def mix(bs, fl, ch, n, todo, its):
+    """joints of a clip (flags fl, channels ch, n frames) led over to those of another one (its: channels); todo: [(frame,
+    share of the other one, its frame)]"""
+    for i in set(ch) | set(its):
+        mine, other = ch.get(i, {}), its.get(i, {})
+        rest = bs.nodes[i].values
+        turn, move = any(k in mine or k in other for k in (3, 4, 5)), any(k in mine or k in other for k in (6, 7, 8))
+        if not turn and not move:
+            continue
+        c = ch.setdefault(i, {})
+        fl[i] = fl.get(i, 0) | (0x10 if turn else 0) | (0x20 if move else 0)
+        for k in ((3, 4, 5) if turn else ()) + ((6, 7, 8) if move else ()):
+            c[k] = list(c.get(k) or [rest[k]] * n)
+        for t, f, q in todo:
+            if turn:
+                u, v = [c[k][t] for k in (3, 4, 5)], [other[k][q] if k in other else rest[k] for k in (3, 4, 5)]
+                if u != v:
+                    for k, x in enumerate(br.euler_xyz(between(turn_m(u), turn_m(v), f))):
+                        c[3 + k][t] = x
+            for k in (6, 7, 8) if move else ():
+                c[k][t] += ((other[k][q] if k in other else rest[k]) - c[k][t]) * f
+
+
+ASIDE = {"sworder1": 1.9, "sworder1_e": 1.8}   # as far as the later classes, still on their tile
+
+
+def aside(bs, raw, f):
+    c = ba.Clip(raw, bs)
+    c.an.has_events = 0
+    hip = next(x.index for x in bs.nodes if x.name == "Hips")
+    x = [br.pos(w[hip])[0] for w in c.world]
+    ba.shifted(c, [[(v - x[0]) * (f - 1), 0.0, 0.0] for v in x], ba.carriers(c, None))
+    return put(c)
+
+
+SOON, LATE = 24, 50      # the second hit comes this many frames after the first at least / at most
+
+
+def hits(raw):
+    """(hit, frame from which the second attack follows, first frame)"""
+    ev = st.event_sets(raw)
+    return ba.anchor(ev)[0], next((f for f, e in ev if any(i == 5 for i, _ in e)), None), gmodel.GAnim(raw).start_frame
+
+
+def put(c):
+    out = bytearray(br.write_ga(c.an, [(i, c.fl[i], {k: (br.unwrap(x) if 3 <= k < 6 else x) for k, x in h.items()}) for i, h in sorted(c.ch.items())], 0, c.n - 1))
+    new = {}
+    for f, ev in c.own:
+        new.setdefault(min(c.n - 1, f), []).extend(ev)
+    ba.put_events(out, new)
+    return bytes(out)
+
+
+def follow(bs, one, two, map_one, map_two, scale, flier):
+    """(first strike, second strike) so that the second follows the first at the pace of the map motions"""
+    (h, go, _), (k, _, s) = hits(map_one), hits(map_two)
+    (h1, c1, _), (h2, _, s2) = hits(one), hits(two)
+    if None in (h1, c1, h2):
+        return None
+    pace = min(LATE, max(SOON, go - h + k - s)) if None not in (h, go, k) else 30
+    if c1 - h1 + h2 - s2 <= pace + 8:
+        return None
+    a, b = ba.Clip(one, bs), ba.Clip(two, bs)
+    a.an.has_events = b.an.has_events = 0
+    hip = next(x.index for x in bs.nodes if x.name in ("Hips", "_waist"))
+    hand = next(x.index for x in bs.nodes if x.name == "_r_hand_")
+    body = [x.index for x in bs.nodes if re.search(r"Spine|Arm$|Hand$|Leg$|Foot$|Head$", x.name)]
+
+    def look(w):
+        o = br.pos(w[hip])
+        p = [add(br.pos(w[i]), o) for i in body]
+        return p + [add([w[hand][x][3] + w[hand][x][2] * far for x in range(3)], o) for far in (3.0, 6.0, 6.0)]
+    add = lambda u, v: [(u[0] - v[0]) * scale, (u[1] - v[1]) * scale, (u[2] - v[2]) * scale]  # noqa: E731
+    first = {t: look(a.world[t]) for t in range(h1 + 4, min(a.n - 12, h1 + 31))}
+    second = {u: look(b.world[u]) for u in range(max(0, h2 - 48), max(1, h2 - 9))}
+    best = None
+    for t, p in first.items():
+        for u, q in second.items():
+            time = t - h1 + (h2 - u)
+            off = sum(math.dist(x, y) for x, y in zip(p, q)) / len(p) + (0.12 * (time - pace) if time > pace else 0.05 * (pace - time))
+            if best is None or off < best[0]:
+                best = (off, t, u)
+    if best is None:
+        return None
+    _, t, u = best
+    b.own = [(f, [x for x in ev if f >= u or x[0] in (3, 4, 6)]) for f, ev in b.own]
+    b.own = [(f, ev) for f, ev in b.own if ev]
+    b.retime([float(x) for x in range(u, b.n)])
+    hit = h2 - u
+    if flier:   # he stays at the enemy: from where the first strike leaves him to the place of the second hit
+        o, e = br.pos(a.world[t][hip]), br.pos(b.world[hit][hip])
+        way = []
+        for x in range(b.n):
+            v, p = min(1.0, x / float(hit)), br.pos(b.world[x][hip])
+            back = 1.5 / scale * math.sin(math.pi * v)
+            way.append([o[0] + (e[0] - o[0]) * v - p[0], 0.0, o[2] + (e[2] - o[2]) * v - back - p[2]] if x < hit else [0.0] * 3)
+        ba.shifted(b, way, ba.carriers(b, None))
+    n = min(12, hit - 3)
+    mix(bs, b.fl, b.ch, b.n, [(x, 1 - ba.ease((x + 1) / float(n + 1)), min(a.n - 1, t + x)) for x in range(n)], {i: {k: v for k, v in c.items() if k > 2} for i, c in a.ch.items() if bs.nodes[i].name != "_cam_"})
+    a.own = [(f, [x for x in ev if x[0] != 5]) for f, ev in a.own] + [(t, [(5, 0)])]
+    a.own = [(f, ev) for f, ev in a.own if ev]
+    return put(a), put(b)
+
+
+def soft_ends(bs, raw, poises, stance):
+    """raw with the ends that are a pose of the map stance (poises) led over into the battle stance"""
+    a, b = gmodel.GAnim(raw), gmodel.GAnim(stance)
+    s, e = a.start_frame, a.end_frame
+    n, long_ = e - s + 1, b.end_frame - b.start_frame
+    body = [x.index for x in bs.nodes if re.search(r"Hips|Spine|Arm$|Hand$|Leg$|Foot$", x.name)]
+
+    def far(t):
+        w = bs.world_matrices(a.sample(t))
+        got = []
+        for p in poises + [stance]:
+            p = gmodel.GAnim(p)
+            v = bs.world_matrices(p.sample(p.start_frame))
+            got.append(max(math.dist(br.pos(w[i]), br.pos(v[i])) for i in body))
+        return min(got)
+    first, last = far(s) < 3.0, True   # (a later part of a chain, Astra, starts where the part before ended)
+    if n < 50 or not (first or last):
+        return raw
+    fl, ch = a.channels(s, e)
+    _, bch = b.channels(b.start_frame, b.end_frame)
+    todo = []
+    for t in range(n):
+        f = max((1 - t / START) if first and t < START else 0.0, (1 - (n - 1 - t) / END) if last and n - 1 - t < END else 0.0)
+        if f > 0:
+            k = (-(n - 1 - t)) % long_ if n - 1 - t < END else t % long_   # the stance starts anew after the attack
+            todo.append((t, f * f * (3 - 2 * f), k))
+    mix(bs, fl, ch, n, todo, bch)
+    return write(a, fl, ch)
+
+
+def turn_m(e):
+    """rotation of track values (degrees, x first)"""
+    (a, b, c), (d, f, g) = ([fn(math.radians(x)) for x in e] for fn in (math.cos, math.sin))
+    return [[b * c, d * f * c - a * g, a * f * c + d * g], [b * g, d * f * g + a * c, a * f * g - d * c], [-f, d * b, a * b]]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("motions")
+    ap.add_argument("--files", required=True)
+    ap.add_argument("--only", help="comma list of folder keys")
+    a = ap.parse_args(argv)
+    weapon = {}
+    with open(os.path.join(a.motions, "units.txt"), encoding="utf-8") as f:
+        for ln in f:
+            m = re.match(r"([^=#]+)=[^:;]+:(\w\w)", ln)
+            if m:
+                weapon[m[1]] = m[2]
+    for key, (zu, scale) in sorted(ba.plans(a.motions).items()):
+        od = os.path.join(a.motions, key)
+        if (a.only and key not in a.only.split(",")) or not os.path.isdir(od):
+            continue
+        names = sorted(os.listdir(od))
+        arcs = [x for x in names if re.match(r"arc\d*_\d+\.ga$", x)]
+        twice = [w for w in ("sw", "sp", "ax", "kn", "bw") if "bat_att1_%s.ga" % w in names and "bat_att2_%s.ga" % w in names]
+        if not arcs and not twice and key not in ASIDE:
+            continue
+        read = lambda x: open(os.path.join(od, x), "rb").read()  # noqa: E731
+        bs, folder, done = st.scene(a.files, "zu/" + zu), os.path.join(a.files, "ymu", re.sub("~.*", "", key)), []
+        for x in names if key in ASIDE else ():
+            if re.match(r"avoid_\d+\.ga$", x):
+                raw = aside(bs, read(x), ASIDE[key])
+                gmodel.GAnim(raw)
+                with open(os.path.join(od, x), "wb") as f:
+                    f.write(raw)
+                done.append(x + " further aside")
+        for w in twice:
+            pair = ["bat_att%d_%s.ga" % (i, w) for i in (1, 2)]
+            maps = [st.map_clip(a.files, re.sub("~.*", "", key), x) for x in ("atk_1.ga", "atk2_1.ga")]
+            got = all(maps) and follow(bs, read(pair[0]), read(pair[1]), *maps, scale, key.startswith(("d_knight", "p_kn", "erincia_p")))
+            for x, raw in zip(pair, got or ()):
+                gmodel.GAnim(raw)
+                with open(os.path.join(od, x), "wb") as f:
+                    f.write(raw)
+            if got:
+                done.append("double strike " + w)
+        ms = None
+        if key in SPIN and os.path.exists(os.path.join(folder, "pack.cmp")):
+            ms = gmodel.GScene(br.open_pack(os.path.join(folder, "pack.cmp")).get("skeleton.g"))
+        stance = next((x for x in ("bat_stand_any.ga", "bat_ready_%s.ga" % weapon.get(key)) if x in names), None)
+        poises = [read(x) for x in names if re.match(r"poise_\d", x)]
+        for x in arcs:
+            raw = out = read(x)
+            if ms and os.path.exists(os.path.join(folder, x)):
+                with open(os.path.join(folder, x), "rb") as f:
+                    out = spin(bs, out, ms, f.read())
+            turned = out is not raw
+            if stance:
+                out = soft_ends(bs, out, poises, read(stance))
+            if out is not raw:
+                gmodel.GAnim(out)   # parses
+                with open(os.path.join(od, x), "wb") as f:
+                    f.write(out)
+                done.append(x[:-3] + (" (weapon)" if turned else ""))
+        if done:
+            print("%s special attacks: %s" % (key, ", ".join(done)), flush=True)
+
+
+if __name__ == "__main__":
+    main()

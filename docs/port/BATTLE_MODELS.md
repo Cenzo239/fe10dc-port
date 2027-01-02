@@ -534,6 +534,26 @@ blows is `bat_ready_<w>.ga`, the battle idle.
   through instead), Volke's scarf, Rhys as Saint, riders, coats and robes. Compare in the game with the lineup scene and
   `FE10_LINEUP_CLIPS` (twait_1 / avoid_1 as `<id>_stand.ga`).
 
+### The special attacks, double strikes and other finds from the Test Map (2027-01-02)
+
+- **Cloth that hangs** (`battle_cloth.py`): a small simulation for strands the map motion knows nothing of: gravity, drag, the
+  limbs as round bars, neighbouring strands hold on to each other, each keeps the shape it has on the standing body. `COAT` in
+  battle_stances.py: coats in the special attacks (Deadeye, Colossus); `CAPE_HANG`: capes of the mages in the dodge and in Flare.
+  Off on purpose: Tormod and Soren as Arch Sages, it looked worse than before.
+- **Micaiah**: scarf and hair as Light Mage in `CAPE_CLEAR`; `ARM_CLEAR` swings the arm with the tome in front of the cape.
+- **Sothe, Rogue** (`KNIFE_BACK`): the blade is at the little finger, as on his map model. All other knives: at the thumb.
+- **`_r_hand`**: the map models of Lucia and Mia as Trueblades and of Mist as a Valkyrie spell the hand marker without its last
+  `_`, so their swords were not turned to the map model's. battle_retarget.py renames it.
+- **Arrow in the hand**: `BMW_ArrowMtx` takes the matrix of the hand when `_cam_` has no height.
+- **battle_specials.py**, the last step: `spin` (Silver Knights: the lance points where the map model's does in Sol), `soft_ends`
+  (a special attack ends in the unit's own stance; flyers dropped 4 units after Stun), `follow` (double strikes: `bat_att2`
+  comes out of the first strike at the map's pace, 24 to 50 frames between the hits; it was up to 150), `aside` (Myrmidons dodge
+  as far to the side as the later classes, the lance went through their legs, as on the map).
+- **Sizes**: Tauroneo 2.0 (was 2.38 and 2.48), Gatrie 1.89 / 2.0 (2.07 / 2.25), Brom 1.71 (1.8). The Black Knight stays as chosen.
+
+To look at it: `FE10_TESTMAP=1` and the bot commands `testmap CHARACTER CLASS`, `setting testmap.skills on` (every skill sets
+in). Mastery skills of melee weapons only come at distance 1.
+
 ## Shadows and light (2026-12-30)
 
 After the Path of Radiance port; code and method: `port/rvl-extra/bmlight.cpp`.

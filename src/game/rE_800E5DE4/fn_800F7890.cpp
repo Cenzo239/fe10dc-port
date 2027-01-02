@@ -338,6 +338,17 @@ static int BMW_ArrowMtx(BMWeapon* w, void* mdl, Mtx34* a) {
     fn_80007860(mdl, w->nGrip, &g);
     f32 s = BMW_Len(&h, 0);
     if (s <= 0.0f) return 0;
+    if (w->nArFlag >= 0) {
+        /* battle motion (battle_attacks.py: _cam_ has no height): the arrow lies in the hand like in the battle
+           scene (fn_800BFA4C). The way to the grip turns once around while the hand lays it on the bow. */
+        Mtx34 f;
+        fn_80007860(mdl, w->nArFlag, &f);
+        if (BMW_Len(&f, 1) < 0.1f * BMW_Len(&f, 0)) {
+            memcpy(a, &h, sizeof h);
+            memcpy(w->shot, a, sizeof w->shot), w->shotOk = 1;
+            return 1;
+        }
+    }
     f32 z[3] = {g.m[0][3] - h.m[0][3], g.m[1][3] - h.m[1][3], g.m[2][3] - h.m[2][3]};
     f32 n = sqrtf(z[0] * z[0] + z[1] * z[1] + z[2] * z[2]);
     if (n < 1e-4f) return 0;
