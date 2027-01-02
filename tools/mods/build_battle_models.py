@@ -8,7 +8,7 @@ and usable by hand:
 
 Writes MODS_DIR/battle-models/{mod.ini, motions/} in the approved final state of the review
 (tools/port/bmreview/README.md "Final state"): every folder from battle_retarget.py, then the
-Black Knight (armor_2hi, battle_retarget_bk.py with BM_RARM_DOWN=0.5, weapon ^1.9) and Sanaki
+Black Knight (armor_2hi, battle_retarget_bk.py with BM_RARM_DOWN=0.5, weapon ^1.6) and Sanaki
 (battle_retarget_r1.py) with the tools of their review round. N workers (default: one per CPU) take
 one model after the other, the biggest first: its motions, then standing and running like in battle
 (battle_stances.py), then the attacks (battle_attacks.py) and the special attacks and double strikes
@@ -44,7 +44,7 @@ SPECIAL = {
     "armor_2hi": ("battle_retarget_bk.py", {"BM_RARM_DOWN": "0.5"}),
     "sanaki": ("battle_retarget_r1.py", {}),
 }
-BK_WEAPON = "^1.9"   # Black Knight: weapon scale added to the tool's armor_2hi line
+BK_WEAPON = "^1.6"   # Black Knight: his sword reaches as far from the hand as the map model's (19.2 units; ^1.9 was 18 % more)
 
 MOD_INI = """[mod]
 name = Battle Models: Map Animations
@@ -96,7 +96,7 @@ def one_model(a, k, todo):
                 continue
             if ln.split("=", 1)[0] == "armor_2hi" and BK_WEAPON not in ln:
                 # the Black Knight tool leaves out the review size (main tool REVIEW) and
-                # the weapon scale: armor_2hi=black:ja*1.98^1.9 as approved
+                # the weapon scale: armor_2hi=black:ja*1.80^1.6
                 size = battle_retarget.REVIEW.get("armor_2hi", {}).get("size", 1.0)
                 ln = re.sub(r"^(armor_2hi=[^;]*?\*)([0-9.]+)",
                             lambda m: "%s%.2f%s" % (m.group(1), float(m.group(2)) * size, BK_WEAPON), ln, count=1)

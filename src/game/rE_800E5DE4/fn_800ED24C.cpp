@@ -45,6 +45,11 @@ extern void* fn_80103234(void*, int, int, void*);
 static inline void* Act(Handle* h) { return h->obj ? h->obj->actor : 0; }
 #if TARGET_PC
 extern void fe10_bm_aim(void* attacker, void* target);   /* fn_800F7890.cpp: where an arrow flies */
+extern int fn_800D6114(Handle*, int);
+extern void fe10_bm_blow(BtlProc*, int damage);   /* fn_800EB590.cpp */
+extern void fe10_bm_breath(BtlProc*);   /* fn_800ED100.cpp */
+extern void* fn_800E45B0(int);
+extern int fn_800E46C4(void*, int);
 #endif
 static inline void Pop(const Vec& v, int n, BtlProc* p) {
     Vec w = v;
@@ -66,6 +71,14 @@ BOOL fn_800ED24C(BtlProc* p) {
     switch (p->seq->kind) {
     case 0x6E:
     case 0x6F:
+#if TARGET_PC
+        if (p->b40 != 1 && fn_800D6114(p->h1, 0x5B)) fe10_bm_blow(p, !fn_801CFCE0(p->seq));
+        if (fn_800D6114(p->h1, 0x5C)) fe10_bm_breath(p);
+        if (p->b40 != 1) {
+            void* b = fn_800E45B0(0x5C);
+            if (b && fn_800E46C4(b, 0)) fe10_bm_blow(p, !fn_801CFCE0(p->seq));
+        }
+#endif
         if (fn_800D5FC8(p->h1)) {
             if (fn_801CFC58(p->seq)) {
                 if (p->b45) {

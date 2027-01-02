@@ -45,7 +45,7 @@ REVIEW = {
     "knight1_sp_ｆ": {"size": 1.21, "rider": 1.45},        # Fiona bigger, horse as before (round 6; until then the game never found this folder on Windows)
     "knight3_s": {"size": 1.15}, "knight3_m": {"size": 1.15}, "knight3_t": {"size": 1.15},   # round 3: bigger
     "knight2_f~": {"size": 1.15, "rider": 1.45}, "knight3_f~": {"size": 1.15, "rider": 1.45},   # Fiona a bit bigger
-    "knight2_ax_k": {"size": 1.15},                       # Kieran: horse bigger
+    "knight2_ax_k": {"size": 1.15}, "knight3_k": {"size": 1.15},   # Kieran: horse bigger, as Gold Knight too (2027-01-02)
     "knight2_sw_m": {"size": 1.15},                       # Makalov bigger
     "knight2_t": {"size": 1.15},                          # Titania bigger
     "knight2_o": {"size": 1.08},                          # Oscar a bit bigger
@@ -64,6 +64,7 @@ REVIEW = {
     "nesara": {"cape_on_back": True},   # Naesala: coat along the back
     "mage2_w_s": {"arm_r_rest": True},   # Soren: right arm relaxed when standing (round 4)
     "thief2_s": {"arm_l_from": "thief3_s", "flip_weapon": True},              # Sothe: left arm like Whisper (round 3)
+    "thief3_s": {"flip_weapon": True},                    # Whisper: he holds the dagger like the Rogue (KNIFE_BACK in battle_stances.py)
     "kainegis": {"cloth_bind": True, "cape_follow": [
         ("Cloth1_1", ["M_front1", "M_front2", "M_front_su1", "M_front_su2", "joint2"], 1.0, 1.0, 1.0),
         ("Cloth2_1", ["M_side3", "M_side4", "M_side_su1", "M_side_su2"], 1.0, 1.0, 1.0),
@@ -99,7 +100,7 @@ REVIEW = {
     "nasir": {"cape_back": 0.6, "cape_follow": [("Cape_", ["manto1", "manto2", "manto3"])]},
     "lord3": {"cape_follow": [(r"manto(N1|R1|L1|N6|N7)$", ["manto1", "manto2", "manto3"])]},
     "ena": {"sleeve_rigid": True},
-    "fighter2_b": {"weapon": 1.3}, "fighter3_b": {"weapon": 1.3},   # Boyd: axe a bit bigger
+    "fighter2_b": {"weapon": 1.3},   # Boyd as Warrior: axe a bit bigger (as Reaver in its own size again, 2027-01-02)
 }
 # wings turned about their own bones too (2026-12-26, review: "Laufanimation Flügel": the bone direction
 # alone left the feathers in the wrong plane, the wings cut the air edge-on)

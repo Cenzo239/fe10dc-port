@@ -71,4 +71,24 @@ void fn_800ED100(BtlProc* p) {
         fn_800FB228(a, 1);
     }
 }
+#if TARGET_PC
+/* Battle models: the dragons breathe three times in the battle scene's Ire, on the map only the last breath counts
+   (tools/mods/battle_attacks.py BREATH). The others are the same effect under a number of their own: nobody waits for
+   it, and its hit is only seen and heard (fn_800ED24C.cpp). */
+void fe10_bm_breath(BtlProc* p) {
+    fn_800E461C(0x5C);
+    Cmd* c = fn_800E3810(fn_800E28AC(fn_801CE474(p->h1), 1), p);
+    if (!c) return;
+    c->ctl->h8 = 500;
+    c->ctl->v98 = fn_800ECD90;
+    c->ctl->v9C = fn_800ECE7C;
+    c->ctl->flags |= 0x200;
+    c->ctl->h4 = 0x5C;
+    fn_800E4904(c, 0, p);
+    fn_800E4904(c, 1, Act(p->h1));
+    fn_800E4904(c, 2, Act(p->h2));
+    fn_800E48F0(c, 3, 0);   /* no kind: fn_800ECE7C only places it */
+    fn_800E48F0(c, 4, p->seq->b1);
+}
+#endif
 }

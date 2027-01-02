@@ -54,6 +54,11 @@ STEADY = {"zelgius": (3.0, 2.0), "mage1_f": (3.0, 1.0), "mage1_t": (3.0, 1.0), "
 # second share (else it nearly sits, with the feet so close), the legs bend to fit
 SHORT = {"zelgius": (0.3, 1.0), "mage1_f": (0.3, 0.45), "mage1_t": (0.3, 0.45), "mage1_w": (0.3, 0.45)}
 TRAIL, STEP, ARROW = (0x50, 0x51), 0x32, 0x0E
+BLOW = 0x5B   # not an event of the game: a blow of a special attack before the one that counts. The program plays the
+# sound of a hit there if the attack hits (rE fe10_bm_blow); older programs pass over it
+BREATH = 0x5C   # the same for the dragons' breath (Ire): the program shows it, its hit too (rE fe10_bm_breath)
+STEP_WAY, STEP_UP = 3.0, 2.0   # a foot that moves on or is lifted by less makes no step (map units)
+SOUND = 1000   # from here on an event is the number of a sound (SND_SFX_MAYA_DATA, docs/formats/sound.md)
 
 
 FLY_BACK, FLY_REACH = 2.5, 11.0   # riders in the air: way back for the swing, farthest the body goes to the enemy
@@ -85,9 +90,10 @@ def anchor(sets):
 FLIGHT = 6   # frames an arrow flies (the map motion hits 3 frames after the shot, its arrow is never seen flying)
 
 
-def events(own, map_raw, s, e, bow, loop, chain, fly=False):
+def events(own, map_raw, s, e, bow, loop, chain, fly=False, sounds=False):
     """the map motion's events at the times of the battle motion. loop: frames of 3 / 4 (the game repeats
-    this part while the spell burns), chain: frame of 5 (the second attack follows from here) or None"""
+    this part while the spell burns), chain: frame of 5 (the second attack follows from here) or None;
+    sounds: the battle motion's own ones (swings, grips, cloaks, steps of armour) in place of the map's"""
     mp = st.event_sets(map_raw)
     ma = gmodel.GAnim(map_raw)
     mh, kind = anchor(mp)
@@ -115,13 +121,17 @@ def events(own, map_raw, s, e, bow, loop, chain, fly=False):
             t = bh + 6 + (d - 6) * max(0, e - bh - 6) / float(max(1, ma.end_frame - mh - 6))
         if fly and shot is not None and d > 0:
             t += FLIGHT - 3
-        keep = [x for x in ev if x[0] not in TRAIL and x[0] not in (STEP, 3, 4, 5, 6)]
+        keep = [x for x in ev if x[0] not in TRAIL and x[0] not in (STEP, 3, 4, 5, 6) and not (sounds and x[0] >= SOUND)]
         if keep:
             new.setdefault(int(min(e - 1, max(s, round(t)))), []).extend(keep)
     for f, ev in own:
-        keep = [x for x in ev if x[0] in TRAIL and not bow or x[0] == STEP]
+        keep = [x for x in ev if x[0] in TRAIL and not bow or x[0] in (STEP, BLOW, BREATH)]
         if keep and s <= f < e:
             new.setdefault(f, []).extend((i, 0) for i, _ in keep)
+    for f, ev in own if sounds else ():
+        keep = [(i, 0) for i, _ in ev if i >= SOUND]
+        if keep and s <= f < e:
+            new.setdefault(f, []).extend(keep)
     if fly:   # the blue trail follows the arrow on its way
         new.setdefault(left + 1, []).append((TRAIL[0], 0))
         new.setdefault(min(e - 1, left + FLIGHT), []).append((TRAIL[1], 0))
@@ -303,11 +313,12 @@ def shorten(c, share, sink, top, hip, home):
     c.worlds()
 
 
-def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=False, steady=None, short=None, skill=False, joined=False):
+def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=False, steady=None, short=None, skill=False, joined=False, point=None, early=False):
     """home: place of the hips in the guard; reach: how far the weapon hand goes at the hit on the map
     (riders in the air); prev: (positions at the end of the first attack) for the second one;
     skill: the last of several blows is the one that counts, like on the map; joined: several motions in
-    one, returns (clip, shift of every frame) without the map's events"""
+    one, returns (clip, shift of every frame) without the map's events; point: (length of the weapon, how far its
+    point may go at the blows): the unit stands that much further back"""
     c = Clip(raw, bs)
     if skill:
         last_blow(c)
@@ -387,6 +398,8 @@ def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=Fals
             for k, (low, high) in enumerate(((-SIDE, SIDE), (-BACK, FORWARD + 2.0))):
                 v = way[t][k] + shift[t][k]
                 shift[t][k] += low + soft(v - low, 3.0) - v if v < low else high + soft(v - high, 3.0) - v if v > high else 0.0
+    if point:
+        stand_back(c, way, shift, scale, *point)
     if any(abs(x) > 1e-3 for q in shift for x in q):
         shifted(c, [(q[0] / scale, 0.0, q[1] / scale) for q in shift], top)
     left = [(br.pos(c.world[-1][hip])[k] - home[k]) * scale for k in (0, 2)]
@@ -410,6 +423,10 @@ def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=Fals
                     h[k][r + j] = p + (q - p) * u
         c.own = [(f, ev) for f, ev in c.own if f < r]
         c.worlds()
+    if skill:
+        steps(c, scale)
+    if early:   # the arrow is in the hand from the start
+        c.own = [(1, [(ARROW, 0)])] + [q for q in ((f, [x for x in ev if x[0] != ARROW]) for f, ev in c.own) if q[1]]
     if joined:
         return c, shift
     pos = [[br.pos(m) for m in w] for w in c.world]
@@ -421,20 +438,68 @@ def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=Fals
         first = max(c.hit + 3, loop[1] + 1 if loop else 0)
         best = min(gap[first:c.n - 1] or [0])
         chain = next((t for t in range(first, c.n - 1) if gap[t] <= best + 0.05), c.n - 2)
-    return finish(c, raw, map_raw, bow, loop, chain, fly)
+    return finish(c, raw, map_raw, bow, loop, chain, fly, skill and (not any(i == 2 for _, ev in c.own for i, _ in ev) or any(i == BREATH for _, ev in c.own for i, _ in ev)))
+
+
+def stand_back(c, way, shift, scale, long_, far):
+    """shift so that the point of the weapon goes no further than far at any blow: the steps to the enemy and back home
+    get shorter by as much"""
+    hand = next(x.index for x in c.bs.nodes if x.name == "_r_hand_")
+    tip = [(w[hand][2][3] + w[hand][2][2] * long_) * scale + q[1] for w, q in zip(c.world, shift)]
+    z = [w[1] + q[1] for w, q in zip(way, shift)]
+    blows = sorted({f for f, ev in c.own if any(i == BLOW for i, _ in ev)} | {c.hit})
+    need = [max(0.0, max(tip[max(0, f - 4):f + 5]) - far) for f in blows]
+    a, b = blows[0], blows[-1]
+    if z[a] < 2.0:   # (he does not step to the enemy at all: a soft step back and home)
+        z = [5.0 * ease(t / 40.0 if a >= 40 else (t + 1.0) / (a + 1.0)) if t <= b + 8 else 5.0 * (1.0 - ease((t - b - 8) / 40.0)) for t in range(c.n)]
+    back, run = [0.0] * c.n, 0.0
+    for t in range(a):   # as far as he has come
+        run = max(run, min(1.0, max(0.0, z[min(a, t + 7)]) / max(1.0, z[a])))
+        back[t] = need[0] * run
+    for u, v, x, y in zip(blows, blows[1:], need, need[1:]):
+        for t in range(u, v):
+            back[t] = x + (y - x) * ease((t - u) / float(v - u))
+    run, last = 1.0, max(z[b:b + 12] or [z[b]])
+    for t in range(b, c.n):
+        if t > b + 8:
+            run = min(run, max(0.0, z[t]) / max(1.0, last), (c.n - 1 - t) / 12.0)
+        back[t] = need[-1] * run
+    for _ in range(3):   # (no kinks)
+        back = [sum(back[max(0, t - 3):t + 4]) / len(back[max(0, t - 3):t + 4]) for t in range(c.n)]
+    for t in range(c.n):
+        shift[t][1] -= back[t]
+
+
+def steps(c, scale):
+    """a step (hooves too) is only heard where a foot comes down: lifted or moved on within the frames before"""
+    p = [[br.pos(w[i]) for i in feet(c.bs)] for w in c.world]
+    if not p[0]:
+        return
+    low = [min(q[k][1] for q in p) for k in range(len(p[0]))]
+    out = []
+    for f, ev in c.own:
+        if any(i == STEP for i, _ in ev):
+            w = range(max(1, f - 10), min(c.n, f + 5))
+            way = max(sum(math.hypot(p[t][k][0] - p[t - 1][k][0], p[t][k][2] - p[t - 1][k][2]) for t in w) for k in range(len(low))) * scale
+            up = max(p[t][k][1] - low[k] for t in w for k in range(len(low))) * scale
+            if way < STEP_WAY and up < STEP_UP:
+                ev = [x for x in ev if x[0] != STEP]
+        if ev:
+            out.append((f, ev))
+    c.own = out
 
 
 def last_blow(c):
-    """only the last hit (spell, shot) of several stays in the clip's own events"""
+    """only the last hit (spell, shot) of several stays in the clip's own events, the others become BLOW (BREATH)"""
     for want in (0, 2, 0x12):
         at = [f for f, ev in c.own if any(i == want for i, _ in ev)]
-        c.own = [(f, [x for x in ev if x[0] != want or f == at[-1]]) for f, ev in c.own]
+        c.own = [(f, [x if x[0] != want or f == at[-1] else (BREATH if want == 2 else BLOW, 0) for x in ev if x[0] != want or f == at[-1] or want in (0, 2)]) for f, ev in c.own]
     c.own = [(f, ev) for f, ev in c.own if ev]
     c.hit = own_hit(c.own, 0, c.n - 1)
 
 
-def finish(c, raw, map_raw, bow, loop, chain, fly):
-    """the clip as a file with the map motion's events"""
+def finish(c, raw, map_raw, bow, loop, chain, fly, sounds=False):
+    """the clip as a file with the map motion's events (sounds: but the battle motion's sounds)"""
     cam = next((x.index for x in c.bs.nodes if x.name == "_cam_"), None)
     if cam is not None:
         c.ch.pop(cam, None)
@@ -444,7 +509,7 @@ def finish(c, raw, map_raw, bow, loop, chain, fly):
             v = [1.0 if a <= t < b else 2.0 + (t - b) / float(FLIGHT - 1) if fly and b <= t < b + FLIGHT else 0.0 for t in range(c.n)]
             # (no height = the hand of the battle motion holds the arrow as it should lie, BMW_ArrowMtx does not aim it at the grip)
             c.ch[cam], c.fl[cam] = {0: list(v), 1: [0.0] * c.n, 2: list(v)}, 8
-    new = events(c.own, map_raw, 0, c.n - 1, bow, loop, chain, fly)
+    new = events(c.own, map_raw, 0, c.n - 1, bow, loop, chain, fly, sounds)
     if new is None:
         return None
     mute = gmodel.GAnim(raw)

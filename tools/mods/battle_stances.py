@@ -101,6 +101,7 @@ STANCES = {
     "mordy": ("033", 0, ""),   # Mordecai, Tiger (Menschengestalt)
     "bea_ti~tigermo": ("033", 0, ""),   # Mordecai, Tiger (verwandelt)
     "lord2": ("333", 1.35, ""),   # Ike, Hero
+    "lord3": ("333", 1.35, ""),   # Ike, Vanguard
     "knight2_t": ("333", 1.3, ""),   # Titania, Axe Paladin
     "knight3_t": ("333", 1.3, ""),   # Titania, Gold Knight
     "mage2_w_s": ("333", 0, ""),   # Soren, Wind Sage
@@ -1158,10 +1159,11 @@ def cape_hang(files, sub, raw, pat, arms, robe):
     return bc.clear(files, sub, raw, bc.cape(pat, arms, robe=under))
 
 
-# Sothe as a Rogue holds his dagger with the blade at the little finger, as his map model does (the blade of all other
-# daggers, and of his own later form, is at the thumb). The weapon hangs on _r_hand_, so that joint is turned round; the
-# retargeter has the hand the matching way ("flip_weapon" in its REVIEW table).
-KNIFE_BACK = ("thief2_s", "thief2_s_no")
+# Sothe holds his dagger with the blade at the little finger, as his map model does as a Rogue (the blade of all other
+# daggers is at the thumb). The weapon hangs on _r_hand_, so that joint is turned round; the retargeter has the hand the
+# matching way ("flip_weapon" in its REVIEW table). As a Whisper he holds it the same way (his map model does not), in
+# his special attack too (battle_specials.py).
+KNIFE_BACK = ("thief2_s", "thief2_s_no", "thief3_s")
 KEYS |= set(ARM_CLEAR) | set(COAT) | set(CAPE_HANG) | set(KNIFE_BACK)
 
 
