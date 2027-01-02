@@ -225,6 +225,10 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
 
 </details>
 
+## Contributing
+
+Bug reports, fixes and new features are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Credits
 
 The game code comes from the [Radiant Dawn decompilation](https://github.com/Cenzo239/radiant-dawn-decomp).
