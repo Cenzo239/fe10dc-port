@@ -200,14 +200,27 @@ def follow(bs, one, two, map_one, map_two, scale, flier):
     return put(a), put(b)
 
 
-# everybody with Flare (the Arch Sages and Sanaki)
-# figures that keep the map's own motion for their special attack: key -> files (the battle scene's is used for all others)
-MAP_SKILLS = {}
+# the figures that keep the map's own motion for their special attack: beasts and birds (Roar, Rend, Savage, Tear), Volke (Lethality)
+MAP_SKILLS = ("bea_", "bird_", "thief3_v")
+# Ike moves like in the battle scene in everything it has a motion for: standing, hurt, dodging, hit, dying (the stances,
+# the run and the attacks come from battle_stances.py and battle_attacks.py). The map's motions stay for walking in
+# scenes, going up and down, shoving, parried blows and the scenes' own poses
+WHOLE = ("lord2", "lord3")
+CLIPS = {"wait": "pois", "poise": "pois", "twait": "tpoi", "avoid": "dog1", "damage": "dam1", "dead": "dead"}
+HOME_FROM, HOME_N = 44, 26   # dodge: from this frame on he comes back to his place, in so many frames
+# Bane and Lethality: the battle scene runs on through the enemy, on the map that is a run through him on the spot. Up to
+# the crouch (after the play with the dagger) it is the battle scene's, then the map motion leaps out of its own crouch.
+# key: {arc file: (frame of the battle scene, frame of the map motion it goes over into)}
+HEADS = {"thief3_s": {"arc_1.ga": (240, 8)}, "thief3_h": {"arc_1.ga": (240, 8)}}
+# the battle scene has more room: weapons went through the enemy (he stands at about 17) and a field beyond. The unit stands
+# further back, so that the point goes no further than this at any blow. Length of the weapon in the hand by its kind
+REACH, LENGTH = 19.5, {"sp": 8.1, "sw": 6.3, "ax": 6.2, "kn": 3.3, "rd": 9.9}
+LONG = {("lord3", "sw"): 9.9, ("armor_2hi", "sw"): 11.4, ("armor_2hi", "sp"): 13.0, ("zelgius", "sw"): 7.1}   # Ragnell and Alondite in their size on the map
 SKILL_WEAPONS = {}   # skill_weapons of the game files
 
 
-def skill_weapons(files):
-    """{folder: {arc file: weapons}} from the table by which the game picks the map motions (FE10AnimData)"""
+def skill_weapons(files, kinds="arc"):
+    """{folder: {arc file: weapons}} (kinds: of other motions, a pattern) from the table by which the game picks the map motions (FE10AnimData)"""
     an = isbin.ISBin(lz10.load(os.path.join(files, "FE10Anim.cms")))
     d, got = an.data, {}
     u = lambda o: int.from_bytes(d[o:o + 4], "big")  # noqa: E731
@@ -221,9 +234,64 @@ def skill_weapons(files):
         for i, w in enumerate(weapon):
             for k, m in enumerate(motion):
                 v = d[r + 0x18 + 0x30 * i + k]
-                if v and m.startswith("arc"):
+                if v and re.match(kinds, m):
                     got.setdefault(s(r), {}).setdefault("%s_%d.ga" % (m, v), set()).add(w)
     return got
+
+
+def whole(files, motions, key, zu, scale, bs):
+    """the battle scene's motions in place of the map's (WHOLE)"""
+    folder, done = re.sub("~.*", "", key), []
+    od = os.path.join(motions, key)
+    scales = st.fixed_scales(os.path.join(od, "wait_1.ga"))
+    hip = next(x.index for x in bs.nodes if x.name in ("Hips", "_waist"))
+    for x, weapons in sorted(skill_weapons(files, "(%s)$" % "|".join(CLIPS)).get(folder, {}).items()):
+        kind = x.split("_")[0]
+        w = next((w for w in ("sw", "ax", "ha", "no") if w in weapons and st.clip(files, zu, w, CLIPS[kind])), None)
+        if not w or not os.path.exists(os.path.join(od, x)):
+            continue
+        raw, map_raw = st.clip(files, zu, w, CLIPS[kind]), st.map_clip(files, folder, x)
+        c = ba.Clip(raw, bs)
+        if kind == "avoid":   # the battle scene's goes back further than a tile, and he stays there
+            g = ba.Clip(st.clip(files, zu, w, "pois"), bs)
+            far = lambda ws: min(br.pos(m[hip])[2] for m in ws) - br.pos(ws[0][hip])[2]  # noqa: E731
+            share = min(1.0, far(ba.Clip(open(os.path.join(od, x), "rb").read(), bs).world) / far(c.world))
+            z0 = br.pos(c.world[0][hip])[2]
+            ba.shifted(c, [(0.0, 0.0, (share - 1.0) * (br.pos(m[hip])[2] - z0)) for m in c.world], ba.carriers(c, None))
+            n = HOME_FROM + HOME_N
+            for i, h in c.ch.items():
+                for k, v in h.items():
+                    v += [v[-1]] * (n + 1 - len(v))
+                    to = g.ch.get(i, {}).get(k, [bs.nodes[i].local_matrix()[k - 6][3]] if k >= 6 else None)
+                    if to is None:
+                        continue
+                    for t in range(HOME_FROM, n + 1):
+                        u, q = ba.ease((t - HOME_FROM) / float(HOME_N)), to[0]
+                        if 3 <= k < 6:
+                            q = v[t] + (q - v[t] + 180.0) % 360.0 - 180.0
+                        v[t] += (q - v[t]) * u
+                    del v[n + 1:]
+            c.n = n + 1
+        new = {}
+        for f, ev in st.event_sets(map_raw):   # what the game waits for
+            keep = [q for q in ev if q[0] < ba.SOUND and q[0] != ba.STEP]
+            if keep:
+                new.setdefault(min(c.n - 1, f), []).extend(keep)
+        for f, ev in c.own:   # steps and sounds of the battle scene
+            keep = [(i, 0) for i, _ in ev if i >= ba.SOUND or i == ba.STEP]
+            if keep and f < c.n:
+                new.setdefault(f, []).extend(keep)
+        mute = gmodel.GAnim(raw)
+        mute.has_events = 0
+        out = bytearray(br.write_ga(mute, [(i, c.fl[i], {k: (br.unwrap(v) if 3 <= k < 6 else v) for k, v in h.items()}) for i, h in sorted(c.ch.items())], 0, c.n - 1))
+        if new:
+            ba.put_events(out, new)
+        out = br.sort_tracks(st.with_scales(bytes(out), scales))
+        gmodel.GAnim(out)   # parses
+        with open(os.path.join(od, x), "wb") as f:
+            f.write(out)
+        done.append(x[:-3])
+    return done
 
 
 def scene_skills(files, motions, key, zu, scale, bs, arcs):
@@ -247,20 +315,45 @@ def scene_skills(files, motions, key, zu, scale, bs, arcs):
         home = br.pos(bs.world_matrices(g.sample(g.start_frame))[hip])
         todo = [parts[i] for i in sorted(parts)]
         maps = [st.map_clip(files, folder, x) for x, _ in todo]
+        point = (LONG.get((key, w), LENGTH[w]), REACH) if w in LENGTH else None
         if len(todo) == 1:
             reach = ba.map_reach(os.path.join(motions, key), "arc", "arca1", bs, scale) if flier else None
-            got = [ba.attack(todo[0][1], maps[0], bs, scale, w == "bw", home, flier, reach, fly=w == "bw", steady=ba.STEADY.get(key), skill=True)]
+            got = [ba.attack(todo[0][1], maps[0], bs, scale, w == "bw", home, flier, reach, fly=w == "bw", steady=ba.STEADY.get(key), skill=True, point=point,
+                             early=w == "bw" and key.startswith("knight"))]   # (Sol: first three seconds of play with the bow, the arrow was missed there)
         else:
-            got = in_parts(bs, [raw for _, raw in todo], maps, scale, home, ba.STEADY.get(key))
+            got = in_parts(bs, [raw for _, raw in todo], maps, scale, home, ba.STEADY.get(key), point)
         for (x, _), data in zip(todo, got):
             if data:
+                if key in st.KNIFE_BACK:
+                    data = st.knife_back(bs, data)
                 data = st.cloth_off(key, bs, st.cloth_in(key, bs, data, "bat_att1"), 0)
                 out[x] = br.sort_tracks(st.with_scales(data, {i: v for i, v in scales.items() if bs.nodes[i].name != "_cam_"}))
                 gmodel.GAnim(out[x])   # parses
     return out
 
 
-def in_parts(bs, raws, maps, scale, home, steady):
+def headed(bs, head, tail, cut, into):
+    """the frames of head up to cut, then those of tail from into on, with tail's events"""
+    a, b = ba.Clip(head, bs), ba.Clip(tail, bs)
+    steps = [(f, [x for x in ev if x[0] == ba.STEP or x[0] >= ba.SOUND]) for f, ev in a.own if f < cut - 6]
+    own = steps + [(max(0, f - into + cut), ev) for f, ev in b.own]
+    b.an.has_events = 0
+    n = cut + b.n - into
+    ch, fl = {}, {}
+    for i in set(a.ch) | set(b.ch):
+        fl[i] = a.fl.get(i, 0) | b.fl.get(i, 0)
+        for k in set(a.ch.get(i, {})) | set(b.ch.get(i, {})):
+            x, y = (list(c.ch.get(i, {}).get(k) or [bs.nodes[i].values[k]] * c.n) for c in (a, b))
+            d = 360.0 * round((x[cut - 1] - y[into]) / 360.0) if 3 <= k < 6 else 0.0
+            ch.setdefault(i, {})[k] = x[:cut] + [v + d for v in y[into:]]
+    soft = 16
+    pose = {i: {k: v for k, v in c.items() if k > 2} for i, c in b.ch.items() if bs.nodes[i].name != "_cam_"}
+    mix(bs, fl, ch, n, [(cut - soft + x, ba.ease((x + 1) / float(soft + 1)), into) for x in range(soft)], pose)
+    b.ch, b.fl, b.n, b.own = ch, fl, n, [(f, ev) for f, ev in own if ev]
+    return put(b)
+
+
+def in_parts(bs, raws, maps, scale, home, steady, point):
     """Astra, Aether: the next part starts at the event 5 of the one before. All parts are put on the tile as one motion,
     so that nothing jumps in between; what follows after event 5 (the enemy is down) leads back to the unit's place"""
     clips = [ba.Clip(raw, bs) for raw in raws]
@@ -289,7 +382,7 @@ def in_parts(bs, raws, maps, scale, home, steady):
     whole.n = sum(cut)
     whole.own = [(f + a, ev) for c, a, e in zip(clips, start, cut) for f, ev in c.own if f < e]
     whole.worlds()
-    c, shift = ba.attack(put(whole), maps[0], bs, scale, False, home, False, None, steady=steady, skill=True, joined=True)
+    c, shift = ba.attack(put(whole), maps[0], bs, scale, False, home, False, None, steady=steady, skill=True, joined=True, point=point)
     out = []
     for p, a, e, raw, m in zip(clips[:-1], start, cut, raws, maps):
         way = [[(br.pos(w[hip])[k] - home[k]) * scale for k in (0, 2)] for w in p.world]
@@ -299,7 +392,7 @@ def in_parts(bs, raws, maps, scale, home, steady):
             move[t] = [q * (1 - f) - way[-1][k] * f for k, q in enumerate(move[t])]
         ba.shifted(p, [(q[0] / scale, 0.0, q[1] / scale) for q in move], ba.carriers(p, None))
         ba.last_blow(p)
-        out.append(ba.finish(p, raw, m, False, None, e, False))
+        out.append(ba.finish(p, raw, m, False, None, e, False, True))
     a = start[-1]
     last = ba.Clip(raws[-1], bs)
     last.fl, last.n = dict(c.fl), c.n - a
@@ -307,7 +400,7 @@ def in_parts(bs, raws, maps, scale, home, steady):
     last.own = [(f - a, ev) for f, ev in c.own if f >= a]
     last.worlds()
     ba.last_blow(last)
-    return out + [ba.finish(last, raws[-1], maps[-1], False, None, last.n - 2, False)]
+    return out + [ba.finish(last, raws[-1], maps[-1], False, None, last.n - 2, False, True)]
 
 
 # wyverns sink back from the blow (Stun): the way home takes longer and the change into the stance fills all of it
@@ -410,14 +503,18 @@ def main(argv=None):
             ms = gmodel.GScene(br.open_pack(os.path.join(folder, "pack.cmp")).get("skeleton.g"))
         stance = next((x for x in ("bat_stand_any.ga", "bat_ready_%s.ga" % weapon.get(key)) if x in names), None)
         poises = [read(x) for x in names if re.match(r"poise_\d", x)]
-        keep = MAP_SKILLS.get(key, ())
-        scene = scene_skills(a.files, a.motions, key, zu, scale, bs, [x for x in arcs if x not in keep]) if folder_name in SKILL_WEAPONS else {}
+        keep = key.startswith(MAP_SKILLS)
+        scene = scene_skills(a.files, a.motions, key, zu, scale, bs, arcs) if folder_name in SKILL_WEAPONS and not keep else {}
         for x in arcs:
             raw = out = read(x)
             if x in scene:
+                head = HEADS.get(key, {}).get(x)
+                if head:
+                    scene[x] = br.sort_tracks(headed(bs, scene[x], soft_ends(bs, raw, poises, read(stance)) if stance else raw, *head))
+                    gmodel.GAnim(scene[x])   # parses
                 with open(os.path.join(od, x), "wb") as f:
                     f.write(scene[x])
-                done.append(x[:-3] + " (battle scene)")
+                done.append(x[:-3] + (" (battle scene, then map)" if head else " (battle scene)"))
                 continue   # (it starts and ends in the battle stance)
             if ms and os.path.exists(os.path.join(folder, x)):
                 with open(os.path.join(folder, x), "rb") as f:
@@ -433,6 +530,8 @@ def main(argv=None):
                 with open(os.path.join(od, x), "wb") as f:
                     f.write(out)
                 done.append(x[:-3] + (" (weapon)" if turned else ""))
+        if key in WHOLE:
+            done += whole(a.files, a.motions, key, zu, scale, bs)
         if done:
             print("%s special attacks: %s" % (key, ", ".join(done)), flush=True)
 

@@ -1,5 +1,9 @@
 #include "game/rE_800E5DE4/types.h"
 #pragma auto_inline off
+#if TARGET_PC
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 typedef struct BSeq { u8 b0; u8 b1; s16 kind; } BSeq;
 #if TARGET_PC
 typedef struct EP { u8 pad[0x30]; FE10_P32(BSeq) seq; FE10_P32(Handle) h1; FE10_P32(Handle) h2; FE10_P32(void) v3C; u8 b40; u8 pad41[5]; u8 b46; } EP;
@@ -157,4 +161,43 @@ void fn_800EB590(EP* p) {
         }
     }
 }
+#if TARGET_PC
+/* Battle models: a special attack of the battle scene shows several blows, on the map only the last one counts
+   (tools/mods/battle_attacks.py BLOW). The others get the sound, the sparks and the flinch of a hit, nothing else.
+   damage = 0: the hit does no damage. */
+extern FE10_PROTO void fn_80102928(void*, int, int, int, p32arg);
+extern FE10_PROTO void fn_80102D70(void*, const char*, p32arg, p32arg);
+void fe10_bm_blow(EP* p, int damage) {
+    static u8 turn;
+    Vec pos = fn_800D5B4C(p->h2);
+    void* b = p->h2->obj ? p->h2->obj->actor : 0;
+    s8 flinch = ((s8*)p)[0x48];
+    if (getenv("FE10_TRACE_BM_BLOW")) fprintf(stderr, "fe10: bm blow, damage %d, flinch %d\n", damage, flinch);
+    if (!damage) {
+        S("SFX_BMP_NO_DAMAGE1")
+        return;
+    }
+    u8 w = 5;
+    UR* u = fn_801CE474(p->h1);
+    if (u) w = u->o ? u->o->b12 : 0x13;
+    if (w == 1 || w == 3 || w == 13) {
+        S("SFX_BMP_DAMAGE_THRUST1")
+    } else if (w <= 4 && (++turn & 1)) {
+        S("SFX_BMP_DAMAGE_UP1")
+    } else {
+        S("SFX_BMP_DAMAGE_DOWN1")
+    }
+    char* n = p->b40 == 1 ? 0 : fn_800D621C(p->seq);
+    Cmd* c = n ? fn_800E3810(n, p) : 0;
+    if (c) {
+        fn_800E5BB0(c, p->h2->obj);
+        fn_800E49AC(c, 180.0f + fn_800D5F6C(p->h1));
+        c->ctl->bE = 3;
+    }
+    if (b && flinch >= 0) {
+        fn_80102928(b, flinch, 2, 0, 0);
+        fn_80102D70(b, "\x8d""\\\x82""\xa6""", 8, 0);
+    }
+}
+#endif
 }

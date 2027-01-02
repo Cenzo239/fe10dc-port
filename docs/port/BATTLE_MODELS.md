@@ -541,7 +541,7 @@ blows is `bat_ready_<w>.ga`, the battle idle.
   battle_stances.py: coats in the special attacks (Deadeye, Colossus); `CAPE_HANG`: capes of the mages in the dodge.
   Off on purpose: Tormod and Soren as Arch Sages, it looked worse than before.
 - **Micaiah**: scarf and hair as Light Mage in `CAPE_CLEAR`; `ARM_CLEAR` swings the arm with the tome in front of the cape.
-- **Sothe, Rogue** (`KNIFE_BACK`): the blade is at the little finger, as on his map model. All other knives: at the thumb.
+- **Sothe** (`KNIFE_BACK`): the blade is at the little finger, as on his map model, as Rogue and as Whisper. All other knives: at the thumb.
 - **`_r_hand`**: the map models of Lucia and Mia as Trueblades and of Mist as a Valkyrie spell the hand marker without its last
   `_`, so their swords were not turned to the map model's. battle_retarget.py renames it.
 - **Arrow in the hand**: `BMW_ArrowMtx` takes the matrix of the hand when `_cam_` has no height.
@@ -551,9 +551,34 @@ blows is `bat_ready_<w>.ga`, the battle idle.
   motions -> N). Of several blows only the last one carries the map's hit, light and sounds (`last_blow`). Leaps and flights
   around the enemy are held on the tile and its edge; after the last blow the body comes home while the feet step.
   Astra and Aether are several parts, each starts at event 5 of the one before (`in_parts`): they are put on the
-  tile as one motion. Lengths 3 to 10 seconds (map: 1.5 to 4). `MAP_SKILLS` keeps the map's motion for single figures
+  tile as one motion. Lengths 3 to 10 seconds (map: 1.5 to 4). `MAP_SKILLS` keeps the map's motion for whole kinds of figures
   (then `spin`, `soft_ends`, `glide` and the coats of `COAT` apply as before). Without a battle motion: Sacrifice,
-  the summoner. Transformed laguz other than the kings do not use theirs on the Test Map (no mastery skill there).
+  the summoner. All beasts and birds keep the map's (Roar, Rend, Savage, Tear), and so does Volke (Lethality); dragons have the scene's Ire. Transformed laguz other than the kings do not use theirs on the Test Map (no mastery skill there).
+- **Blows before the last one** (`BLOW` = 0x5B, an event of our own, the game does not use it): `fn_800ED24C` plays them with
+  `fe10_bm_blow` (fn_800EB590.cpp) when the attack hits: sound of a hit by the kind of weapon, sparks, the enemy flinches. No
+  damage, and nothing on a miss. `FE10_TRACE_BM_BLOW=1` logs them. Older programs pass over the event.
+- **Sounds of the special attacks**: events from 1000 on are sounds (`SND_SFX_MAYA_DATA`). The battle's group is loaded on
+  the map too, so the swings, grips, cloaks and armour are the battle scene's own, at its own frames, in place of the map
+  motion's. Spells keep the map's. `steps`: a step or hoof is only heard where a foot really moves or comes down.
+- **Distance** (units of the map, a tile is about 17, the enemy stands at about 17): `stand_back` keeps the point of the weapon
+  within `REACH` at every blow, the unit starts further back on its tile (Luna reached 33).
+- **Alondite** is the item `IID_ETTARD` (model xwp/ettard, 8.1 long), so the `ALONDITE` of `map.battle_models_weapon_scale` never
+  meant it. The Black Knight's weapons have their own factor in units.txt (`BK_WEAPON`): 1.6 = the blade reaches as far
+  from the hand as on his map model (about 19 to 20 units, measured in the game too; 1.9 was 18 % longer). Zelgius keeps 1.0
+  (12.8 from the hand, his map model's sword: 13.4).
+- **Ike** (`WHOLE`): standing, hurt, dodging, hit and dying come from the battle scene too, in both classes. The dodge goes back
+  only as far as the map's and returns to his tile.
+- **Sol with a bow**: the riders hold the arrow from the start (`early`). The battle scene only shows it after three seconds of
+  play with the bow; Deadeye keeps the scene's moment.
+- **Bane** (`HEADS` / `headed`): the play with the dagger is the battle scene's, then the map motion leaps.
+- **Ire** breathes three times. The last breath is the game's own spell event (2). The two before it are `BREATH` = 0x5C, also an
+  event of our own: `fe10_bm_breath` (fn_800ED100.cpp) starts the same breath effect under the number 0x5C, so nobody waits
+  for it, and its hit flinches and sounds like a `BLOW`.
+- **Effects only the battle scene has** (events 500 to 999, names in `EIDTable` of FE10Effect.cms, always at the attacker):
+  the circle of light on the ground of Flare, Corona and Micaiah's special attack, the swirl of wind of Luna. The map shows its
+  own light and sparks instead, as it always did.
+- **Sizes**: Kieran as Gold Knight is as big as in his second class. Boyd's axe as Reaver has the scene's own size; as Warrior it
+  is still 1.3 times as big (`REVIEW`).
 - **Stun of the wyvern riders** (`GLIDE` / `glide`): the frames after the blow run slower and slower (70 instead of about 50) and
   the change into the stance fills all of them, the wyvern sinks back calmly. Elincia and the Seraph Knights keep the short one. Only used for the map's motion (`MAP_SKILLS`).
 - **battle_specials.py**, the last step: `spin` (Silver Knights: the lance points where the map model's does in Sol), `soft_ends`
