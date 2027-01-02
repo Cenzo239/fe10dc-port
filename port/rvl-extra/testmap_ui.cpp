@@ -60,8 +60,8 @@ void draw() {
         p.width = 500;
         p.rows = 2;
         p.items = {{"No", "", false}, {"Yes", "", false}};
-        p.notes = {"Spoilers: it shows every character who ever joins.",
-                   "The game restarts: what you have not saved is lost.", "Your save files are not changed."};
+        p.notes = {"Spoilers: shows every character who ever joins.",
+                   "The game restarts. Save your progress first.", "Your save files are not changed."};
         p.warnNote = 0;
     } else {
         p.title = gWin == CHARS ? "Character" : "Class";

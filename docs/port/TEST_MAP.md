@@ -5,7 +5,7 @@ that do not move and whose fights always end the same way. It is part of the nor
 because it shows every character who ever joins.
 
 **Start:** mod menu, page **Game Rules**, last row **Test Map**. A window warns about the spoilers and asks; it starts on
-No. No character is named before the answer. **Leave:** the map menu or the page Test Map, **Leave Test Map**. Closing the
+No. No character is named before the answer. **Leave:** **Leave Map** in the map menu or **Leave Test Map** on the page Test Map. Closing the
 game on the map also works; the next start is the normal game.
 
 Everything comes from the player's own disc: the ground is the south of chapter 1-6 (`bmap0107`, with whatever map mod is

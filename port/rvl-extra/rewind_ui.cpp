@@ -196,7 +196,7 @@ int cpSelect(void*, void*, uint8_t*) {
     fe10_checkpoint_request();
     return 1 | 4;
 }
-/* "Leave Test Map" entry: only there, in place of Rewind, Checkpoints and Restart (testmap_ui.cpp) */
+/* "Leave Map" entry: only there, in place of Rewind, Checkpoints and Restart (testmap_ui.cpp) */
 char *gTmName, *gTmHelp;
 uint32_t gTmList;
 const char* tmName(void*) { return gTmName; }
@@ -270,7 +270,7 @@ void mapMenuEntry() {
             gLists[with] = c32(list);
         }
         if (fe10_testmap_on()) {
-            gTmName = winStr("Leave Test Map");
+            gTmName = winStr("Leave Map");
             gTmHelp = winStr("Back to the title screen and your own saves.");
             uint32_t* list = (uint32_t*)fe10_alloc((size_t)(n + 3) * 4, 4);
             /* Unit, Guide, Options, Battle Save, End: without Battle Save */
