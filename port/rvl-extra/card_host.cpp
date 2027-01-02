@@ -10,7 +10,7 @@
    menu's Saves page, kept as <user dir>/por_save/01-GFEE-FIREEMBLEM8J.gci (Dolphin's GCI format: the
    64-byte directory entry, then the blocks). When there is none, or it has no clear data, the card is the
    Path of Radiance port's own save on this computer, if that has clear data (only read, never copied or
-   written); "Remove Save" switches this off (por_save/off) until the next import or "Offer Found Save".
+   written), also when a game launcher keeps it; "Remove Save" switches this off (por_save/off) until the next import or "Offer Found Save".
    Without either there is no card (CARD_RESULT_NOCARD). Asynchronous calls complete before they return; their callback runs
    synchronously (as in nand_host.cpp).
 
@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -34,6 +35,7 @@
 #include <filesystem>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 extern "C" const char* fe10_user_dir(void);   /* settings.cpp */
@@ -238,29 +240,6 @@ bool exists(const std::string& p) {
     return fs::exists(p, ec);
 }
 
-/* the folders the Path of Radiance port keeps its memory card in (its fe9_save_dir), the current one
-   first, then the names it had before */
-std::vector<std::string> portDirs() {
-    std::vector<std::string> out;
-#if defined(_WIN32)
-    const char* a = getenv("APPDATA");
-    if (!a || !*a) return out;
-    for (const char* n : {"Path of Radiance", "FE9Port"}) out.push_back(std::string(a) + "\\" + n + "\\card_a");
-#else
-    const char* h = getenv("HOME");
-    const std::string home = h ? h : "";
-#if defined(__linux__)
-    const char* x = getenv("XDG_DATA_HOME");
-    const std::string data = x && *x == '/' ? std::string(x) : home + "/.local/share";
-    for (const char* n : {"Path of Radiance", "FE9Port"}) out.push_back(data + "/" + n + "/card_a");
-#else
-    for (const char* n : {"FE9Port", "Fire Emblem Path of Radiance"})
-        out.push_back(home + "/Library/Application Support/" + n + "/card_a");
-#endif
-#endif
-    return out;
-}
-
 /* as fe10_setup_automated (setupui.cpp, only in the build with graphics) */
 bool automated() {
     for (const char* v : {"FE10_BOT", "FE10_OFFSCREEN", "FE10_FAST", "FE10_HEADLESS", "FE10_AUTOPRESS", "FE10_QUIT_FRAME",
@@ -269,7 +248,251 @@ bool automated() {
     return false;
 }
 
-/* the first of these folders with clear data ("" = none). The game asks for the card in every frame of the
+#if defined(__APPLE__)
+constexpr const char* kUsual[] = {"FE9Port", "Fire Emblem Path of Radiance"};
+#else
+constexpr const char* kUsual[] = {"Path of Radiance", "FE9Port"};
+#endif
+/* the folder the programs of this user keep their data in, "" = none */
+std::string dataHome() {
+#if defined(_WIN32)
+    const char* a = getenv("APPDATA");
+    return a ? a : "";
+#else
+    const char* h = getenv("HOME");
+    const std::string home = h ? h : "";
+#if defined(__linux__)
+    const char* x = getenv("XDG_DATA_HOME");
+    return x && *x == '/' ? std::string(x) : home + "/.local/share";
+#else
+    return home + "/Library/Application Support";
+#endif
+#endif
+}
+
+/* ---- saves of a Path of Radiance port that a game launcher started (docs/port/POR_TRANSFER.md)
+
+   Launchers give each game a folder of its own, <game folder>/recompdata, and the port's memory card is card_a
+   in it. Looked for, only reading, in the game folders beside our own (when a launcher started us too), in the
+   libraries of RecompLauncher and Quiver, and in the game folders their lists name. What the game folder is
+   called does not matter. On a thread of its own: a library may be on a slow drive. */
+constexpr const char* kData = "recompdata";
+
+/* can p be turned into a string? (Windows: path::string() ends the program for what the code page lacks) */
+#ifdef _WIN32
+extern "C" __declspec(dllimport) unsigned __stdcall GetACP(void);
+#endif
+bool named(const fs::path& p) {
+#ifdef _WIN32
+    static const bool u8 = GetACP() == 65001;   /* as the manifest asks for */
+    for (wchar_t c : p.native())
+        if (u8 ? c >= 0xD800 && c < 0xE000 : c > 126) return false;
+#endif
+    (void)p;
+    return true;
+}
+bool utf8(const std::string& s) {
+    for (size_t i = 0; i < s.size();) {
+        const uint8_t c = (uint8_t)s[i++];
+        int n = c < 0x80 ? 0 : c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : -1;
+        if (n < 0) return false;
+        for (; n; n--)
+            if (i >= s.size() || ((uint8_t)s[i++] & 0xC0) != 0x80) return false;
+    }
+    return true;
+}
+
+/* the JSON string that starts at s[i] == '"'; i ends up behind it */
+std::string jsonString(const std::string& s, size_t& i) {
+    std::string o;
+    auto hex = [&](size_t at) {
+        unsigned v = 0;
+        for (size_t k = at; k < at + 4; k++) {
+            const char c = k < s.size() ? s[k] : 0;
+            v = v << 4 | (unsigned)(c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : 0);
+        }
+        return v;
+    };
+    for (i++; i < s.size() && s[i] != '"'; i++) {
+        if (s[i] != '\\' || i + 1 >= s.size()) {
+            o += s[i];
+            continue;
+        }
+        const char c = s[++i];
+        if (c != 'u') {
+            o += c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c == 'b' ? '\b' : c == 'f' ? '\f' : c;
+            continue;
+        }
+        unsigned v = hex(i + 1);
+        i += 4;
+        if (v >= 0xD800 && v < 0xDC00 && i + 2 < s.size() && s[i + 1] == '\\' && s[i + 2] == 'u') {
+            v = 0x10000 + ((v - 0xD800) << 10) + ((hex(i + 3) - 0xDC00) & 0x3FF);
+            i += 6;
+        }
+        if (v < 0x80) o += (char)v;
+        else if (v < 0x800) o += {(char)(0xC0 | v >> 6), (char)(0x80 | (v & 63))};
+        else if (v < 0x10000) o += {(char)(0xE0 | v >> 12), (char)(0x80 | (v >> 6 & 63)), (char)(0x80 | (v & 63))};
+        else o += {(char)(0xF0 | v >> 18), (char)(0x80 | (v >> 12 & 63)), (char)(0x80 | (v >> 6 & 63)), (char)(0x80 | (v & 63))};
+    }
+    i++;
+    return o;
+}
+/* absolute paths that a JSON file has under this key, as "key": "path" or "key": ["path", ...], at any depth */
+void jsonPaths(const std::string& s, const char* key, std::vector<std::string>& out) {
+    auto space = [&](size_t& i) {
+        while (i < s.size() && (s[i] == ' ' || s[i] == '\n' || s[i] == '\r' || s[i] == '\t')) i++;
+    };
+    auto add = [&](const std::string& p) {
+        if (!p.empty() && p.find('\0') == std::string::npos && utf8(p) && fs::path(p).is_absolute()) out.push_back(p);
+    };
+    for (size_t i = 0; i < s.size();) {
+        if (s[i] != '"') {
+            i++;
+            continue;
+        }
+        if (jsonString(s, i) != key) continue;
+        space(i);
+        if (i >= s.size() || s[i] != ':') continue;
+        space(++i);
+        const bool list = i < s.size() && s[i] == '[';
+        if (list) space(++i);
+        while (i < s.size() && s[i] == '"') {
+            add(jsonString(s, i));
+            space(i);
+            if (!list || i >= s.size() || s[i] != ',') break;
+            space(++i);
+        }
+    }
+}
+std::string readText(const std::string& file) {
+    std::vector<uint8_t> d;
+    std::error_code ec;
+    if (!fs::is_regular_file(file, ec) || !readAll(file, d, 32u << 20)) return "";
+    return std::string(d.begin(), d.end());
+}
+
+struct Places {   /* from the environment, which a thread must not read */
+    std::string own;                  /* RECOMPLAUNCHER_DATA */
+    std::vector<std::string> homes;   /* data folders of this user's programs */
+    std::string library;              /* RecompLauncher's usual library */
+};
+Places launcherPlaces() {
+    Places p;
+    if (const char* d = getenv("RECOMPLAUNCHER_DATA")) p.own = d;
+    while (p.own.size() > 1 && (p.own.back() == '/' || p.own.back() == '\\')) p.own.pop_back();
+    if (std::string h = dataHome(); !h.empty()) p.homes.push_back(h);
+#if defined(_WIN32)
+    const char* drive = getenv("SystemDrive");
+    p.library = std::string(drive && *drive ? drive : "C:") + "\\Recomp Library";
+#else
+    const char* h = getenv("HOME");
+    if (!h || !*h) return p;
+    p.library = std::string(h) + "/Games/Recomp Library";
+#if defined(__linux__)
+    /* inside a Flatpak XDG_DATA_HOME is the Flatpak's own; RecompLauncher's Flatpak keeps its list there,
+       Quiver's uses ~/.local/share */
+    p.homes.push_back(std::string(h) + "/.local/share");
+    p.homes.push_back(std::string(h) + "/.var/app/com.recomplauncher.RecompLauncher/data");
+#endif
+#endif
+    return p;
+}
+
+std::vector<std::string> launcherDirs(const Places& p) {
+    std::vector<std::string> roots, games, out;
+    auto once = [](std::vector<std::string>& v, const std::string& x) {
+        if (std::find(v.begin(), v.end(), x) == v.end()) v.push_back(x);
+    };
+    if (utf8(p.own))
+        if (const fs::path own(p.own); own.is_absolute() && own.filename() == kData)
+            once(roots, own.parent_path().parent_path().string());
+    once(roots, p.library);
+    for (const std::string& h : p.homes) {
+        const std::string rl = readText(h + "/com.recomplauncher.app/library.json"), quiver = h + "/com.quiverlauncher.app";
+        for (const char* key : {"library_dir", "library_dirs"}) jsonPaths(rl, key, roots);
+        jsonPaths(rl, "path", games);
+        once(roots, quiver + "/apps");
+        jsonPaths(readText(quiver + "/apps-folder.json"), "path", roots);
+        jsonPaths(readText(quiver + "/installs.json"), "dir", games);
+    }
+    int budget = 5000;   /* folder entries: never a whole drive, whatever a list names */
+    std::error_code ec;
+    auto game = [&](const fs::path& g) {   /* a game folder that a launcher gave its data folder */
+        if (!fs::is_directory(g / kData, ec)) return false;
+        if (fs::is_directory(g / kData / "card_a", ec)) once(out, (g / kData / "card_a").string());
+        return true;
+    };
+    auto inside = [&](const std::string& root, std::vector<std::string>* rest) {
+        for (fs::directory_iterator it(root, ec), end; !ec && it != end && budget > 0; it.increment(ec), budget--) {
+            std::error_code e2;
+            const fs::path& g = it->path();
+            if (!named(g) || !it->is_directory(e2) || g.filename().string()[0] == '.') continue;
+            if (!game(g) && rest) rest->push_back(g.string());
+        }
+    };
+    for (const std::string& g : games)
+        if (budget-- > 0) game(g);
+    std::vector<std::string> seen, groups;
+    for (const std::string& r : roots) {
+        if (std::find(seen.begin(), seen.end(), r) != seen.end()) continue;
+        seen.push_back(r);
+        inside(r, &groups);
+    }
+    for (const std::string& g : groups) inside(g, nullptr);   /* Quiver sorts games into folders, one per console */
+    return out;
+}
+
+/* never destroyed: the thread may still run when the game ends */
+struct Search {
+    std::mutex mu;
+    std::condition_variable cv;
+    std::vector<std::string> dirs;
+    std::chrono::steady_clock::time_point at;
+    bool running = false, done = false;
+};
+Search& search() {
+    static Search* s = new Search;
+    return *s;
+}
+bool automatic() {   /* may the port's save be looked for? */
+    const char* e = getenv("FE10_POR_SAVE");
+    return (e && strcmp(e, "auto") == 0) || (!(e && *e) && !automated());
+}
+/* what was found so far; starts a search at most every 30 seconds. wait: for the first one, up to 2 seconds */
+std::vector<std::string> launched(bool wait) {
+    if (!automatic()) return {};
+    Search& s = search();
+    std::unique_lock lk{s.mu};
+    if (!s.running && (!s.done || std::chrono::steady_clock::now() - s.at > std::chrono::seconds(30))) {
+        s.running = true;
+        std::thread([&s, p = launcherPlaces()] {
+            std::vector<std::string> d = launcherDirs(p);
+            std::lock_guard l2{s.mu};
+            if (trace())
+                for (const std::string& x : d) fprintf(stderr, "fe10-card: from a launcher: %s\n", x.c_str());
+            s.dirs = std::move(d);
+            s.at = std::chrono::steady_clock::now();
+            s.running = false;
+            s.done = true;
+            s.cv.notify_all();
+        }).detach();
+    }
+    if (wait && !s.done) s.cv.wait_for(lk, std::chrono::seconds(2), [&] { return s.done; });
+    return s.dirs;
+}
+
+/* the folders the Path of Radiance port may keep its memory card in: its usual one (its fe9_save_dir), the
+   names that had before, then those of game launchers */
+std::vector<std::string> portDirs(bool wait = false) {
+    std::vector<std::string> out;
+    const std::string home = dataHome();
+    if (!home.empty())
+        for (const char* n : kUsual) out.push_back((fs::path(home) / n / "card_a").make_preferred().string());
+    for (const std::string& d : launched(wait)) out.push_back(d);
+    return out;
+}
+
+/* of these folders the one with the clear data saved last ("" = none). The game asks for the card in every frame of the
    file menu: the folders are looked at every 2 seconds, the saves read only when something changed */
 std::string autoSource(bool now = false) {
     static std::mutex mu;
@@ -277,12 +500,11 @@ std::string autoSource(bool now = false) {
     static std::chrono::steady_clock::time_point at;
     static bool have = false;
     std::lock_guard lk{mu};
-    const char* e = getenv("FE10_POR_SAVE");
-    if (automated() && !(e && strcmp(e, "auto") == 0)) return "";
+    if (!automatic()) return "";
     const auto t = std::chrono::steady_clock::now();
     if (have && !now && t - at < std::chrono::seconds(2)) return found;
     at = t;
-    const std::vector<std::string> dirs = portDirs();
+    const std::vector<std::string> dirs = portDirs(now);
     std::string state = "|";
     for (const std::string& d : dirs)
         for (const std::string& f : saveFiles(d)) {
@@ -294,12 +516,15 @@ std::string autoSource(bool now = false) {
     seen = state;
     have = true;
     found.clear();
+    uint32_t last = 0;
     for (const std::string& d : dirs) {
         std::vector<uint8_t> g;
         std::error_code ec;
         if (!fs::is_directory(d, ec) || !loadSource(d, g, nullptr).empty() || !clearCount(g)) continue;
+        const uint32_t saved = be32(g.data() + 0x28);   /* the card's time of the last write */
+        if (!found.empty() && saved <= last) continue;
         found = d;
-        break;
+        last = saved;
     }
     return found;
 }
@@ -360,6 +585,9 @@ void done(CardCb cb, int32_t chan, int32_t r) {
 extern "C" {
 
 void fe10_CARDInit(void) {}
+
+/* at the start of the game, so that the search is over when a menu asks for the card */
+void fe10_por_search(void) { launched(false); }
 
 int32_t fe10_CARDProbeEx(int32_t chan, int32_t* memSize, int32_t* sectorSize) {
     bool on = chan == 0 && present();

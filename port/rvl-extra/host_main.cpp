@@ -71,6 +71,7 @@
 #include <string>
 #endif
 
+extern "C" void fe10_por_search(void);
 extern "C" {
 extern void (*const fe10_ctors[])(void);
 /* clang-emitted static initialisers of the game objects, moved out of __mod_init_func / .CRT$XCU
@@ -510,5 +511,6 @@ int main(int argc, char** argv) {
 #ifdef FE10_AURORA
     fe10_gfx_init(argc, argv);   /* window + GX (gx_aurora.cpp); FE10_HEADLESS=1: none */
 #endif
+    fe10_por_search();   /* card_host.cpp: saves of the Path of Radiance port in the launchers' folders */
     fe10_os_run_main(boot);   /* never returns */
 }

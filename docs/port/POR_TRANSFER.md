@@ -17,8 +17,22 @@ save is only read. It is looked for in
 | Linux | `$XDG_DATA_HOME/Path of Radiance/card_a` (default `~/.local/share`), then `FE9Port/card_a` |
 | Mac | `~/Library/Application Support/FE9Port/card_a`, then `Fire Emblem Path of Radiance/card_a` |
 
-(`fe9_save_dir` / `profileDir` in the Path of Radiance port's `app_mac.cpp`.) A save that a game launcher keeps
-in a folder of its own is not found: import it.
+(`fe9_save_dir` / `profileDir` in the Path of Radiance port's `app_mac.cpp`.)
+
+Game launchers (RecompLauncher, Quiver) give each game a folder of its own, and the port's save is then in
+`<game folder>/recompdata/card_a`, whatever the game folder is called. These are searched too, only reading, on a
+thread at the start and at most every 30 seconds while a menu asks for the card:
+
+* the folders beside our own, when a launcher started this game too (`RECOMPLAUNCHER_DATA`);
+* RecompLauncher's usual library (`%SystemDrive%\Recomp Library`, `~/Games/Recomp Library`) and, from its
+  `com.recomplauncher.app/library.json`, `library_dir`, `library_dirs` and the `path` of each game;
+* Quiver's `com.quiverlauncher.app/apps` or the folder in its `apps-folder.json`, also one folder deeper (it can sort
+  games by console), and the `dir` of each game in `installs.json`.
+
+(Both data folders: `%APPDATA%`, `~/Library/Application Support`, `$XDG_DATA_HOME`, `~/.local/share`, and that of
+RecompLauncher's Flatpak.) At most 5000 folder entries are looked at, never a whole drive. Not found: a portable copy
+of a launcher, unless it started this game too, and, from inside RecompLauncher's Flatpak, a save outside the folders
+that the Flatpak may read. Of several finished saves the one saved last is used (the time in the `.gci` header).
 
 Other saves, mod menu, page **Saves**, "Path of Radiance save...":
 
@@ -59,7 +73,7 @@ PoR block (slot header +0x3C flag, 0x1000 bytes) is byte-identical over its used
 the 44 unit records); the rest of the 0x1000 bytes is leftover scratch memory in both. System block
 equal except times and CRCs. Raw card import: blocks gathered through the FAT give the same file.
 
-`port/tools/save_test.cpp` part 3 checks which save becomes the card (made-up saves, no game data).
+`port/tools/save_test.cpp` parts 3 and 4 check which save becomes the card (made-up saves, no game data).
 
 ## Clear data check
 
