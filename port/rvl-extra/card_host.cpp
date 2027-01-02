@@ -8,8 +8,10 @@
 
    Here the card is a read-only card that holds one file: the save the player imported on the mod
    menu's Saves page, kept as <user dir>/por_save/01-GFEE-FIREEMBLEM8J.gci (Dolphin's GCI format: the
-   64-byte directory entry, then the blocks). Without that file there is no card, as before
-   (CARD_RESULT_NOCARD). Asynchronous calls complete before they return; their callback runs
+   64-byte directory entry, then the blocks). When there is none, or it has no clear data, the card is the
+   Path of Radiance port's own save on this computer, if that has clear data (only read, never copied or
+   written); "Remove Save" switches this off (por_save/off) until the next import or "Offer Found Save".
+   Without either there is no card (CARD_RESULT_NOCARD). Asynchronous calls complete before they return; their callback runs
    synchronously (as in nand_host.cpp).
 
    Import sources: a .gci file (Dolphin's Memory Card Manager export, Dolphin's GCI folder, or the
@@ -17,11 +19,13 @@
    .gcs (GameShark) file, or a folder holding one of these.
 
    FE10_POR_SAVE=path   use this file/card/folder as the card's source instead of the imported save
-                        ("off": no card)
+                        ("off": no card; "auto": the Path of Radiance port's save also in automated
+                        runs, which otherwise never look for it, so that they are the same everywhere)
    FE10_TRACE_CARD=1    print every CARD call */
 #include "fe10/replacefile.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -30,7 +34,6 @@
 #include <filesystem>
 #include <mutex>
 #include <string>
-#include <sys/stat.h>
 #include <vector>
 
 extern "C" const char* fe10_user_dir(void);   /* settings.cpp */
@@ -127,19 +130,66 @@ std::string fromRaw(const std::vector<uint8_t>& c, std::vector<uint8_t>& gci) {
     return "no Path of Radiance save on this memory card";
 }
 
-/* any supported file or folder -> the save as .gci bytes; returns "" or the reason */
+/* clear data in the save, counted as the game does: of the six chapter slots (0x2000 + i * 0x4000 of
+   the file data, FE8J header) the newest one per save number (+0x62, time +0x48) counts when its kind
+   +0x64 is 0x20 "cleared" (rP fn_801062C0, rF fn_801959A0 state 0x14) */
+int clearCount(const std::vector<uint8_t>& gci) {
+    int best[256];
+    uint32_t tm[256] = {};
+    for (int& x : best) x = -1;
+    for (int i = 0; i < 6; i++) {
+        size_t o = 0x40 + 0x2000 + (size_t)i * 0x4000;
+        if (o + 0x70 > gci.size()) break;
+        const uint8_t* h = gci.data() + o;
+        if (be32(h + 0x40) != 0x4645384A || be32(h + 0x44) != 0x20050201 || h[0x60] == 1) continue;
+        uint32_t t = be32(h + 0x48);
+        if (t > 0x100000) t = 0;
+        if (best[h[0x62]] < 0 || tm[h[0x62]] < t) best[h[0x62]] = i, tm[h[0x62]] = t;
+    }
+    int n = 0;
+    for (int k = 0; k < 5; k++)
+        if (best[k] >= 0 && gci[0x40 + 0x2000 + (size_t)best[k] * 0x4000 + 0x64] == 0x20) n++;
+    return n;
+}
+
+/* the files in a folder that may hold a save, sorted. On Windows without the names that are not plain
+   ASCII: path::string() ends the program for one that the code page does not have */
+std::vector<std::string> saveFiles(const std::string& dir) {
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const fs::path name = it->path().filename();
+#ifdef _WIN32
+        if (std::any_of(name.native().begin(), name.native().end(), [](wchar_t c) { return c > 126; })) continue;
+#endif
+        std::string ext = name.extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+        if (ext == ".gci" || ext == ".raw" || ext == ".gcp" || ext == ".gcs") out.push_back(dir + "/" + name.string());
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+/* any supported file or folder -> the save as .gci bytes; returns "" or the reason. Of a
+   folder's saves the first one with clear data, else the first one */
 std::string loadSource(const std::string& path, std::vector<uint8_t>& gci, std::string* what) {
     std::error_code ec;
     if (fs::is_directory(path, ec)) {
-        std::vector<fs::path> files;
-        for (auto& de : fs::directory_iterator(path, ec)) files.push_back(de.path());
-        std::sort(files.begin(), files.end());
-        for (const fs::path& f : files) {
-            std::string ext = f.extension().string();
-            std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-            if (ext != ".gci" && ext != ".raw" && ext != ".gcp" && ext != ".gcs") continue;
-            if (loadSource(f.string(), gci, what).empty()) return "";
+        std::vector<std::string> files = saveFiles(path);
+        bool found = false;
+        for (const std::string& f : files) {
+            std::vector<uint8_t> g;
+            std::string w;
+            if (fs::is_directory(f, ec) || !loadSource(f, g, &w).empty()) continue;
+            const bool clear = clearCount(g) > 0;
+            if (!found || clear) {
+                gci = std::move(g);
+                if (what) *what = w;
+            }
+            found = true;
+            if (clear) break;
         }
+        if (found) return "";
         return "no Path of Radiance save in this folder";
     }
     std::vector<uint8_t> d;
@@ -170,28 +220,6 @@ std::string loadSource(const std::string& path, std::vector<uint8_t>& gci, std::
     return "not a Path of Radiance save (expected a .gci file or a GameCube memory card image)";
 }
 
-/* clear data in the save, counted as the game does: of the six chapter slots (0x2000 + i * 0x4000 of
-   the file data, FE8J header) the newest one per save number (+0x62, time +0x48) counts when its kind
-   +0x64 is 0x20 "cleared" (rP fn_801062C0, rF fn_801959A0 state 0x14) */
-int clearCount(const std::vector<uint8_t>& gci) {
-    int best[256];
-    uint32_t tm[256] = {};
-    for (int& x : best) x = -1;
-    for (int i = 0; i < 6; i++) {
-        size_t o = 0x40 + 0x2000 + (size_t)i * 0x4000;
-        if (o + 0x70 > gci.size()) break;
-        const uint8_t* h = gci.data() + o;
-        if (be32(h + 0x40) != 0x4645384A || be32(h + 0x44) != 0x20050201 || h[0x60] == 1) continue;
-        uint32_t t = be32(h + 0x48);
-        if (t > 0x100000) t = 0;
-        if (best[h[0x62]] < 0 || tm[h[0x62]] < t) best[h[0x62]] = i, tm[h[0x62]] = t;
-    }
-    int n = 0;
-    for (int k = 0; k < 5; k++)
-        if (best[k] >= 0 && gci[0x40 + 0x2000 + (size_t)best[k] * 0x4000 + 0x64] == 0x20) n++;
-    return n;
-}
-
 /* beside the saves (nand/), which stay in the user folder also in Linux portable mode */
 std::string storeDir() {
     const char* n = getenv("FE10_NAND_DIR");
@@ -204,6 +232,93 @@ std::string storeDir() {
     return std::string(fe10_user_dir()) + "/por_save";
 }
 std::string storePath() { return storeDir() + "/01-GFEE-FIREEMBLEM8J.gci"; }
+std::string offPath() { return storeDir() + "/off"; }   /* there: the port's save is not offered */
+bool exists(const std::string& p) {
+    std::error_code ec;
+    return fs::exists(p, ec);
+}
+
+/* the folders the Path of Radiance port keeps its memory card in (its fe9_save_dir), the current one
+   first, then the names it had before */
+std::vector<std::string> portDirs() {
+    std::vector<std::string> out;
+#if defined(_WIN32)
+    const char* a = getenv("APPDATA");
+    if (!a || !*a) return out;
+    for (const char* n : {"Path of Radiance", "FE9Port"}) out.push_back(std::string(a) + "\\" + n + "\\card_a");
+#else
+    const char* h = getenv("HOME");
+    const std::string home = h ? h : "";
+#if defined(__linux__)
+    const char* x = getenv("XDG_DATA_HOME");
+    const std::string data = x && *x == '/' ? std::string(x) : home + "/.local/share";
+    for (const char* n : {"Path of Radiance", "FE9Port"}) out.push_back(data + "/" + n + "/card_a");
+#else
+    for (const char* n : {"FE9Port", "Fire Emblem Path of Radiance"})
+        out.push_back(home + "/Library/Application Support/" + n + "/card_a");
+#endif
+#endif
+    return out;
+}
+
+/* as fe10_setup_automated (setupui.cpp, only in the build with graphics) */
+bool automated() {
+    for (const char* v : {"FE10_BOT", "FE10_OFFSCREEN", "FE10_FAST", "FE10_HEADLESS", "FE10_AUTOPRESS", "FE10_QUIT_FRAME",
+                          "FE10_INPUT_SIM", "FE10_SHOT", "FE10_DISC"})
+        if (const char* e = getenv(v); e && *e) return true;
+    return false;
+}
+
+/* the first of these folders with clear data ("" = none). The game asks for the card in every frame of the
+   file menu: the folders are looked at every 2 seconds, the saves read only when something changed */
+std::string autoSource(bool now = false) {
+    static std::mutex mu;
+    static std::string found, seen;
+    static std::chrono::steady_clock::time_point at;
+    static bool have = false;
+    std::lock_guard lk{mu};
+    const char* e = getenv("FE10_POR_SAVE");
+    if (automated() && !(e && strcmp(e, "auto") == 0)) return "";
+    const auto t = std::chrono::steady_clock::now();
+    if (have && !now && t - at < std::chrono::seconds(2)) return found;
+    at = t;
+    const std::vector<std::string> dirs = portDirs();
+    std::string state = "|";
+    for (const std::string& d : dirs)
+        for (const std::string& f : saveFiles(d)) {
+            std::error_code e1, e2;
+            state += f + "|" + std::to_string(fs::file_size(f, e1)) + "|" +
+                     std::to_string(fs::last_write_time(f, e2).time_since_epoch().count()) + "|";
+        }
+    if (have && state == seen) return found;
+    seen = state;
+    have = true;
+    found.clear();
+    for (const std::string& d : dirs) {
+        std::vector<uint8_t> g;
+        std::error_code ec;
+        if (!fs::is_directory(d, ec) || !loadSource(d, g, nullptr).empty() || !clearCount(g)) continue;
+        found = d;
+        break;
+    }
+    return found;
+}
+/* the imported save has clear data? (read again only when it changed) */
+int storeState() {   /* 0 = none, 1 = clear data, 2 = without */
+    static std::mutex mu;
+    static int state = 0;
+    static uintmax_t size = 0;
+    static fs::file_time_type time;
+    std::lock_guard lk{mu};
+    std::error_code ec, e2;
+    const uintmax_t n = fs::file_size(storePath(), ec);
+    const auto t = fs::last_write_time(storePath(), e2);
+    if (ec || e2) return state = 0;
+    if (state && n == size && t == time) return state;
+    size = n, time = t;
+    std::vector<uint8_t> g;
+    return state = loadSource(storePath(), g, nullptr).empty() && clearCount(g) > 0 ? 1 : 2;
+}
 
 /* the card */
 struct Card {
@@ -213,15 +328,27 @@ struct Card {
     std::vector<uint8_t> gci;   /* the file while mounted */
 } gCard;
 
-std::string sourcePath() {
-    if (const char* e = getenv("FE10_POR_SAVE"); e && *e) return strcmp(e, "off") == 0 ? std::string() : std::string(e);
-    return storePath();
+/* what the card holds: FE10_POR_SAVE, the imported save, the Path of Radiance port's save; "" = no card */
+std::string sourcePath(bool now = false) {
+    if (const char* e = getenv("FE10_POR_SAVE"); e && *e && strcmp(e, "auto") != 0)
+        return strcmp(e, "off") == 0 || !exists(e) ? std::string() : std::string(e);
+    const int st = storeState();
+    if (st != 1 && !exists(offPath()))
+        if (std::string a = autoSource(now); !a.empty()) return a;
+    return st ? storePath() : std::string();
 }
-bool present() {
-    std::string p = sourcePath();
-    if (p.empty()) return false;
-    struct stat st;
-    return stat(p.c_str(), &st) == 0;
+bool present() { return !sourcePath().empty(); }
+
+/* date and time of the save's card comment */
+std::string savedAt(const std::vector<uint8_t>& g) {
+    const uint32_t c = be32(g.data() + 0x3C);
+    if (c > g.size() - 0x40 - 64) return "";
+    const char* p = (const char*)g.data() + 0x40 + c + 32;
+    std::string s(p, strnlen(p, 32));
+    while (!s.empty() && s.back() == ' ') s.pop_back();
+    size_t n;
+    while ((n = s.find("  ")) != std::string::npos) s.erase(n, 1);
+    return s;
 }
 
 void done(CardCb cb, int32_t chan, int32_t r) {
@@ -246,18 +373,19 @@ int32_t fe10_CARDGetResultCode(int32_t chan) { return chan == 0 ? gCard.result :
 int32_t fe10_CARDMountAsync(int32_t chan, void*, CardCb detachCb, CardCb attachCb) {
     (void)detachCb;   /* never pulled */
     std::lock_guard lk{gCard.mu};
-    if (chan != 0 || !present()) {
+    const std::string src = chan == 0 ? sourcePath(true) : std::string();
+    if (src.empty()) {
         gCard.result = CARD_NOCARD;
         return CARD_NOCARD;
     }
-    std::string err = loadSource(sourcePath(), gCard.gci, nullptr);
+    std::string err = loadSource(src, gCard.gci, nullptr);
     if (!err.empty()) {
         /* a card with nothing the game knows on it */
-        fprintf(stderr, "fe10-card: %s: %s\n", sourcePath().c_str(), err.c_str());
+        fprintf(stderr, "fe10-card: %s: %s\n", src.c_str(), err.c_str());
         gCard.gci.clear();
     }
     gCard.mounted = true;
-    if (trace()) fprintf(stderr, "fe10-card: mount (%s)\n", gCard.gci.empty() ? "empty" : "Path of Radiance save");
+    if (trace()) fprintf(stderr, "fe10-card: mount (%s: %s)\n", gCard.gci.empty() ? "empty" : "Path of Radiance save", src.c_str());
     gCard.result = CARD_BUSY;
     done(attachCb, chan, CARD_READY);
     return CARD_READY;
@@ -385,6 +513,7 @@ int fe10_por_import(const char* src, char* msg, int size) {
         snprintf(msg, size, "cannot write %s", storePath().c_str());
         return 0;
     }
+    fe10::removeFile(offPath());
     snprintf(msg, size, "%s, %d clear data", what.c_str(), clearCount(gci));
     return clearCount(gci) > 0 ? 1 : 2;
 }
@@ -397,21 +526,7 @@ int fe10_por_info(char* text, int size) {
         if (size > 0) *text = 0;
         return 0;
     }
-    uint32_t c = be32(g.data() + 0x3C);
-    std::string s;
-    if (c + 64 <= g.size() - 0x40) {
-        const char* p = (const char*)g.data() + 0x40 + c;
-        std::string a(p, strnlen(p, 32)), b(p + 32, strnlen(p + 32, 32));
-        auto trim = [](std::string x) {
-            while (!x.empty() && (x.back() == ' ' || x.back() == 0)) x.pop_back();
-            return x;
-        };
-        s = trim(b);
-        size_t n;
-        while ((n = s.find("  ")) != std::string::npos) s.erase(n, 1);
-        (void)a;
-    }
-    snprintf(text, size, "%s", s.c_str());
+    snprintf(text, size, "%s", savedAt(g).c_str());
     return clearCount(g) > 0 ? 1 : 2;
 }
 
@@ -421,9 +536,40 @@ int fe10_por_probe(const char* path) {
     return loadSource(path, g, nullptr).empty() ? 1 : 0;
 }
 
+/* the i-th folder the Path of Radiance port's save may be in; 0 = no more */
+int fe10_por_port_dir(int i, char* out, int size) {
+    const std::vector<std::string> d = portDirs();
+    if (i < 0 || (size_t)i >= d.size()) return 0;
+    snprintf(out, size, "%s", d[i].c_str());
+    return 1;
+}
+
+/* the Path of Radiance port's finished save: 0 = none found or an imported one with clear data is used,
+   1 = a new game offers it, 2 = switched off; text = as fe10_por_info */
+int fe10_por_auto(char* text, int size) {
+    if (size > 0) *text = 0;
+    if (storeState() == 1) return 0;
+    const std::string d = autoSource();
+    std::vector<uint8_t> g;
+    if (d.empty() || !loadSource(d, g, nullptr).empty()) return 0;
+    snprintf(text, size, "%s", savedAt(g).c_str());
+    return exists(offPath()) ? 2 : 1;
+}
+
+/* offer the Path of Radiance port's save again, or no longer; 0 = could not be written */
+int fe10_por_auto_set(int on) {
+    if (on) return !fe10::removeFile(offPath());
+    std::error_code ec;
+    fs::create_directories(storeDir(), ec);
+    FILE* f = fe10::openFile(offPath(), "wb");
+    return f && fclose(f) == 0;
+}
+
+/* new games start without Path of Radiance data; 1 = an imported save is gone */
 int fe10_por_remove(void) {
     bool gone = false;
     fe10::fileStep([&](std::error_code& ec) { gone = fs::remove(storePath(), ec); });
+    fe10_por_auto_set(0);
     return gone ? 1 : 0;
 }
 
