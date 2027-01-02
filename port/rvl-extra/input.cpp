@@ -1506,7 +1506,7 @@ uint32_t fe10_input_port_buttons(void) {
     act = fe10_encounter_pad(cameraKeys(act));
     {   /* the wheel's notches, and a steady zoom while a key is held */
         const float n = (float)gZoomNotch.exchange(0) + 0.18f * (float)((int)(act >> FE10_ACT_ZOOM_OUT & 1) - (int)(act >> FE10_ACT_ZOOM_IN & 1));
-        if (n != 0.f && fe10_mouse_map_shown()) fe10_mouse_zoom(n);
+        if (n != 0.f && (fe10_mouse_map_shown() || fe10_fight_cam())) fe10_mouse_zoom(n);
     }
     if (fe10_filemenu_active()) act &= ~(1u << FE10_ACT_MINUS);   /* opens the mod menu there (gamemenu.cpp) */
     bool up, down, left, right;

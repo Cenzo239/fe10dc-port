@@ -534,10 +534,16 @@ static inline void CamV(Cam* c, Vec a) { c->v08(a); }
 
 void fn_800D68C0(CamProc* p);
 
+#if TARGET_PC
+void fe10_fight_cam_start(void);
+#endif
 void fn_800D6950(CamProc* p) {
     Bat* b = fn_801CE7F4();
     Cam* c = fn_8012FCD0();
     int lv;
+#if TARGET_PC   /* what the player does from here on stays (port/rvl-extra/mouse.cpp) */
+    fe10_fight_cam_start();
+#endif
     p->f30 = c->f8;
     p->o60 = c->o1C;
     if (c->f8 < 30.0f) {

@@ -60,6 +60,10 @@ extern void fn_8012F800(Cam*);
 
 extern u8 lbl_804CB819;
 struct Fl { u8 pad[0x93c]; f32 x; f32 y; u8 pad2[8]; f32 z; };
+#if TARGET_PC
+int fe10_fight_cam(void);
+void fe10_fight_moved(f32 yaw, f32 tilt);
+#endif
 void fn_8012F640(Cam* c) {
     f32 kxy, kz;
     c->v68 = (7.0f * c->v68 + 1.0f) / 8.0f;
@@ -92,9 +96,21 @@ void fn_8012F640(Cam* c) {
     c->cur.y = (p.y * kxy + t.y) / (1.0f + kxy);
     c->cur.z = (p.z * kz + t.z) / (1.0f + kz);
     }
+#if TARGET_PC   /* also during a fight or a skill on the map (port/rvl-extra/mouse.cpp) */
+    {
+        int fight = fe10_fight_cam();
+        if (lbl_804CB818 == 0 || fight) {
+            f32 yaw = c->a.x;
+            f32 tilt = c->a.y;
+            c->v3();
+            if (fight) fe10_fight_moved(c->a.x - yaw, c->a.y - tilt);
+        }
+    }
+#else
     if (lbl_804CB818 == 0) {
         c->v3();
     }
+#endif
     {
     f32 q = 7.0f * c->v68;
     c->b.z = (c->b.z * q + c->a.z) / (1.0f + q);

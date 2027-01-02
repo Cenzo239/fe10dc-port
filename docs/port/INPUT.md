@@ -195,6 +195,13 @@ two sets in settings.ini, or switches the camera keys off. The controller defaul
   the player's back. A new chapter, a restart, a loaded checkpoint and an animation's close view begin at the game's own;
   a 3D battle and a rewind keep the player's. Beyond the furthest own one the map's fog moves along (`fe10_zoom_fog`). The
   ground under the pointer stays there. Small steps of a touchpad add up to notches.
+- **Fights on the map** (`fe10_fight_cam`): zoom, turning and tilting also work while a fight, a staff or a skill
+  runs on the map (not in the 3D scene, a conversation, an event or a tutorial demonstration). The game keeps the pad away from its
+  camera then (`lbl_804CB818`); rH `fn_8012F640` lets it through. The fight's own camera process (`E_OnBtCamera`, rK
+  `fn_800D6950`) goes further away for long ranges, closer for some animations and puts distance and tilt back at the end:
+  what the player has zoomed or tilted meanwhile stays (`fe10_zoom_fight`, `fe10_fight_cam_end`), the rest is the game's. The
+  health plates (rE `fn_800EF6F4`) get their height once, from where the two stand on the picture; after the player has
+  moved the camera it is worked out every frame. Trace: `FE10_TRACE_MOUSE=1`, "fight camera". Nothing changes without an input.
 - **Edges** (`[input] mouse_edge = on|off`, "Scroll at the edges"): the pointer at the edge of the
   window moves the map, only with the focus and while the mouse was used last. In fullscreen the
   pointer is kept on the screen while a map is played.

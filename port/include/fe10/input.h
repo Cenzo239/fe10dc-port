@@ -111,6 +111,12 @@ void fe10_zoom_game(void);              /* the next one is the game's own again 
 void fe10_zoom_forget(void);
 void fe10_zoom_map(void);               /* rL: a map is loaded */
 float fe10_zoom_fog(const void* fog);   /* rA: the fog of the map from further away */
+int fe10_zoom_fight(void* cam);         /* rH: zoomed during this fight, the game's own distances wait */
+int fe10_fight_cam(void);               /* rH: a fight or a skill on the map: the player has the camera too */
+void fe10_fight_moved(float yaw, float tilt);   /* rH: ... by how much it was turned */
+void fe10_fight_plates(void* plates, int i, const float* at);   /* rE: the health plates of a fight and where its two stand */
+void fe10_fight_cam_start(void);        /* rK: the fight's own camera work begins, or is over */
+int fe10_fight_cam_end(void);           /* rK: 1 = the tilt stays the player's */
 void fe10_mouse_zoom(float notches);    /* game thread: map camera, < 0 nearer */
 int fe10_mouse_map_shown(void);         /* 1 while the map cursor is there, free or choosing a target */
 /* buttons drawn over the game (hud.cpp): n of x0 y0 x1 y1, 0..1 of the picture, with ids > 0 */

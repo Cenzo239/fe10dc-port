@@ -311,6 +311,10 @@ static inline void ChatMsg(Glob* g, const char* s) {
 
 int fn_800D70F4(void* p);
 #pragma use_lmw_stmw off
+#if TARGET_PC
+void fe10_fight_cam_start(void);
+int fe10_fight_cam_end(void);
+#endif
 void fn_800D68C0(CamProc* p) {
     Cam* c = fn_8012FCD0();
 #if TARGET_PC   /* run during teardown after the camera went away: no camera, or its memory
@@ -320,11 +324,18 @@ void fn_800D68C0(CamProc* p) {
                    map battle that zoomed out (ballista, long range) the camera stayed out. */
     if (c == 0 || (c->fe10_vt - 0x80000000u >= 0x00600000u && c->fe10_vt - 0x84000000u >= 0x04000000u)) {
         lbl_804CB742 = 0x10;
+        fe10_fight_cam_start();
         return;
     }
 #endif
+#if TARGET_PC   /* what the player tilted or zoomed during the fight stays (port/rvl-extra/mouse.cpp) */
+    if (!fe10_fight_cam_end()) c->f8 = p->f30;
+    fn_8012F5CC(c, p->o60);
+    fe10_fight_cam_start();
+#else
     c->f8 = p->f30;
     fn_8012F5CC(c, p->o60);
+#endif
     c->f68 = 3.0f;
     CamZ2(c);
     fn_8012FCC0();
