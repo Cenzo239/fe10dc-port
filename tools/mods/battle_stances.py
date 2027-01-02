@@ -1167,7 +1167,8 @@ KEYS |= set(ARM_CLEAR) | set(COAT) | set(CAPE_HANG) | set(KNIFE_BACK)
 
 
 def knife_back(bs, raw):
-    """the weapon in the right hand turned end for end"""
+    """the weapon in the right hand turned end for end (the blade is its z; about y, so that the cutting edge, its x, is
+    on the right side as well: turned about x the point was right and the edge on the wrong side)"""
     a = gmodel.GAnim(raw)
     s, e = a.start_frame, a.end_frame
     fl, ch = a.channels(s, e)
@@ -1177,7 +1178,7 @@ def knife_back(bs, raw):
     for t in range(s, e + 1):
         w = bs.world_matrices(a.sample(t))
         m = br.mul(br.tr(br.rot(w[up])), br.rot(w[i]))
-        eu.append(br.track_euler(bs.nodes[i], br.mul(m, [[1, 0, 0], [0, -1, 0], [0, 0, -1]])))
+        eu.append(br.track_euler(bs.nodes[i], br.mul(m, [[-1, 0, 0], [0, 1, 0], [0, 0, -1]])))
     fl[i] = fl.get(i, 0) | 0x10
     for k in range(3):
         ch.setdefault(i, {})[3 + k] = [q[k] for q in eu]
