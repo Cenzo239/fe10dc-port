@@ -8,6 +8,8 @@
  *
  * Part 1 saves four times the way the game does (safe open, write, safe close), reads each one back,
  * deletes and creates. Part 2 imports a made-up Path of Radiance save twice, removes it, imports again.
+ * Part 3: a finished save of the Path of Radiance port is the memory card by itself, an unfinished one is
+ * not, an imported one goes first, and "Remove Save" holds; the port's folder is never written.
  * An empty save file counts as missing; one that cannot be read (macOS, Linux: no permission) is busy (-3),
  * never missing, and is not deleted; a read-only one is not written, and saving works again afterwards;
  * no backup folder without the save file is left behind.
@@ -48,6 +50,22 @@ int32_t NANDWrite(void*, const void*, uint32_t);
 int fe10_nand_backup(const char*, char*, int);
 int fe10_por_import(const char*, char*, int);
 int fe10_por_remove(void);
+int fe10_por_info(char*, int);
+int fe10_por_auto(char*, int);
+int fe10_por_auto_set(int);
+int fe10_por_port_dir(int, char*, int);
+int32_t fe10_CARDProbeEx(int32_t, int32_t*, int32_t*);
+int32_t fe10_CARDMountAsync(int32_t, void*, void (*)(int32_t, int32_t), void (*)(int32_t, int32_t));
+int32_t fe10_CARDReadAsync(void*, void*, int32_t, int32_t, void (*)(int32_t, int32_t));
+int32_t fe10_CARDFastOpen(int32_t, int32_t, void*);
+int32_t fe10_CARDUnmount(int32_t);
+}
+static void putEnv(const char* n, const std::string& v) {
+#ifdef _WIN32
+    _putenv_s(n, v.c_str());
+#else
+    setenv(n, v.c_str(), 1);
+#endif
 }
 static int gFail, gPass;
 #define CHECK(c) do { if (c) gPass++; else { gFail++; fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -231,6 +249,80 @@ int main(int argc, char** argv) {
     CHECK(import(4));
     CHECK(mark() == 4);
     CHECK(!fs::exists(kept + ".tmp", ec));
+
+    {
+        putEnv("FE10_POR_SAVE", "");
+        for (const char* v : {"APPDATA", "HOME", "XDG_DATA_HOME"}) putEnv(v, (work / "profile").string());
+        fs::remove_all(work / "por_save", ec);
+        const fs::path now = work / "profile"
+#ifdef __APPLE__
+            / "Library" / "Application Support" / "FE9Port" / "card_a";
+#else
+            / "Path of Radiance" / "card_a";
+#endif
+        char d0[1024], t[128];
+        CHECK(fe10_por_port_dir(0, d0, sizeof d0) == 1 && fs::path(d0) == now);
+        CHECK(fe10_por_port_dir(1, d0, sizeof d0) == 1);
+        const fs::path old = d0;
+        auto put = [&](const fs::path& dir, const char* file, bool clear, uint8_t mark) {
+            std::vector<uint8_t> x = g;
+            uint8_t* h = x.data() + 0x40 + 0x2000;
+            const uint8_t magic[8] = {0x46, 0x45, 0x38, 0x4A, 0x20, 0x05, 0x02, 0x01};
+            memcpy(h + 0x40, magic, 8);
+            h[0x64] = clear ? 0x20 : 1;
+            x[0x40] = mark;
+            fs::create_directories(dir);
+            FILE* f = fopen((dir / file).string().c_str(), "wb");
+            fwrite(x.data(), 1, x.size(), f);
+            fclose(f);
+        };
+        /* first byte of the card's file, -1 = no card */
+        auto card = [&]() -> int {
+            static uint8_t buf[0x200];
+            uint8_t fi[0x14];
+            if (fe10_CARDMountAsync(0, nullptr, nullptr, nullptr)) return -1;
+            CHECK(fe10_CARDProbeEx(0, nullptr, nullptr) == 0);
+            int res = fe10_CARDFastOpen(0, 0, fi) || fe10_CARDReadAsync(fi, buf, sizeof buf, 0, nullptr) ? -2 : buf[0];
+            fe10_CARDUnmount(0);
+            return res;
+        };
+        CHECK(card() == -1);
+        put(now, "a.gci", false, 10);
+        CHECK(card() == -1);                       /* not finished */
+        CHECK(fe10_por_auto(t, sizeof t) == 0);
+        put(old, "a.gci", true, 11);
+        CHECK(card() == 11);                       /* in a folder with an earlier name */
+        put(now, "b.gci", true, 12);
+        CHECK(card() == 12);                       /* finished meanwhile; beside an unfinished one */
+        CHECK(fe10_por_auto(t, sizeof t) == 1);
+        putEnv("FE10_BOT", "1");
+        CHECK(card() == -1);                       /* automated runs are the same everywhere */
+        putEnv("FE10_POR_SAVE", "auto");
+        CHECK(card() == 12);
+        putEnv("FE10_BOT", "");
+        putEnv("FE10_POR_SAVE", "off");
+        CHECK(card() == -1);
+        putEnv("FE10_POR_SAVE", "");
+        CHECK(fe10_por_remove() == 0);
+        CHECK(card() == -1);
+        CHECK(fe10_por_auto(t, sizeof t) == 2);
+        CHECK(fe10_por_auto_set(1) == 1);
+        CHECK(card() == 12);
+        put(work, "unfinished.gci", false, 13);
+        CHECK(fe10_por_import((work / "unfinished.gci").string().c_str(), msg, sizeof msg) == 2);
+        CHECK(card() == 12);                       /* an import without clear data has nothing to offer */
+        put(work, "finished.gci", true, 14);
+        CHECK(fe10_por_remove() == 1);
+        CHECK(card() == -1);
+        CHECK(fe10_por_import((work / "finished.gci").string().c_str(), msg, sizeof msg) == 1);
+        CHECK(card() == 14);                       /* the imported one goes first */
+        CHECK(fe10_por_auto(t, sizeof t) == 0);
+        CHECK(fe10_por_remove() == 1);
+        CHECK(card() == -1);
+        int files = 0;
+        for (auto& e : fs::recursive_directory_iterator(work / "profile", ec)) files += e.is_regular_file();
+        CHECK(files == 3);
+    }
     printf("%d passed, %d failed\n", gPass, gFail);
     return gFail != 0;
 }

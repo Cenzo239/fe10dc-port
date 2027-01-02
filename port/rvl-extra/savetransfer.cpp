@@ -107,6 +107,9 @@ extern "C" int fe10_por_import(const char* src, char* msg, int size);   /* card_
 extern "C" int fe10_por_info(char* text, int size);
 extern "C" int fe10_por_probe(const char* path);
 extern "C" int fe10_por_remove(void);
+extern "C" int fe10_por_port_dir(int i, char* out, int size);
+extern "C" int fe10_por_auto(char* text, int size);
+extern "C" int fe10_por_auto_set(int on);
 #ifndef _WIN32
 extern "C" void fe10_crash_log_end(void);                     /* crashreport.cpp */
 #endif
@@ -1150,6 +1153,7 @@ void doJob(const Job& j) {
 void importPor(const std::string& p, const std::string& from);
 void askPorImport();
 void porRemove();
+void porOffer();
 
 /* FE10_SAVES_AT=F:cmd;... */
 void testCommands(int frame) {
@@ -1192,6 +1196,7 @@ void testCommands(int frame) {
         else if (field(0) == "por_import") { importPor(cmd.substr(11), "test"); continue; }
         else if (field(0) == "ask_por_import") askPorImport();
         else if (field(0) == "por_remove") { porRemove(); continue; }
+        else if (field(0) == "por_offer") { porOffer(); continue; }
         fprintf(stderr, "fe10-saves: test command at frame %d: %s\n", frame, cmd.c_str());
         doJob(j);
     }
@@ -1232,11 +1237,12 @@ std::vector<PorSource> porSources() {
     auto add = [&](const std::string& label, const std::string& p) {
         if (!p.empty() && fe10_por_probe(p.c_str())) out.push_back({label, p});
     };
+    char dir[1024];
+    for (int i = 0; fe10_por_port_dir(i, dir, sizeof dir); i++) add("Path of Radiance port", dir);
 #if defined(_WIN32)
     const char* a = getenv("APPDATA");
     const char* u = getenv("USERPROFILE");
     std::string ad = a ? a : "", up = u ? u : "";
-    add("Path of Radiance port", ad + "\\FE9Port\\card_a");
     for (const std::string& d : {ad + "\\Dolphin Emulator", up + "\\Documents\\Dolphin Emulator"}) {
         add("Dolphin memory card A", d + "\\GC\\USA\\Card A");
         add("Dolphin memory card A", d + "\\GC\\MemoryCardA.USA.raw");
@@ -1247,7 +1253,6 @@ std::vector<PorSource> porSources() {
 #if defined(__linux__)
     const char* x = getenv("XDG_DATA_HOME");
     std::string data = x && *x == '/' ? std::string(x) : home + "/.local/share";
-    add("Path of Radiance port", data + "/FE9Port/card_a");
     for (const std::string& d : {data + "/dolphin-emu", home + "/.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu",
                                  home + "/.dolphin-emu"}) {
         add("Dolphin memory card A", d + "/GC/USA/Card A");
@@ -1255,8 +1260,6 @@ std::vector<PorSource> porSources() {
     }
 #else
     std::string as = home + "/Library/Application Support";
-    add("Path of Radiance port", as + "/FE9Port/card_a");
-    add("Path of Radiance port", as + "/Fire Emblem Path of Radiance/card_a");
     add("Dolphin memory card A", as + "/Dolphin/GC/USA/Card A");
     add("Dolphin memory card A", as + "/Dolphin/GC/MemoryCardA.USA.raw");
 #endif
@@ -1274,6 +1277,7 @@ struct PorCache {
     std::string line;
     std::vector<PorSource> found;
     bool have = false;
+    int port = 0;   /* fe10_por_auto */
 } gPor;
 std::string porLineNow();
 void porRefresh(bool force = false) {
@@ -1283,12 +1287,20 @@ void porRefresh(bool force = false) {
     gPor.line = porLineNow();
     char t[128];
     gPor.have = fe10_por_info(t, sizeof t) != 0;
+    gPor.port = fe10_por_auto(t, sizeof t);
     gPor.found = porSources();
+    if (gPor.port)   /* it needs no import */
+        std::erase_if(gPor.found, [](const PorSource& s) { return s.label == "Path of Radiance port"; });
 }
 
-/* the imported save, as one line for the page */
+/* the save a new game offers, as one line for the page */
 std::string porLineNow() {
     char t[128];
+    if (int a = fe10_por_auto(t, sizeof t)) {
+        std::string l = std::string("Your save from the Path of Radiance port was found") +
+                        (t[0] ? std::string(" (saved ") + t + ")" : std::string());
+        return l + (a == 1 ? ": at a New Game the game offers its clear data." : ", but new games start without it.");
+    }
     int r = fe10_por_info(t, sizeof t);
     if (!r) return "No Path of Radiance save imported.";
     std::string l = std::string("Path of Radiance save imported") + (t[0] ? std::string(" (saved ") + t + ")" : std::string());
@@ -1325,7 +1337,11 @@ void porImportFrom(const PorSource& s) {
 void porRemove() {
     fe10_por_remove();
     gPor.at = 0;
-    setStatus("Path of Radiance save removed: new games start without it.");
+    setStatus("New games start without Path of Radiance data.");
+}
+void porOffer() {
+    setStatus(fe10_por_auto_set(1) ? "Start a New Game: the game asks whether to load the clear data." : "!Could not be changed.");
+    gPor.at = 0;
 }
 } // namespace
 
@@ -1414,8 +1430,11 @@ void fe10_rows_por(GRows& r) {
         f.enabled = !gBusy;
         r.push_back(f);
     }
-    if (gPor.have)
-        r.push_back(grow_action("Remove Save", [] { porRemove(); },
+    if (gPor.port == 2)
+        r.push_back(grow_action("Offer Found Save", [] { porOffer(); },
+                                "A New Game offers the clear data of the Path of Radiance port's save again."));
+    if (gPor.have || gPor.port == 1)
+        r.push_back(grow_action(gPor.have ? "Remove Save" : "Do Not Offer It", [] { porRemove(); },
                                 "New games start without Path of Radiance data (as with no memory card). "
                                 "Games that already loaded it keep it."));
 }
@@ -1461,9 +1480,13 @@ void fe10_saves_menu(void) {
         if (ImGui::Button(("Import from " + gPor.found[i].label).c_str())) porImportFrom(gPor.found[i]);
         ImGui::PopID();
     }
-    if (gPor.have) {
+    if (gPor.port == 2) {
         ImGui::SameLine();
-        if (ImGui::Button("Remove")) porRemove();
+        if (ImGui::Button("Offer found save")) porOffer();
+    }
+    if (gPor.have || gPor.port == 1) {
+        ImGui::SameLine();
+        if (ImGui::Button(gPor.have ? "Remove" : "Do not offer it")) porRemove();
     }
     ImGui::EndDisabled();
     ImGui::PushTextWrapPos();
