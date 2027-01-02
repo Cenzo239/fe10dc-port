@@ -15,7 +15,7 @@ on), the characters, classes and weapons are the game's. The port ships no save,
 
 | Row of the page "Test Map" | `settings.ini` | |
 |---|---|---|
-| Character, Class; Choose the character / the class | `testmap.character`, `testmap.class` | 72 characters, every class from the one they join in. Laguz and herons also as "(transformed)" |
+| Character, Class; Choose the character / the class | `testmap.character`, `testmap.class` | 73 characters (everybody who can join, as in `FE10Epilogue.bin`, and the Black Knight), every class from the one they join in. Laguz and herons also as "(transformed)" |
 | Fights | `testmap.battles = map \| 3d` | on the map (default) or the battle scene |
 | Critical hits | `testmap.crit = off \| me \| enemies \| both` | always critical. A miss stays a miss |
 | Skills | `testmap.skills = on \| off` | off (default): only what a class needs to be itself (flying, Canto, galdr, transforming, its personal weapon, ...). On: all skills of the character and the class, and those with a chance set in every time, see below |
@@ -48,6 +48,10 @@ the battle scene. The other conditions of the skill stay:
 - Skills against a weapon (Corrosion, Disarm) need an armed enemy: Hitter, Misser or Weakling.
 - Miracle, Wrath and Resolve need little HP or a deadly blow. Everybody is healed all the time, so they do not show.
   Guard needs a friend with a bond next to the unit, so it does not either.
+
+Everybody has the mastery skill of the class: beorc in the last one, laguz in both forms, though it shows only transformed. In the
+game a laguz learns it from level 30 on; the class record names it (+0xB4): Roar (lions, tigers), Rend (cats), Savage
+(wolves), Tear (hawks, ravens), Ire (dragons). The game has none for the herons (Rafiel, Leanne, Reyson).
 
 Adept and Astra of one unit (Zihark) exclude each other in the game: they take turns, Astra in the 1st, 3rd, ... fight after
 the character was chosen, Adept in the others. All other skills of a unit show in the same fight. A deadly skill leaves the

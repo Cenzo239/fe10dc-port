@@ -193,12 +193,12 @@ void fe10_testmap_leave(void) {
 
 namespace {
 
-/* the playable characters, roughly in the order they join */
+/* the playable characters, roughly in the order they join: everybody in FE10Epilogue.bin, and the Black Knight */
 const char* const kChars[] = {
     "MICAIAH", "EDDIE", "LEONARDO", "NOYCE", "SOTHE", "LAURA", "ELAICE", "BRAD", "MEG", "OLUGH", "JILL", "ZIHARK",
     "FRIEDA", "TAURONEO", "NIKE", "RAFIEL", "PELLEAS", "DARKKNIGHT", "ERINCIA", "LUCHINO", "GEOFFRAY", "ULYSSES",
-    "NEALUCHI", "LEARNE", "MARCIA", "HAAR", "CHAP", "HEATHER", "KEVIN", "STELLA", "MAKAROV", "RETHE", "MORDY", "IKE",
-    "TIAMAT", "SENERIO", "MIST", "LOFA", "BOLE", "OSCAR", "KILROY", "CHINON", "GATRIE", "WAYU", "LAY", "KISA", "LIRE",
+    "NEALUCHI", "LEARNE", "MARCIA", "HAAR", "CHAP", "NEPHENEE", "HEATHER", "KEVIN", "STELLA", "MAKAROV", "RETHE", "MORDY",
+    "IKE", "TIAMAT", "SENERIO", "MIST", "LOFA", "BOLE", "OSCAR", "KILROY", "CHINON", "GATRIE", "WAYU", "LAY", "KISA", "LIRE",
     "RIEUSION", "JANAFF", "VULCI", "CALILL", "TOPUCK", "MWARIM", "WUHALADA", "SOANEVALCKE", "TANIS", "SIGRUN",
     "NAESALA", "TIBARN", "VOLKE", "SKRIMIR", "SANAKI", "KURTHNAGA", "ENA", "CAINEGHIS", "GIFFCA", "LENING", "OLIVER",
     "NASIR", "GORT", "VIZE", "ERLAN"};
@@ -243,8 +243,8 @@ std::string text(const char* id) {
     return g;
 }
 
-/* class record: +4 name, +0x14 the next class and +0x18 the other form (their records) */
-constexpr int JOB_NAME = 4, JOB_NEXT = 0x14, JOB_ALT = 0x18, PERSON_JOB = 0x14;
+/* class record: +4 name, +0x14 the next class and +0x18 the other form (their records), +0xB4 a laguz' mastery skill */
+constexpr int JOB_NAME = 4, JOB_NEXT = 0x14, JOB_ALT = 0x18, JOB_MASTERY = 0xB4, PERSON_JOB = 0x14;
 bool hasSkill(const uint8_t* skillList, const char* sid);
 
 void buildChars() {
@@ -445,6 +445,9 @@ void makeMe(int c, int k, int x, int y) {
     if (!strcmp(kChars[c], "IKE") || !strcmp(kChars[c], "SOTHE"))
         if (k == 0) fn_8011B060(gMe + SKILLS, lbl_804CA4E0, 0, 0);   /* the clothes of their first class */
     weapons(gMe);
+    /* a laguz learns the mastery of its class by the game's own command, from level 30 (rF fn_801C7750, fn_801C77DC);
+       the kings know it. For beorc it is a skill of the last class */
+    if (void* sid = P((const uint8_t*)P(gMe + 0xF0) + JOB_MASTERY); sid && !fn_8011B77C(gMe + SKILLS, sid)) fn_8011B060(gMe + SKILLS, sid, 0, 0);
     if (cl.human) fn_801288D4(gMe);
     filterSkills(gMe);
     gChar = c, gCls = k;

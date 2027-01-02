@@ -553,7 +553,7 @@ blows is `bat_ready_<w>.ga`, the battle idle.
   Astra and Aether are several parts, each starts at event 5 of the one before (`in_parts`): they are put on the
   tile as one motion. Lengths 3 to 10 seconds (map: 1.5 to 4). `MAP_SKILLS` keeps the map's motion for single figures
   (then `spin`, `soft_ends`, `glide` and the coats of `COAT` apply as before). Without a battle motion: Sacrifice,
-  the summoner. Transformed laguz other than the kings do not use theirs on the Test Map (no mastery skill there).
+  the summoner.
 - **Stun of the wyvern riders** (`GLIDE` / `glide`): the frames after the blow run slower and slower (70 instead of about 50) and
   the change into the stance fills all of them, the wyvern sinks back calmly. Elincia and the Seraph Knights keep the short one. Only used for the map's motion (`MAP_SKILLS`).
 - **battle_specials.py**, the last step: `spin` (Silver Knights: the lance points where the map model's does in Sol), `soft_ends`
