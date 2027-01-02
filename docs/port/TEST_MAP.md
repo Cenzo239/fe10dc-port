@@ -16,7 +16,7 @@ on), the characters, classes and weapons are the game's. The port ships no save,
 | Row of the page "Test Map" | `settings.ini` | |
 |---|---|---|
 | Character, Class; Choose the character / the class | `testmap.character`, `testmap.class` | 73 characters (everybody who can join, as in `FE10Epilogue.bin`, and the Black Knight), every class from the one they join in. Laguz and herons also as "(transformed)" |
-| Fights | `testmap.battles = map \| 3d` | on the map (default) or the battle scene |
+| Fights | `testmap.battles = map \| 3d` | on the map (default) or the 3D battle scene, whatever the animation options of the game and the mod menu say; they are not touched. The choice is kept, like the others of this page |
 | Critical hits | `testmap.crit = off \| me \| enemies \| both` | always critical. A miss stays a miss |
 | Skills | `testmap.skills = on \| off` | off (default): only what a class needs to be itself (flying, Canto, galdr, transforming, its personal weapon, ...). On: all skills of the character and the class, and those with a chance set in every time, see below |
 | Enemies attack | `testmap.attack = on \| off` | Hitter, Misser and Weakling attack in their phase when the unit stands in range. They never move |
@@ -27,12 +27,13 @@ whatever keys and buttons the player has given them; nothing about them is saved
 | | Control | Controller layout GameCube (default): Xbox, PlayStation | Layout Wii | Keyboard |
 |---|---|---|---|---|
 | Skills on / off | Next unit | X, Square | RT, R2 (X is the map menu there) | Tab |
+| Fights: map / 3D scene | Start / skip | Start, Options | the same | P |
 | Previous character | Danger zone; Previous character | LB, L1 | Y, Triangle | V; 5 |
 | Next character | Next character | left stick click | the same | 6 |
 | Next class | Rewind; Next class | right stick click | LB, L1 | R; 8 |
 | Previous class | Previous class | - | - | 7 |
 
-A line at the top says "Skills: On" / "Skills: Off" or the new character and class for 2 seconds. The help bar and the on-screen
+A line at the top says "Skills: On" / "Skills: Off", "Fights: 3D Scene" / "Fights: Map" or the new character and class for 2 seconds. The help bar and the on-screen
 buttons name what the buttons do here. With a unit selected, in the forecast (LB: the weapon before), in fights (X: pause) and in
 menus the buttons are the normal ones.
 
@@ -47,7 +48,8 @@ menus the buttons are the normal ones.
 
 1 and 2 are the range of the enemy's weapon. Results do not depend on stats, luck or ground. Before every action of the player
 everybody is healed, weapons are like new, the unit can act again and a laguz gauge is full. Nobody dies, there are no
-experience, events, victory or defeat. The **Wounded Ally** always has 30 of 80 HP, for staves and galdrar.
+experience, events, victory or defeat. All enemies carry a weapon, also those who never strike: the game shows a fight with
+somebody unarmed on the map, never in the 3D scene. The **Wounded Ally** always has 30 of 80 HP, for staves and galdrar.
 
 **Skills = on:** every roll for a skill of the player's unit succeeds, whatever its level and stats say, on the map and in
 the battle scene. The other conditions of the skill stay:
@@ -57,7 +59,6 @@ the battle scene. The other conditions of the skill stay:
   Cancel works only for the attacker, so the enemy then never strikes back.
 - From 2 tiles the game drops the masteries of melee classes: thrown weapons and the sword beam of Ragnell show none.
   Bows and magic keep theirs.
-- Skills against a weapon (Corrosion, Disarm) need an armed enemy: Hitter, Misser or Weakling.
 - Miracle, Wrath and Resolve need little HP or a deadly blow. Everybody is healed all the time, so they do not show.
   Guard needs a friend with a bond next to the unit, so it does not either.
 
@@ -94,7 +95,8 @@ Hooks in the game, all without effect elsewhere:
 | `fn_80092A00` | an empty event script |
 | `fn_80053490` | the player phase does not end by itself |
 | `fn_801243F4` | maximum HP 80 for everybody |
-| `fn_80052B64` | on the free cursor, Next unit switches the skills and Danger zone takes the previous character |
+| `fn_80052B64` | on the free cursor, Next unit switches the skills, Danger zone takes the previous character, Start switches the fights |
+| `fn_8002ED4C` | Dummy, Dodger and Armor: armed, but their weapon never reaches (`fe10_testmap_harmless`) |
 | `fn_800282A0`, `fn_8002A780` | hit, damage and critical of the forecast and of each strike |
 
 ## Tests

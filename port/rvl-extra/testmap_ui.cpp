@@ -10,6 +10,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 extern "C" void fe10_restart_game(void);   /* savetransfer.cpp */
@@ -97,8 +98,17 @@ void ask(int w) {
 extern "C" {
 void fe10_testmap_leave_request(void) { gLeave = true; }
 int fe10_testmap_skills(void) { return fe10_setting_bool("testmap.skills", 0) != 0; }
+int fe10_testmap_scene(void) { return !strcmp(fe10_setting("testmap.battles", "map"), "3d"); }
 int fe10_testmap_button(int which) {
     if (!fe10_testmap_on()) return 0;
+    if (which == 2) {
+        const bool scene = !fe10_testmap_scene();
+        fe10_setting_set("testmap.battles", scene ? "3d" : "map");
+        fe10_settings_save();
+        fe10_menu_sound("SFX_SYS_SELECT1");
+        say(scene ? "Fights: 3D Scene" : "Fights: Map");
+        return 1;
+    }
     if (which) {
         fe10_testmap_step(-1, 0);
         return 1;
@@ -196,7 +206,7 @@ void fe10_rows_testmap(GRows& r) {
     GRow b = grow_action("Choose the class", [] { ask(CLASSES); }, "All classes of this character in a list.");
     b.indent = 1;
     r.push_back(b);
-    r.push_back(grow_choice("Fights", "testmap.battles", {"map", "3d"}, {"On the map", "Battle scene"},
+    r.push_back(grow_choice("Fights", "testmap.battles", {"map", "3d"}, {"On the map", "3D Scene"},
                             "Where you see the fights that your unit starts.", "map"));
     r.push_back(grow_choice("Critical hits", "testmap.crit", {"off", "me", "enemies", "both"}, {"Off", "Me", "Enemies", "Both"},
                             "Whose hits are critical, always. A miss stays a miss.", "off"));
@@ -206,7 +216,7 @@ void fe10_rows_testmap(GRows& r) {
                             "On: in their phase, Hitter, Misser and Weakling attack your unit when it stands in range. They never move."));
     r.push_back(grow_head("On the map, while no unit is selected"));
     const struct { const char* what; int pad, key; } kKeys[] = {
-        {"Skills on / off", FE10_ACT_NEXT_UNIT, FE10_ACT_NEXT_UNIT}, {"Previous character", FE10_ACT_WII_B, FE10_ACT_TEST_CHAR_PREV},
+        {"Skills on / off", FE10_ACT_NEXT_UNIT, FE10_ACT_NEXT_UNIT}, {"Fights: map / 3D scene", FE10_ACT_PLUS, FE10_ACT_PLUS}, {"Previous character", FE10_ACT_WII_B, FE10_ACT_TEST_CHAR_PREV},
         {"Next character", FE10_ACT_TEST_CHAR_NEXT, FE10_ACT_TEST_CHAR_NEXT}, {"Previous class", -1, FE10_ACT_TEST_CLASS_PREV},
         {"Next class", FE10_ACT_REWIND, FE10_ACT_TEST_CLASS_NEXT}};
     for (auto& k : kKeys) {

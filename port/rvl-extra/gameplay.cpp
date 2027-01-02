@@ -365,7 +365,7 @@ float fe10_gameplay_frame(void) {
 
 int fe10_gamespeed(int mode) { return cfg().mapFast ? 2 : mode; }
 int fe10_animopt(int mode) {
-    if (fe10_testmap_on()) return strcmp(fe10_setting("testmap.battles", "map"), "3d") ? 1 : 0;
+    if (fe10_testmap_on()) return fe10_testmap_scene() ? 0 : 1;
     int a = cfg().anims;
     return a ? a : mode;
 }

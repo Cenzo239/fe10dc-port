@@ -191,6 +191,9 @@ extern "C" void fn_80052B64(void* p) {
         }
     }
     if (m & 0x4000) {
+#if TARGET_PC   /* test map: fights on the map or in the battle scene */
+        if (fe10_testmap_button(2)) return;
+#endif
         fn_801A7B20(p);
         return;
     }

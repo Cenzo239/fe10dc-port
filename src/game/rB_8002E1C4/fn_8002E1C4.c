@@ -375,6 +375,9 @@ static inline int item_max_range(Item* it, BUnit* u)
 }
 
 /* BUnit::equip(range, slot) */
+#if TARGET_PC
+extern int fe10_testmap_harmless(const void* bu);   /* port/rvl-extra/testmap.cpp */
+#endif
 void fn_8002ED4C(BUnit* p, int range, s8 slot)
 {
     if (slot < 0) {
@@ -400,6 +403,9 @@ void fn_8002ED4C(BUnit* p, int range, s8 slot)
             fn_80110D38(&p->item);
         }
     }
+#if TARGET_PC   /* test map: an enemy that never strikes, as if its weapon did not reach; item2 stays in the hand */
+    if (fe10_testmap_harmless(p)) fn_80110D38(&p->item);
+#endif
     fn_8002EBF0(p);
 }
 

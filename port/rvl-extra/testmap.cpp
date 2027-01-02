@@ -291,10 +291,11 @@ struct Foe {
     const char *jid, *iid;
     int x, y;
 };
+/* all are armed: the game never shows the battle scene for a fight with somebody unarmed (rB fn_8002C86C) */
 const Foe kFoes[] = {
-    {"Dummy", "You always hit. Never strikes back.", DUMMY, "JID_SOLDIER", nullptr, 34, 38},
-    {"Dodger", "You always miss. Never strikes back.", DODGER, "JID_BLADE", nullptr, 31, 40},
-    {"Armor", "You hit for no damage. Never strikes back.", ARMOR, "JID_LANCEARMOR", nullptr, 36, 41},
+    {"Dummy", "You always hit. Never strikes back.", DUMMY, "JID_SOLDIER", "IID_IRONLANCE", 34, 38},
+    {"Dodger", "You always miss. Never strikes back.", DODGER, "JID_BLADE", "IID_IRONSWORD", 31, 40},
+    {"Armor", "You hit for no damage. Never strikes back.", ARMOR, "JID_LANCEARMOR", "IID_IRONLANCE", 36, 41},
     {"Hitter 1", "Strikes back at 1 range and always hits.", HITTER, "JID_SOLDIER", "IID_IRONLANCE", 32, 36},
     {"Hitter 2", "Strikes back at 2 range and always hits.", HITTER, "JID_ARCHER", "IID_IRONBOW", 33, 33},
     {"Misser 1", "Strikes back at 1 range and always misses.", MISSER, "JID_SOLDIER", "IID_IRONLANCE", 29, 37},
@@ -302,6 +303,7 @@ const Foe kFoes[] = {
     {"Weakling 1", "Strikes back at 1 range for no damage.", WEAKLING, "JID_SOLDIER", "IID_IRONLANCE", 26, 36},
     {"Weakling 2", "Strikes back at 2 range for no damage.", WEAKLING, "JID_ARCHER", "IID_IRONBOW", 25, 33},
 };
+bool harmless(Role r) { return r == DUMMY || r == DODGER || r == ARMOR; }   /* never strikes */
 constexpr int kNumFoes = sizeof kFoes / sizeof kFoes[0], kStartX = 34, kStartY = 41, kAllyX = 32, kAllyY = 43;
 uint8_t *gMe, *gAlly, *gFoe[kNumFoes];
 int gChar, gCls;
@@ -461,7 +463,7 @@ void makeMe(int c, int k, int x, int y) {
 void setFoeAi(bool attack) {
     for (int i = 0; i < kNumFoes; i++) {
         Rec r = record(P(gFoe[i] + 0xEC), P(gFoe[i] + 0xF0), 1, kFoes[i].x, kFoes[i].y);
-        setAi(r, attack && kFoes[i].iid);
+        setAi(r, attack && !harmless(kFoes[i].role));
         fn_80129214(gFoe[i], &r);
     }
     gAttack = attack;
@@ -510,7 +512,9 @@ void refresh() {
         uint8_t* u = i < 0 ? gMe : gFoe[i];
         for (int k = 0; k < 7; k++)
             if (const uint8_t* it = P(u + INV + k * SLOT)) u[INV + k * SLOT + 4] = it[0x1B];
-        if (i >= 0 && *(uint32_t*)(u + INV)) u[INV + 5] |= 0x80;   /* armed again after the skill Disarm */
+        if (i < 0) continue;
+        if (!*(uint32_t*)(u + INV)) give(u, kFoes[i].iid);   /* the skill Corrosion has broken it */
+        if (*(uint32_t*)(u + INV)) u[INV + 5] |= 0x80;       /* armed again after the skill Disarm */
     }
     /* transformed or changed back by the game's own command: the page shows the form it has now */
     const uint8_t* job = P(gMe + 0xF0);
@@ -581,7 +585,7 @@ int fe10_testmap_units(void) {
         uint8_t* u = gFoe[i] = newUnit(1);
         fn_8011D580(u, &r);
         *(uint32_t*)(u + 0xEC) = fe10_c32(p);
-        if (f.iid) give(u, f.iid);
+        give(u, f.iid);
     }
     {
         uint8_t* p = ownPerson("Wounded Ally", "For staves and galdrar. Never heals for good.");
@@ -629,6 +633,8 @@ int fe10_testmap_hp(void* u) {
     inside = false;
     return kMaxHp - own;
 }
+
+int fe10_testmap_harmless(const void* bu) { return gOn && gMe && harmless(roleOf(realUnit(bu))); }
 
 /* attack +0x448, defence +0x44A, hit +0x452, critical +0x458 */
 void fe10_testmap_calc(void* a, void* d) {

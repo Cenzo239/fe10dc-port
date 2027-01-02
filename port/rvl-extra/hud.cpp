@@ -145,7 +145,8 @@ void map() {
     if (free) {
         const float y2 = y - kPlate - kGap;
         if (!moving && !prep) {
-            w.push_back({kConditions, "Conditions", FE10_ACT_PLUS});
+            if (fe10_testmap_on()) w.push_back({kConditions, "3D Fights", FE10_ACT_PLUS, fe10_testmap_scene() != 0});
+            else w.push_back({kConditions, "Conditions", FE10_ACT_PLUS});
             if (fe10_checkpoints_enabled()) {
                 w.push_back({kSave, "Save", FE10_ACT_CHECKPOINT_SAVE, false, fe10_checkpoint_ready() != 0});
                 w.push_back({kLoad, "Load", FE10_ACT_CHECKPOINT_LOAD});
@@ -229,10 +230,14 @@ extern "C" const char* fe10_hud_help(const char* s, const char** second, float* 
     std::string& t = second && free ? two : one;
     if (second) noMapMenu(one);   /* also while a unit is being moved */
     if (free && fe10_testmap_on()) {
-        const std::string next = fn_800D0864("MD_NXTCHA");   /* the game's own hint for that button */
-        const size_t at = next.empty() ? std::string::npos : one.find(next);
-        if (at != std::string::npos) one.replace(at, next.size(), marked("Skills", fe10_testmap_skills() != 0));
-        else add(t, hint(FE10_ACT_NEXT_UNIT, -1, "Skills", fe10_testmap_skills() != 0));
+        const struct { const char *id, *label; int act, on; } kHere[] = {   /* in place of the game's own hints for these buttons */
+            {"MD_NXTCHA", "Skills", FE10_ACT_NEXT_UNIT, fe10_testmap_skills()}, {"MMM_SALLYSTAT", "3D Fights", FE10_ACT_PLUS, fe10_testmap_scene()}};
+        for (auto& h : kHere) {
+            const std::string own = fn_800D0864(h.id);
+            const size_t at = own.empty() ? std::string::npos : one.find(own);
+            if (at != std::string::npos) one.replace(at, own.size(), marked(h.label, h.on != 0));
+            else add(t, hint(h.act, -1, h.label, h.on != 0));
+        }
         add(t, hint(FE10_ACT_WII_B, -1, "Previous"));
         add(t, hint(FE10_ACT_TEST_CHAR_NEXT, -1, "Next"));
         add(t, hint(FE10_ACT_REWIND, -1, "Class"));

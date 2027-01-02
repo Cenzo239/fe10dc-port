@@ -27,6 +27,7 @@ int fe10_testmap_dispatch(void);         /* restart.cpp fe10_restart_dispatch: 1
 int fe10_testmap_units(void);            /* rT fn_80044588: 1 = the units are placed, no save is read */
 const char* fe10_testmap_script(void);   /* rD fn_80092A00: a script without events instead of the chapter's */
 int fe10_testmap_hp(void* u);            /* rH fn_801243F4: what the items add to the maximum HP */
+int fe10_testmap_harmless(const void* bu);  /* rB fn_8002ED4C: 1 = this enemy never strikes, though it is armed */
 void fe10_testmap_calc(void* a, void* d);   /* rB fn_800282A0: the two sides of a fight, forecast and strike */
 void fe10_testmap_strike(void* a, void* d, int* damage, int* code);   /* rB fn_8002A780 */
 
@@ -45,9 +46,11 @@ void fe10_testmap_step(int dChar, int dClass);   /* any thread: the keys */
 /* ---- windows (testmap_ui.cpp) ---- */
 void fe10_testmap_ui_frame(int drawUi);
 int fe10_testmap_button(int which);      /* rC2 fn_80052B64, free cursor: 0 = the Next unit control was pressed, here it
-                                            switches the skills; 1 = Danger zone, here the previous character.
+                                            switches the skills; 1 = Danger zone, here the previous character;
+                                            2 = Start / skip (conditions), here fights on the map or in the scene.
                                             1 = done, 0 = not on the test map, the game goes on as always */
 int fe10_testmap_skills(void);           /* the switch "Skills" */
+int fe10_testmap_scene(void);            /* "Fights": 1 = the battle scene */
 void fe10_testmap_leave_request(void);   /* leave at the next frame */
 int fe10_testmap_overlay_open(void);
 
