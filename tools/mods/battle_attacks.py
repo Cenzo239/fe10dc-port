@@ -303,10 +303,14 @@ def shorten(c, share, sink, top, hip, home):
     c.worlds()
 
 
-def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=False, steady=None, short=None):
+def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=False, steady=None, short=None, skill=False, joined=False):
     """home: place of the hips in the guard; reach: how far the weapon hand goes at the hit on the map
-    (riders in the air); prev: (positions at the end of the first attack) for the second one"""
+    (riders in the air); prev: (positions at the end of the first attack) for the second one;
+    skill: the last of several blows is the one that counts, like on the map; joined: several motions in
+    one, returns (clip, shift of every frame) without the map's events"""
     c = Clip(raw, bs)
+    if skill:
+        last_blow(c)
     cam = next((x.index for x in bs.nodes if x.name == "_cam_"), None)
     hip = next(x.index for x in bs.nodes if x.name in ("Hips", "_waist"))
     top = carriers(c, cam)
@@ -368,13 +372,21 @@ def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=Fals
                 q = sum(v[:t - a]) / sum(v)
                 shift[t] = [u[k] + (w[k] - u[k]) * q for k in (0, 1)]
         rest = [-(way[-1][k] + shift[-1][k]) for k in (0, 1)]
-        if 0.2 < math.hypot(*rest) <= 2.5:   # a little off at the end: while the feet step most
+        if 0.2 < math.hypot(*rest) and (skill or math.hypot(*rest) <= 2.5):   # a little off at the end: while the feet step most
             p = [[br.pos(w[i]) for i in ft] for w in c.world]
             go = [0.0] + [sorted(math.hypot(x[0] - y[0], x[2] - y[2]) for x, y in zip(p[t], p[t - 1]))[len(ft) // 2] ** 2 for t in range(1, c.n)]
+            if skill:   # (after the last blow, a long rewind through all of them would look odd)
+                slow = 0.15 * sum(go[c.hit + 6:]) / max(1, c.n - c.hit - 6) + 1e-6
+                go = [0.0 if t < c.hit + 6 else v + slow for t, v in enumerate(go)]
             run, all_ = 0.0, sum(go) or 1.0
             for t in range(c.n):
                 run += go[t]
                 shift[t] = [shift[t][k] + rest[k] * run / all_ for k in (0, 1)]
+    if skill and not flier:   # leaps and flights around the enemy stay on the tile and its edge
+        for t in range(c.n):
+            for k, (low, high) in enumerate(((-SIDE, SIDE), (-BACK, FORWARD + 2.0))):
+                v = way[t][k] + shift[t][k]
+                shift[t][k] += low + soft(v - low, 3.0) - v if v < low else high + soft(v - high, 3.0) - v if v > high else 0.0
     if any(abs(x) > 1e-3 for q in shift for x in q):
         shifted(c, [(q[0] / scale, 0.0, q[1] / scale) for q in shift], top)
     left = [(br.pos(c.world[-1][hip])[k] - home[k]) * scale for k in (0, 2)]
@@ -398,13 +410,32 @@ def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=Fals
                     h[k][r + j] = p + (q - p) * u
         c.own = [(f, ev) for f, ev in c.own if f < r]
         c.worlds()
+    if joined:
+        return c, shift
     pos = [[br.pos(m) for m in w] for w in c.world]
     chain = c.n - 2
+    if skill:
+        chain = next((f for f, ev in c.own if any(i == 5 for i, _ in ev)), chain)
     if prev is not None:   # first attack: the frame after the hit that fits the start of the second one best
         gap = [sum(math.dist(x, y) for x, y in zip(q, prev)) / len(prev) * scale for q in pos]
         first = max(c.hit + 3, loop[1] + 1 if loop else 0)
         best = min(gap[first:c.n - 1] or [0])
         chain = next((t for t in range(first, c.n - 1) if gap[t] <= best + 0.05), c.n - 2)
+    return finish(c, raw, map_raw, bow, loop, chain, fly)
+
+
+def last_blow(c):
+    """only the last hit (spell, shot) of several stays in the clip's own events"""
+    for want in (0, 2, 0x12):
+        at = [f for f, ev in c.own if any(i == want for i, _ in ev)]
+        c.own = [(f, [x for x in ev if x[0] != want or f == at[-1]]) for f, ev in c.own]
+    c.own = [(f, ev) for f, ev in c.own if ev]
+    c.hit = own_hit(c.own, 0, c.n - 1)
+
+
+def finish(c, raw, map_raw, bow, loop, chain, fly):
+    """the clip as a file with the map motion's events"""
+    cam = next((x.index for x in c.bs.nodes if x.name == "_cam_"), None)
     if cam is not None:
         c.ch.pop(cam, None)
         if bow:

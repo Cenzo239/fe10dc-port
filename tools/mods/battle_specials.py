@@ -6,10 +6,12 @@ battle_stances.py and battle_attacks.py (docs/port/BATTLE_MODELS.md, "The specia
              joint for the weapon, so that turn goes on it. Without it Fiona's lance pointed backwards in Sol.
   soft_ends  the map motion starts and ends in the map model's stance, the unit stands in the battle stance: the first
              and last frames go over into that one (a wyvern hovers 4 units lower there and dropped at once after Stun).
+  glide      the wyverns' way home after Stun takes longer, so that they sink into the stance.
   follow     a weapon that strikes twice (Amiti, the brave weapons): the second strike (bat_att2) comes out of the first
              one as fast as on the map in the original. Before, it swung back from the guard as if it were a new attack.
-  flare      the battle scene's own Flare (arca1), on the spot, with the hit, the light and the sounds of the map at the
-             matching moments: the map motion swings the arms through capes it knows nothing of.
+  skills     the battle scene's own special attacks (arca1 ..) in place of the map motions, for every figure that has one:
+             on the unit's tile, with the hit, the lights and the sounds of the map at the matching moments. The map
+             motion swings arms through capes it knows nothing of. MAP_SKILLS keeps the map's (then spin, soft_ends, glide).
   aside      the Myrmidons step further to the side when they dodge: a lance went through their legs, as on the map.
 
   python tools/mods/battle_specials.py <motions> --files <files> [--only key,..]
@@ -24,7 +26,8 @@ import re
 import battle_retarget as br
 import battle_stances as st
 import battle_attacks as ba
-from battle_retarget import gmodel
+from battle_retarget import gmodel, isbin
+import lz10
 
 START, END = 8, 26                                     # frames the change takes
 SPIN = ("knight3_f~", "knight3_j~", "knight3_o", "knight3_s")   # the Silver Knights: their hand is made for the bow
@@ -198,26 +201,133 @@ def follow(bs, one, two, map_one, map_two, scale, flier):
 
 
 # everybody with Flare (the Arch Sages and Sanaki)
-FLARE = ("mage3_c", "mage3_e", "mage3_p", "mage3_s", "mage3_t", "mage3_u", "sanaki")
+# figures that keep the map's own motion for their special attack: key -> files (the battle scene's is used for all others)
+MAP_SKILLS = {}
+SKILL_WEAPONS = {}   # skill_weapons of the game files
 
 
-def flare(files, motions, key, zu, scale, bs, map_raw):
-    """the battle scene's Flare as arc_1, or None"""
-    raw, guard = st.clip(files, zu, "mg", "arca1"), st.clip(files, zu, "mg", "pois")
-    if not raw or not guard or not map_raw:
-        return None
-    g = gmodel.GAnim(guard)
+def skill_weapons(files):
+    """{folder: {arc file: weapons}} from the table by which the game picks the map motions (FE10AnimData)"""
+    an = isbin.ISBin(lz10.load(os.path.join(files, "FE10Anim.cms")))
+    d, got = an.data, {}
+    u = lambda o: int.from_bytes(d[o:o + 4], "big")  # noqa: E731
+    s = lambda o: d[u(o):d.index(b"\0", u(o))].decode("cp932", "replace") if o in an.pointer_set and u(o) < len(d) else ""  # noqa: E731
+    weapon = [s(an.labels["FE10AnimWeapon"] + 8 + 8 * i) for i in range(9)]
+    motion = [s(an.labels["FE10AnimMotion"] + 8 + 12 * i) for i in range(48)]
+    for p in sorted(an.pointer_set):
+        if p + 0x14 > len(d) or p + 0x10 not in an.pointer_set or not s(p).startswith("AID_"):
+            continue
+        r = u(p + 0x10)
+        for i, w in enumerate(weapon):
+            for k, m in enumerate(motion):
+                v = d[r + 0x18 + 0x30 * i + k]
+                if v and m.startswith("arc"):
+                    got.setdefault(s(r), {}).setdefault("%s_%d.ga" % (m, v), set()).add(w)
+    return got
+
+
+def scene_skills(files, motions, key, zu, scale, bs, arcs):
+    """{arc file: data}: the special attacks of the battle scene (arca1.., some are made of up to five parts that the
+    game plays one after the other) on the unit's own tile, with the map motion's events"""
+    folder, out = re.sub("~.*", "", key), {}
+    flier = key.startswith(("d_knight", "p_kn", "erincia_p"))
     hip = next(x.index for x in bs.nodes if x.name in ("Hips", "_waist"))
-    home = br.pos(bs.world_matrices(g.sample(g.start_frame))[hip])
-    out = ba.attack(raw, map_raw, bs, scale, False, home, False, None)
-    if not out:
-        return None
+    groups = {}
+    for x, weapons in sorted(SKILL_WEAPONS[folder].items()):
+        part = int(re.match(r"arc(\d*)_", x)[1] or 1)
+        paks = ("mg", "cr", "br") if "no" in weapons else ("sw", "kn") if "sw" in weapons else tuple(sorted(weapons))
+        for w in paks:
+            raw = st.clip(files, zu, w, "arca%d" % part)
+            if raw and x in arcs:
+                groups.setdefault(w, {})[part] = (x, raw)
+                break
     scales = st.fixed_scales(os.path.join(motions, key, "wait_1.ga"))
-    out = st.cloth_off(key, bs, st.cloth_in(key, bs, out, "bat_att1"), 0)
-    return br.sort_tracks(st.with_scales(out, {i: v for i, v in scales.items() if bs.nodes[i].name != "_cam_"}))
+    for w, parts in groups.items():
+        g = gmodel.GAnim(st.clip(files, zu, w, "pois"))
+        home = br.pos(bs.world_matrices(g.sample(g.start_frame))[hip])
+        todo = [parts[i] for i in sorted(parts)]
+        maps = [st.map_clip(files, folder, x) for x, _ in todo]
+        if len(todo) == 1:
+            reach = ba.map_reach(os.path.join(motions, key), "arc", "arca1", bs, scale) if flier else None
+            got = [ba.attack(todo[0][1], maps[0], bs, scale, w == "bw", home, flier, reach, fly=w == "bw", steady=ba.STEADY.get(key), skill=True)]
+        else:
+            got = in_parts(bs, [raw for _, raw in todo], maps, scale, home, ba.STEADY.get(key))
+        for (x, _), data in zip(todo, got):
+            if data:
+                data = st.cloth_off(key, bs, st.cloth_in(key, bs, data, "bat_att1"), 0)
+                out[x] = br.sort_tracks(st.with_scales(data, {i: v for i, v in scales.items() if bs.nodes[i].name != "_cam_"}))
+                gmodel.GAnim(out[x])   # parses
+    return out
 
 
-def soft_ends(bs, raw, poises, stance):
+def in_parts(bs, raws, maps, scale, home, steady):
+    """Astra, Aether: the next part starts at the event 5 of the one before. All parts are put on the tile as one motion,
+    so that nothing jumps in between; what follows after event 5 (the enemy is down) leads back to the unit's place"""
+    clips = [ba.Clip(raw, bs) for raw in raws]
+    hip = next(x.index for x in bs.nodes if x.name in ("Hips", "_waist"))
+    cut = [next((f for f, ev in c.own if any(i == 5 for i, _ in ev)), c.n) for c in clips[:-1]] + [clips[-1].n]
+    start = [sum(cut[:i]) for i in range(len(cut))]
+    for p, c, e in zip(clips, clips[1:], cut):   # (in Astra every part has its own origin)
+        x, y = br.pos(p.world[min(e, p.n - 1)][hip]), br.pos(c.world[0][hip])
+        ba.shifted(c, [(x[0] - y[0], 0.0, x[2] - y[2])] * c.n, ba.carriers(c, None))
+    whole = ba.Clip(raws[0], bs)
+    joints = {(i, k) for c in clips for i, h in c.ch.items() for k in h}
+    whole.ch, whole.fl = {}, {}
+    for i, k in joints:
+        line = []
+        for c, e in zip(clips, cut):
+            x = list(c.ch.get(i, {}).get(k) or [bs.nodes[i].values[k]] * c.n)[:e]
+            if 3 <= k < 6 and line:
+                d = 360.0 * round((line[-1] - x[0]) / 360.0)
+                x = [v + d for v in x]
+            line += x
+        whole.ch.setdefault(i, {})[k] = line
+    for c in clips:
+        for i, f in c.fl.items():
+            whole.fl[i] = whole.fl.get(i, 0) | f
+    whole.an.has_events = 0
+    whole.n = sum(cut)
+    whole.own = [(f + a, ev) for c, a, e in zip(clips, start, cut) for f, ev in c.own if f < e]
+    whole.worlds()
+    c, shift = ba.attack(put(whole), maps[0], bs, scale, False, home, False, None, steady=steady, skill=True, joined=True)
+    out = []
+    for p, a, e, raw, m in zip(clips[:-1], start, cut, raws, maps):
+        way = [[(br.pos(w[hip])[k] - home[k]) * scale for k in (0, 2)] for w in p.world]
+        move = [list(shift[a + min(t, e - 1)]) for t in range(p.n)]
+        for t in range(e, p.n):
+            f = ba.ease((t - e + 1) / float(p.n - e))
+            move[t] = [q * (1 - f) - way[-1][k] * f for k, q in enumerate(move[t])]
+        ba.shifted(p, [(q[0] / scale, 0.0, q[1] / scale) for q in move], ba.carriers(p, None))
+        ba.last_blow(p)
+        out.append(ba.finish(p, raw, m, False, None, e, False))
+    a = start[-1]
+    last = ba.Clip(raws[-1], bs)
+    last.fl, last.n = dict(c.fl), c.n - a
+    last.ch = {i: {k: x[a:] for k, x in h.items()} for i, h in c.ch.items()}
+    last.own = [(f - a, ev) for f, ev in c.own if f >= a]
+    last.worlds()
+    ba.last_blow(last)
+    return out + [ba.finish(last, raws[-1], maps[-1], False, None, last.n - 2, False)]
+
+
+# wyverns sink back from the blow (Stun): the way home takes longer and the change into the stance fills all of it
+GLIDE = {"d_knight3_h": 70, "d_knight3_j": 70}
+
+
+def glide(bs, raw, last):
+    """the frames after the blow slower and slower, so that there are `last` of them"""
+    c = ba.Clip(raw, bs)
+    c.an.has_events = 0
+    a = min(c.hit + 8, c.n - 20)
+    left = c.n - 1 - a
+    if left >= last:
+        return raw
+    k = last / float(left)   # (starts at the old speed and ends calmly)
+    c.retime([float(t) for t in range(a)] + [a + left * (1 - (1 - i / float(last)) ** k) for i in range(last + 1)])
+    return put(c)
+
+
+def soft_ends(bs, raw, poises, stance, end=END):
     """raw with the ends that are a pose of the map stance (poises) led over into the battle stance"""
     a, b = gmodel.GAnim(raw), gmodel.GAnim(stance)
     s, e = a.start_frame, a.end_frame
@@ -239,9 +349,9 @@ def soft_ends(bs, raw, poises, stance):
     _, bch = b.channels(b.start_frame, b.end_frame)
     todo = []
     for t in range(n):
-        f = max((1 - t / START) if first and t < START else 0.0, (1 - (n - 1 - t) / END) if last and n - 1 - t < END else 0.0)
+        f = max((1 - t / START) if first and t < START else 0.0, (1 - (n - 1 - t) / end) if last and n - 1 - t < end else 0.0)
         if f > 0:
-            k = (-(n - 1 - t)) % long_ if n - 1 - t < END else t % long_   # the stance starts anew after the attack
+            k = (-(n - 1 - t)) % long_ if n - 1 - t < end else t % long_   # the stance starts anew after the attack
             todo.append((t, f * f * (3 - 2 * f), k))
     mix(bs, fl, ch, n, todo, bch)
     return write(a, fl, ch)
@@ -260,6 +370,7 @@ def main(argv=None):
     ap.add_argument("--only", help="comma list of folder keys")
     a = ap.parse_args(argv)
     weapon = {}
+    SKILL_WEAPONS.update(skill_weapons(a.files))
     with open(os.path.join(a.motions, "units.txt"), encoding="utf-8") as f:
         for ln in f:
             m = re.match(r"([^=#]+)=[^:;]+:(\w\w)", ln)
@@ -299,20 +410,24 @@ def main(argv=None):
             ms = gmodel.GScene(br.open_pack(os.path.join(folder, "pack.cmp")).get("skeleton.g"))
         stance = next((x for x in ("bat_stand_any.ga", "bat_ready_%s.ga" % weapon.get(key)) if x in names), None)
         poises = [read(x) for x in names if re.match(r"poise_\d", x)]
+        keep = MAP_SKILLS.get(key, ())
+        scene = scene_skills(a.files, a.motions, key, zu, scale, bs, [x for x in arcs if x not in keep]) if folder_name in SKILL_WEAPONS else {}
         for x in arcs:
             raw = out = read(x)
-            own = key in FLARE and x == "arc_1.ga" and flare(a.files, a.motions, key, zu, scale, bs, st.map_clip(a.files, folder_name, x))
-            if own:
+            if x in scene:
                 with open(os.path.join(od, x), "wb") as f:
-                    f.write(own)
-                done.append("arc_1 (battle scene)")
+                    f.write(scene[x])
+                done.append(x[:-3] + " (battle scene)")
                 continue   # (it starts and ends in the battle stance)
             if ms and os.path.exists(os.path.join(folder, x)):
                 with open(os.path.join(folder, x), "rb") as f:
                     out = spin(bs, out, ms, f.read())
             turned = out is not raw
             if stance:
-                out = soft_ends(bs, out, poises, read(stance))
+                if key in GLIDE:
+                    out = soft_ends(bs, glide(bs, out, GLIDE[key]), poises, read(stance), GLIDE[key])
+                else:
+                    out = soft_ends(bs, out, poises, read(stance))
             if out is not raw:
                 gmodel.GAnim(out)   # parses
                 with open(os.path.join(od, x), "wb") as f:

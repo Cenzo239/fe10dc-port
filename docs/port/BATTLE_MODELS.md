@@ -545,9 +545,17 @@ blows is `bat_ready_<w>.ga`, the battle idle.
 - **`_r_hand`**: the map models of Lucia and Mia as Trueblades and of Mist as a Valkyrie spell the hand marker without its last
   `_`, so their swords were not turned to the map model's. battle_retarget.py renames it.
 - **Arrow in the hand**: `BMW_ArrowMtx` takes the matrix of the hand when `_cam_` has no height.
-- **Flare** (`flare` in battle_specials.py, all Arch Sages and Sanaki): the battle scene's own motion `arca1` in place of the
-  retargeted map motion, on the spot, with the map motion's hit, light and sounds at the matching moments. The arms went through
-  the capes before, and no simulation made that look right. About 0.6 to 1 second longer than on the map.
+- **The battle scene's special attacks** (`scene_skills` in battle_specials.py, 2027-01-02): every figure with an `arca*` motion in
+  its `zu` pack plays that one on the map instead of the retargeted map motion, which swung arms through capes it knows
+  nothing of. Which `arc*_N.ga` belongs to which weapon is read from FE10Anim.cms (model record +0x18: weapon x 0x30
+  motions -> N). Of several blows only the last one carries the map's hit, light and sounds (`last_blow`). Leaps and flights
+  around the enemy are held on the tile and its edge; after the last blow the body comes home while the feet step.
+  Astra and Aether are several parts, each starts at event 5 of the one before (`in_parts`): they are put on the
+  tile as one motion. Lengths 3 to 10 seconds (map: 1.5 to 4). `MAP_SKILLS` keeps the map's motion for single figures
+  (then `spin`, `soft_ends`, `glide` and the coats of `COAT` apply as before). Without a battle motion: Sacrifice,
+  the summoner. Transformed laguz other than the kings do not use theirs on the Test Map (no mastery skill there).
+- **Stun of the wyvern riders** (`GLIDE` / `glide`): the frames after the blow run slower and slower (70 instead of about 50) and
+  the change into the stance fills all of them, the wyvern sinks back calmly. Elincia and the Seraph Knights keep the short one. Only used for the map's motion (`MAP_SKILLS`).
 - **battle_specials.py**, the last step: `spin` (Silver Knights: the lance points where the map model's does in Sol), `soft_ends`
   (a special attack ends in the unit's own stance; flyers dropped 4 units after Stun), `follow` (double strikes: `bat_att2`
   comes out of the first strike at the map's pace, 24 to 50 frames between the hits; it was up to 150), `aside` (Myrmidons dodge
