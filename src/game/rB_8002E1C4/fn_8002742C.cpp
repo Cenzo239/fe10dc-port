@@ -54,6 +54,15 @@ static inline int rollP(int n) {
     }
     return fn_80089D68(n);
 }
+#if TARGET_PC   /* the test map's Skills = On: every skill of the player's unit sets in (port/rvl-extra/testmap.cpp) */
+extern "C" int fe10_testmap_proc(const void* bu, const void* sid);   /* 1 yes, 0 no, -1 roll as always */
+static inline int procP(const void* bu, const void* sid, int n) {
+    int r = fe10_testmap_proc(bu, sid);
+    return r < 0 ? rollP(n) : r;
+}
+#else
+#define procP(bu, sid, n) rollP(n)
+#endif
 
 void fn_8002742C(Battle* b, int a) {
     fn_800282A0(b, &b->a, &b->b, 0);
@@ -68,7 +77,7 @@ void fn_8002742C(Battle* b, int a) {
     s8 f = r.f;
     if (fn_8011B77C(b->b.u.x12c, lbl_804CA698)) {
         if (fn_80030CBC(&b->b)->data) {
-            if (rollP(f + fn_80123AC4(&b->b))) {
+            if (procP(&b->b, lbl_804CA698, f + fn_80123AC4(&b->b))) {
                 fn_80026324(b->log, 0x3e, 0x3f, 0);
             } else {
                 fn_80026324(b->log, 0x3e, 0x9b, 0);

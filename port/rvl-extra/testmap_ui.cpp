@@ -180,7 +180,7 @@ void fe10_rows_testmap(GRows& r) {
     r.push_back(grow_choice("Critical hits", "testmap.crit", {"off", "me", "enemies", "both"}, {"Off", "Me", "Enemies", "Both"},
                             "Whose hits are critical, always. A miss stays a miss.", "off"));
     r.push_back(grow_toggle("Skills", "testmap.skills",
-                            "On: the character's and the class's own skills work, with their usual chances. Off: none of them."));
+                            "On: the character's and the class's own skills work, and those with a chance always set in. Off: none of them."));
     r.push_back(grow_toggle("Enemies attack", "testmap.attack",
                             "On: in their phase, Hitter, Misser and Weakling attack your unit when it stands in range. They never move."));
     std::string k = "Character: " + fe10_input_key_name(FE10_ACT_TEST_CHAR_PREV) + " / " + fe10_input_key_name(FE10_ACT_TEST_CHAR_NEXT) +

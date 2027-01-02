@@ -18,7 +18,7 @@ on), the characters, classes and weapons are the game's. The port ships no save,
 | Character, Class; Choose the character / the class | `testmap.character`, `testmap.class` | 72 characters, every class from the one they join in. Laguz and herons also as "(transformed)" |
 | Fights | `testmap.battles = map \| 3d` | on the map (default) or the battle scene |
 | Critical hits | `testmap.crit = off \| me \| enemies \| both` | always critical. A miss stays a miss |
-| Skills | `testmap.skills = on \| off` | off (default): only what a class needs to be itself (flying, Canto, galdr, transforming, its personal weapon, ...) |
+| Skills | `testmap.skills = on \| off` | off (default): only what a class needs to be itself (flying, Canto, galdr, transforming, its personal weapon, ...). On: all skills of the character and the class, and those with a chance set in every time, see below |
 | Enemies attack | `testmap.attack = on \| off` | Hitter, Misser and Weakling attack in their phase when the unit stands in range. They never move |
 
 Keys (page Controls, rebindable, only on this map while no unit is selected): **5 / 6** previous / next character, **7 / 8**
@@ -36,6 +36,22 @@ previous / next class. Controller: **left stick click** next character, the Rewi
 1 and 2 are the range of the enemy's weapon. Results do not depend on stats, luck or ground. Before every action of the player
 everybody is healed, weapons are like new, the unit can act again and a laguz gauge is full. Nobody dies, there are no
 experience, events, victory or defeat. The **Wounded Ally** always has 30 of 80 HP, for staves and galdrar.
+
+**Skills = on:** every roll for a skill of the player's unit succeeds, whatever its level and stats say, on the map and in
+the battle scene. The other conditions of the skill stay:
+
+- The blow has to hit; against Dodger no mastery shows. Armor still takes no damage.
+- The shields of some laguz (Volug, Kyza, Naesala, Vika) answer only an enemy 2 tiles away, Counter and the others any.
+  Cancel works only for the attacker, so the enemy then never strikes back.
+- From 2 tiles the game drops the masteries of melee classes: thrown weapons and the sword beam of Ragnell show none.
+  Bows and magic keep theirs.
+- Skills against a weapon (Corrosion, Disarm) need an armed enemy: Hitter, Misser or Weakling.
+- Miracle, Wrath and Resolve need little HP or a deadly blow. Everybody is healed all the time, so they do not show.
+  Guard needs a friend with a bond next to the unit, so it does not either.
+
+Adept and Astra of one unit (Zihark) exclude each other in the game: they take turns, Astra in the 1st, 3rd, ... fight after
+the character was chosen, Adept in the others. All other skills of a unit show in the same fight. A deadly skill leaves the
+enemy 1 HP; a second one in the same fight then shows 0 damage. Sleep, stun and the like end before the next action.
 
 Weapons: for each weapon type of the class one for 1 range and one for 2 (bows: iron bow and, if the class can, a crossbow),
 staves for those who use them, first the personal weapon. All weapon ranks are at the top. Laguz have their natural weapon.

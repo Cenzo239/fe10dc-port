@@ -67,6 +67,9 @@ int fn_8012B120(void* u, void* item);     /* can equip or use it */
 void fn_80111B34(void* slot);
 void fn_80111C24(void* slot, int);
 void fn_8011A36C(void* skills);
+int fn_8011B77C(void* skills, void* sid);
+void fn_8010889C(void* status);          /* none any more */
+extern void *lbl_804CA5E8, *lbl_804CA690;   /* SID_ASTRA, SID_ADEPT */
 void fn_8011B060(void* skills, void* sid, uint8_t uses, uint8_t flags);
 }
 
@@ -305,6 +308,7 @@ int gChar, gCls;
 bool gAttack;
 std::atomic<int> gWantChar{-1}, gWantCls{-1}, gStepChar{0}, gStepCls{0};
 std::string gDoneSkills;
+unsigned gFights;   /* of this character in this class */
 
 /* the record a unit is made from, as the placement files give it (rP fn_8010BCBC) */
 struct Rec {
@@ -449,6 +453,7 @@ void makeMe(int c, int k, int x, int y) {
     fullGauge();
     gMe[0x114] = kMaxHp;
     gDoneSkills = skillsOn() ? "on" : "off";
+    gFights = 0;
 }
 void setFoeAi(bool attack) {
     for (int i = 0; i < kNumFoes; i++) {
@@ -496,11 +501,13 @@ void refresh() {
     filterSkills(gMe);
     for (uint8_t* u : {gMe, gAlly}) u[0xFF] = 0xFF;
     gMe[0x114] = kMaxHp, gAlly[0x114] = kAllyHp;
-    for (uint8_t* u : gFoe) u[0x114] = kMaxHp;
+    for (uint8_t* u : gFoe) u[0x114] = kMaxHp, fn_8010889C(u + 0x110);   /* asleep, stunned, ... by a skill */
+    fn_8010889C(gMe + 0x110);
     for (int i = -1; i < kNumFoes; i++) {   /* weapons do not wear out */
         uint8_t* u = i < 0 ? gMe : gFoe[i];
         for (int k = 0; k < 7; k++)
             if (const uint8_t* it = P(u + INV + k * SLOT)) u[INV + k * SLOT + 4] = it[0x1B];
+        if (i >= 0 && *(uint32_t*)(u + INV)) u[INV + 5] |= 0x80;   /* armed again after the skill Disarm */
     }
     /* transformed or changed back by the game's own command: the page shows the form it has now */
     const uint8_t* job = P(gMe + 0xF0);
@@ -632,6 +639,19 @@ void fe10_testmap_calc(void* a, void* d) {
         *(int16_t*)(x + 0x452) = hit ? 100 : 0;
         *(int16_t*)(x + 0x458) = crit ? 100 : 0;
     }
+}
+/* Skills = On: a chance skill of the player's unit always sets in, whatever its stats; its other conditions stay (the blow
+   hits, next to the enemy, ...). Only Adept and Astra hide each other: Astra in the 1st, 3rd, ... fight, Adept in the others.
+   -1: the game rolls */
+int fe10_testmap_proc(const void* bu, const void* sid) {
+    if (!gOn || !gMe || !skillsOn() || realUnit(bu) != gMe) return -1;
+    const bool both = fn_8011B77C(gMe + SKILLS, lbl_804CA5E8) && fn_8011B77C(gMe + SKILLS, lbl_804CA690);
+    const int yes = !both || (sid != lbl_804CA5E8 && sid != lbl_804CA690) || (sid == lbl_804CA5E8) == (gFights % 2 == 1);
+    if (trace()) fprintf(stderr, "fe10-testmap: skill %s: %s\n", (const char*)sid, yes ? "yes" : "not this time");
+    return yes;
+}
+void fe10_testmap_fight(const void* a, const void* b) {
+    if (gOn && gMe && (realUnit(a) == gMe || realUnit(b) == gMe)) gFights++;
 }
 /* code 0x6E hit, 0x6F critical, 0x70 miss. Also after the skills: the result stays, nobody dies */
 void fe10_testmap_strike(void* a, void* d, int* damage, int* code) {

@@ -112,12 +112,21 @@ static inline int rollP(int n) {
     }
     return fn_80089D68(n);
 }
+#if TARGET_PC   /* the test map's Skills = On: every skill of the player's unit sets in (port/rvl-extra/testmap.cpp) */
+extern "C" int fe10_testmap_proc(const void* bu, const void* sid);   /* 1 yes, 0 no, -1 roll as always */
+static inline int procP(const void* bu, const void* sid, int n) {
+    int r = fe10_testmap_proc(bu, sid);
+    return r < 0 ? rollP(n) : r;
+}
+#else
+#define procP(bu, sid, n) rollP(n)
+#endif
 #define R(m) (lbl_803C8DA0.x20[lbl_803C8DA0.xa0] & (m))
 #define HAS(u, k) fn_8011B77C((u)->x12c, lbl_804CA##k)
 #define LOG(c) fn_8002600C(b->log, c, 0)
 #define G (!(b->f15ec & 0x100) && !a->x48a)
 #define CRIT3 if (a->x445 == 0x6f) { a->x445 = 0x6e; a->x45a = a->x45a / 3; }
-#define RA(fn) rollP(ax + fn(a) / 2)
+#define RA(k, fn) procP(a, lbl_804CA##k, ax + fn(a) / 2)
 static inline int wtype(Slot* s) { return s->data ? s->data->x13 : 0x13; }
 #define NZ(v) if (a->x45a < 0) a->x45a = 0
 #pragma use_lmw_stmw on
@@ -165,7 +174,7 @@ void fn_80028A68(Battle* b, BU* a, BU* d, int f) {
             a->x45a = 0;
         }
     }
-    if (R(0x100) || (HAS(d, 6E0) && rollP(dx + fn_80123AC4(d)))) {
+    if (R(0x100) || (HAS(d, 6E0) && procP(d, lbl_804CA6E0, dx + fn_80123AC4(d)))) {
         LOG(0x5e);
         LOG(0x6d);
         a->x445 = 0x6e;
@@ -191,7 +200,7 @@ void fn_80028A68(Battle* b, BU* a, BU* d, int f) {
         }
         cap = 0x60;
     }
-    if (R(0x200) || (HAS(d, 680) && rollP(dx + fn_80123D1C(d)))) {
+    if (R(0x200) || (HAS(d, 680) && procP(d, lbl_804CA680, dx + fn_80123D1C(d)))) {
         if ((int)d->x114 == 1) {
             LOG(0x5f);
             a->x445 = 0x70;
@@ -201,12 +210,12 @@ void fn_80028A68(Battle* b, BU* a, BU* d, int f) {
         cap = 0x5f;
     }
     flag = 0;
-    if (HAS(a, 5EC) && G && RA(fn_80123AC4)) {
+    if (HAS(a, 5EC) && G && RA(5EC, fn_80123AC4)) {
         CRIT3;
         LOG(0x4a);
         a->x45a = a->x45a * 4;
     }
-    if (R(0x20) || (HAS(a, 5F0) && G && RA(fn_80123AC4))) {
+    if (R(0x20) || (HAS(a, 5F0) && G && RA(5F0, fn_80123AC4))) {
         CRIT3;
         a1 = d->x44a;
         heal = (s16)(fn_8012386C(a) - a1);
@@ -217,14 +226,14 @@ void fn_80028A68(Battle* b, BU* a, BU* d, int f) {
         NZ();
         fn_8002600C(b->log, 0x51, heal);
     }
-    if (HAS(a, 5F4) && G && RA(fn_80123AC4)) {
+    if (HAS(a, 5F4) && G && RA(5F4, fn_80123AC4)) {
         CRIT3;
         LOG(0x48);
         a->x45a = a->x45a * 3;
         LOG(0x7f);
         fn_801088DC(d->x110, d, 5);
     }
-    if (R(4) || (HAS(a, 5F8) && G && RA(fn_80123AC4))) {
+    if (R(4) || (HAS(a, 5F8) && G && RA(5F8, fn_80123AC4))) {
         CRIT3;
         if (R(0x4000)) {
             a->x45a = a->x448;
@@ -236,31 +245,31 @@ void fn_80028A68(Battle* b, BU* a, BU* d, int f) {
             LOG(0x4b);
         }
     }
-    if (HAS(a, 5FC) && G && RA(fn_80123AC4)) {
+    if (HAS(a, 5FC) && G && RA(5FC, fn_80123AC4)) {
         CRIT3;
         LOG(0x4c);
         u2 = a->x448;
         a->x45a = u2 + fn_8012386C(a) * 4;
         NZ();
     }
-    if (HAS(a, 600) && G && a->x45a < (s8)d->x114 && rollP(fn_80120AC0(a, d))) {
+    if (HAS(a, 600) && G && a->x45a < (s8)d->x114 && procP(a, lbl_804CA600, fn_80120AC0(a, d))) {
         CRIT3;
         LOG(0x4f);
         a->x45a = (s8)d->x114 - 1;
     }
-    if (R(0x10) || (HAS(a, 604) && G && rollP(fn_80120BB0(a, d)))) {
+    if (R(0x10) || (HAS(a, 604) && G && procP(a, lbl_804CA604, fn_80120BB0(a, d)))) {
         CRIT3;
         LOG(0x50);
         a->x45a = (s8)d->x114;
     }
-    if (HAS(a, 608) && G && RA(fn_80123AC4) && fn_80110758(wtype(fn_80030CBC(a)))) {
+    if (HAS(a, 608) && G && RA(608, fn_80123AC4) && fn_80110758(wtype(fn_80030CBC(a)))) {
         CRIT3;
         LOG(0x4d);
         a->x45a = a->x448;
         NZ();
         flag = 1;
     }
-    if (HAS(a, 60C) && G && RA(fn_80123AC4) && fn_80110758(wtype(fn_80030CBC(a)))) {
+    if (HAS(a, 60C) && G && RA(60C, fn_80123AC4) && fn_80110758(wtype(fn_80030CBC(a)))) {
         CRIT3;
         LOG(0x4e);
         a->x45a = a->x448;
@@ -268,7 +277,7 @@ void fn_80028A68(Battle* b, BU* a, BU* d, int f) {
         LOG(0x86);
         fn_80108BA8(d->x110, d, 1);
     }
-    if (R(2) || (HAS(a, 610) && G && RA(fn_80123AC4))) {
+    if (R(2) || (HAS(a, 610) && G && RA(610, fn_80123AC4))) {
         CRIT3;
         if (!R(0x4000)) {
             a->x45a = a->x45a * 3;
@@ -276,7 +285,7 @@ void fn_80028A68(Battle* b, BU* a, BU* d, int f) {
         }
         flag = 1;
     }
-    if (R(0x800) || (HAS(a, 614) && G && RA(fn_80123AC4))) {
+    if (R(0x800) || (HAS(a, 614) && G && RA(614, fn_80123AC4))) {
         CRIT3;
         LOG(0x63);
         a->x45a = a->x45a * 3;
@@ -284,7 +293,7 @@ void fn_80028A68(Battle* b, BU* a, BU* d, int f) {
         fn_80108A20(d->x110, d, 1);
     }
 #define AETHER(k, rf, lg, mul, lg2, fx, t23, t31) \
-    if (HAS(a, k) && HAS(a, 4EC) && G && RA(rf)) { \
+    if (HAS(a, k) && HAS(a, 4EC) && G && RA(k, rf)) { \
         CRIT3; \
         LOG(lg); \
         t23 = a->x448; \
@@ -298,31 +307,31 @@ void fn_80028A68(Battle* b, BU* a, BU* d, int f) {
     AETHER(61C, fn_80123BF0, 0x53, 4, 0x81, fn_801089B4, v2, w2)
     AETHER(620, fn_80123AC4, 0x54, 2, 0x84, fn_80108AD0, v3, w3)
     AETHER(624, fn_80123BF0, 0x55, 2, 0x85, fn_80108B3C, v4, w4)
-    if (HAS(a, 628) && HAS(a, 4EC) && G && RA(fn_80123AC4)) {
+    if (HAS(a, 628) && HAS(a, 4EC) && G && RA(628, fn_80123AC4)) {
         CRIT3;
         LOG(0x56);
         a->x45a = a->x45a * 3;
     }
-    if (R(0x2000) || (HAS(a, 670) && !(b->f15ec & 0x100) && !HAS(d, 4E8) && fn_80030CF4(d)->data && !d->x47d && RA(fn_80123AC4))) {
+    if (R(0x2000) || (HAS(a, 670) && !(b->f15ec & 0x100) && !HAS(d, 4E8) && fn_80030CF4(d)->data && !d->x47d && RA(670, fn_80123AC4))) {
         LOG(0x5b);
         fn_80030B58(d, b->log, fn_80126BA4(a), 0);
     }
-    if (HAS(a, 674) && !(b->f15ec & 0x100) && !HAS(d, 4E8) && fn_80030CF4(d)->data && !d->x47d && RA(fn_80123AC4)) {
+    if (HAS(a, 674) && !(b->f15ec & 0x100) && !HAS(d, 4E8) && fn_80030CF4(d)->data && !d->x47d && RA(674, fn_80123AC4)) {
         LOG(0x5c);
         fn_80030C78(d, b->log, 0);
     }
-    if (R(0x80) || (HAS(a, 68C) && a == &b->a && rollP(ax + fn_80123AC4(a)))) {
+    if (R(0x80) || (HAS(a, 68C) && a == &b->a && procP(a, lbl_804CA68C, ax + fn_80123AC4(a)))) {
         LOG(0x5d);
         a->x482 = 1;
     }
-    if (R(0x1000) || (HAS(d, 694) && fn_8011F2F0(a, d) && !a->x48a && rollP(dx + fn_80123AC4(d)))) {
+    if (R(0x1000) || (HAS(d, 694) && fn_8011F2F0(a, d) && !a->x48a && procP(d, lbl_804CA694, dx + fn_80123AC4(d)))) {
         a->x486 = 0x64;
     }
     if (HAS(d, 5DC) && fn_8011F2F0(a, d) && !a->x48a && rollP(0x64)) {
         a->x486 = 0x69;
     }
 #define PAVISE(k, rf, v) \
-    if (HAS(d, k) && !(b->f15ec & 0x100) && fn_8011F2F0(a, d) && !a->x48a && b->f15e8 == 2 && rollP(dx + rf(d))) { \
+    if (HAS(d, k) && !(b->f15ec & 0x100) && fn_8011F2F0(a, d) && !a->x48a && b->f15e8 == 2 && procP(d, lbl_804CA##k, dx + rf(d))) { \
         a->x486 = v; \
     }
     PAVISE(640, fn_8012386C, 0x57)

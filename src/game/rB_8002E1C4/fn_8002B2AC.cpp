@@ -91,6 +91,15 @@ static inline int rollP(int n) {
     }
     return fn_80089D68(n);
 }
+#if TARGET_PC   /* the test map's Skills = On: every skill of the player's unit sets in (port/rvl-extra/testmap.cpp) */
+extern "C" int fe10_testmap_proc(const void* bu, const void* sid);   /* 1 yes, 0 no, -1 roll as always */
+static inline int procP(const void* bu, const void* sid, int n) {
+    int r = fe10_testmap_proc(bu, sid);
+    return r < 0 ? rollP(n) : r;
+}
+#else
+#define procP(bu, sid, n) rollP(n)
+#endif
 static inline void rollInit(void) {
     lbl_803C8DA0.xa1 = 0;
     lbl_803C8DA0.xa2 = 0;
@@ -109,6 +118,7 @@ static inline void rollInit(void) {
 }
 
 #if TARGET_PC
+extern "C" void fe10_testmap_fight(const void* a, const void* b);   /* port/rvl-extra/testmap.cpp */
 extern "C" void fe10_verify_bhook_enter(void* b, int a, int n);   /* FE10_BHOOK (rvl-extra/verify.cpp) */
 extern "C" void fe10_verify_bhook_leave(void);
 struct BHookScope { BHookScope(void* b, int a, int n) { fe10_verify_bhook_enter(b, a, n); } ~BHookScope() { fe10_verify_bhook_leave(); } };
@@ -116,6 +126,7 @@ struct BHookScope { BHookScope(void* b, int a, int n) { fe10_verify_bhook_enter(
 void fn_8002B2AC(Battle* b, int a, int n) {
 #if TARGET_PC
     BHookScope fe10_bh(b, a, n);
+    fe10_testmap_fight(&b->a, &b->b);
 #endif
     Roll* r = &lbl_803C8DA0;
     b->f15ec |= 2;
@@ -147,7 +158,7 @@ void fn_8002B2AC(Battle* b, int a, int n) {
     s8 f = s.f;
     if (fn_8011B77C(b->b.u.x12c, lbl_804CA698)) {
         if (fn_80030CBC(&b->b)->data) {
-            if (rollP(f + fn_80123AC4(&b->b))) {
+            if (procP(&b->b, lbl_804CA698, f + fn_80123AC4(&b->b))) {
                 fn_80026324(b->log, 0x3e, 0x3f, 0);
             } else {
                 fn_80026324(b->log, 0x3e, 0x9b, 0);
