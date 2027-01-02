@@ -43,7 +43,7 @@ ATTACKS = frozenset("""
     mage3_u magef mikaya1 mikaya2 mikaya3 p_knight1 p_knight2 p_knight2_m p_knight2_s p_knight2_t p_knignt3_m
     p_knignt3_s p_knignt3_t priest2 priest2_f priest2_k priest3_f priest3_h priest3_k priest3_l priest3_o sanaki
     soldier1 soldier1~ soldier2 soldier2_bl soldier2_f soldier2_u soldier3_bl soldier3_f soldier3_u sworder1
-    sworder1_e sworder2_r sworder2_w thief1 thief2_h thief3_h thief3_v zelgius
+    sworder1_e sworder2_r sworder2_w thief1 thief2_h thief2_s thief3_h thief3_s thief3_v zelgius
 """.split())
 
 WEAPONS = ("sw", "sp", "ax", "bw", "ja", "ha", "ms", "kn", "kt", "mg", "rd", "bg")
@@ -313,12 +313,13 @@ def shorten(c, share, sink, top, hip, home):
     c.worlds()
 
 
-def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=False, steady=None, short=None, skill=False, joined=False, point=None, early=False):
+def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=False, steady=None, short=None, skill=False, joined=False, point=None, early=False, leap=None, clear=False, walk=True):
     """home: place of the hips in the guard; reach: how far the weapon hand goes at the hit on the map
     (riders in the air); prev: (positions at the end of the first attack) for the second one;
     skill: the last of several blows is the one that counts, like on the map; joined: several motions in
     one, returns (clip, shift of every frame) without the map's events; point: (length of the weapon, how far its
-    point may go at the blows): the unit stands that much further back"""
+    point may go at the blows): the unit stands that much further back; leap: most a jump lifts the body, in map units; clear:
+    see clear_of; walk: see with_the_feet"""
     c = Clip(raw, bs)
     if skill:
         last_blow(c)
@@ -400,8 +401,14 @@ def attack(raw, map_raw, bs, scale, bow, home, flier, reach, prev=None, fly=Fals
                 shift[t][k] += low + soft(v - low, 3.0) - v if v < low else high + soft(v - high, 3.0) - v if v > high else 0.0
     if point:
         stand_back(c, way, shift, scale, *point)
+        if walk and not joined and not flier:
+            with_the_feet(c, shift, scale, point[0])
+        if clear:
+            clear_of(c, way, shift, scale, point[0])
     if any(abs(x) > 1e-3 for q in shift for x in q):
         shifted(c, [(q[0] / scale, 0.0, q[1] / scale) for q in shift], top)
+    if leap and not flier:
+        lower(c, scale, leap, top)
     left = [(br.pos(c.world[-1][hip])[k] - home[k]) * scale for k in (0, 2)]
     if math.hypot(*left) > 2.5:
         # it ends a step ahead: back the way it came, twice as fast (feet stand as in the step itself)
@@ -468,6 +475,121 @@ def stand_back(c, way, shift, scale, long_, far):
         back = [sum(back[max(0, t - 3):t + 4]) / len(back[max(0, t - 3):t + 4]) for t in range(c.n)]
     for t in range(c.n):
         shift[t][1] -= back[t]
+
+
+ROOM, STRIDE = 6.0, 0.8   # so much further back than it could the unit may stand at a blow; share of the way of the feet
+TOUCH = 14.0   # so far the point has to come at a blow
+
+
+def with_the_feet(c, shift, scale, long_):
+    """the unit has its place at every blow, and at the start and the end. From one to the next it is only moved while the
+    feet are on the way in the motion itself: it must not glide while it stands (review of 2027-01-02: Luna, after the last
+    blow the unit slid forward; Impale, after the leap; Eclipse, back just before the last blow). Where the feet do not go far
+    enough between two blows it stands further back at the one before already, up to ROOM"""
+    p = [[br.pos(w[i]) for i in feet(c.bs)] for w in c.world]
+    go = [0.0] + [max(0.0, sum(math.hypot(x[0] - y[0], x[2] - y[2]) for x, y in zip(a, b)) / len(a) * scale - 0.04) for a, b in zip(p, p[1:])]
+    go = [sum(go[max(0, t - 2):t + 3]) / 5.0 + 1e-5 for t in range(c.n)]
+    fix = [(0, 0, 0)]
+    for f in sorted({f for f, ev in c.own if any(i == BLOW for i, _ in ev)} | {c.hit}):
+        a, b = max(fix[-1][1] + 1, f - 3), min(c.n - 2, f + 4)
+        if a <= f:
+            fix.append((a, b, f))
+    fix.append((c.n - 1, c.n - 1, c.n - 1))
+    place = [list(shift[f]) for _, _, f in fix]
+    # the places at the blows: least gliding, then as near as possible
+    way = [STRIDE * sum(go[a + 1:b]) for (_, a, _), (b, _, _) in zip(fix, fix[1:])]
+    hand = next(x.index for x in c.bs.nodes if x.name == "_r_hand_")
+    tip = [(w[hand][2][3] + w[hand][2][2] * long_) * scale for w in c.world]
+    room = [min(ROOM, max(0.0, max(tip[max(0, f - 4):f + 5]) + q[1] - TOUCH)) for (_, _, f), q in zip(fix, place)]
+    steps_ = [[0.0]] + [[0.5 * k for k in range(int(r * 2) + 1)] for r in room[1:-1]] + [[0.0]]
+    best = [[(0.0, None)]]
+    for i in range(1, len(fix)):
+        row = []
+        for d in steps_[i]:
+            row.append(min((best[-1][j][0] + max(0.0, abs(place[i][1] - d - place[i - 1][1] + e) - way[i - 1]) ** 2 + 0.03 * d * d, j) for j, e in enumerate(steps_[i - 1])))
+        best.append(row)
+    j = 0
+    for i in range(len(fix) - 1, 0, -1):
+        place[i][1] -= steps_[i][j]
+        j = best[i][j][1]
+    for (a, b, _), q in zip(fix, place):
+        for t in range(a, b + 1):
+            shift[t] = list(q)
+    for (_, a, _), (b, _, _), u, v in zip(fix, fix[1:], place, place[1:]):
+        if b - a < 2:
+            continue
+        far, got = math.dist(u, v), sum(go[a + 1:b])
+        step = [STRIDE * go[t] + (far - STRIDE * got) / (b - a - 1) if far > STRIDE * got else go[t] for t in range(a + 1, b)]
+        run, all_ = 0.0, sum(step) + 1e-9
+        for t, x in zip(range(a + 1, b), step):
+            run += x
+            shift[t] = [u[k] + (v[k] - u[k]) * run / all_ for k in (0, 1)]
+
+
+CLEAR = 12.5   # so far a weapon may go to the enemy (he stands at 17) while it does not strike
+
+
+def clear_of(c, way, shift, scale, long_):
+    """before the first blow the weapon is swung for show: it must not go through the enemy. The unit stands far enough back
+    for the widest swing and goes to him from there (review of 2027-01-02: Colossus). After a blow the weapon may stick in him"""
+    hand = next(x.index for x in c.bs.nodes if x.name == "_r_hand_")
+    blows = sorted({f for f, ev in c.own if any(i == BLOW for i, _ in ev)} | {c.hit})
+    need = []
+    for t, w in enumerate(c.world):
+        m, z = w[hand], 0.0
+        for k in range(6):
+            x, y, d = ((m[j][3] + m[j][2] * long_ * k / 5.0) * scale for j in range(3))
+            if abs(x + shift[t][0]) < 5.0 and y < 22.0:
+                z = max(z, d + shift[t][1] - CLEAR)
+        need.append(z)
+    hold = [0.0] * c.n
+    free = [t for t in range(max(0, blows[0] - 8)) if need[t] > 0.3]
+    for t in range(free[0], free[-1] + 1) if free else ():
+        hold[t] = max(need[f] for f in free)
+    if not any(hold):
+        return
+    # from one place to the next while the body moves most: the steps that are there carry it
+    fast = [0.02] + [math.dist(x, y) ** 2 + 0.02 for x, y in zip(way, way[1:])]
+    runs, t = [], 0
+    while t < c.n:
+        e = t
+        while e + 1 < c.n and hold[e + 1] == hold[t]:
+            e += 1
+        if hold[t] or any(t <= f <= e for f in blows):
+            f = [f for f in blows if t <= f <= e]
+            runs.append((t, e, hold[t]) if hold[t] else (max(t, f[0] - 2), min(e, f[-1] + 2), 0.0))
+        t = e + 1
+    runs = [(0, 0, 0.0)] + [r for r in runs if r[1] > 0] + [(c.n - 1, c.n - 1, 0.0)]
+    back = [0.0] * c.n
+    for a, e, v in runs:
+        for t in range(a, e + 1):
+            back[t] = v
+    for (_, a, u), (b, _, v) in zip(runs, runs[1:]):
+        all_, run = sum(fast[a + 1:b + 1]) or 1.0, 0.0
+        for t in range(a + 1, b):
+            run += fast[t]
+            back[t] = u + (v - u) * run / all_
+    for _ in range(3):   # (no kinks)
+        back = [0.0] + [sum(back[max(0, t - 3):t + 4]) / len(back[max(0, t - 3):t + 4]) for t in range(1, c.n - 1)] + [0.0]
+    for t in range(c.n):
+        shift[t][1] -= back[t]
+
+
+def lower(c, scale, leap, top):
+    """a jump of the battle scene, as high as it is there, leaves the picture of the map: all of it is made flatter, so that the
+    highest point lifts the body by leap. Times stay as they are"""
+    body = [x.index for x in c.bs.nodes if x.name in BODY]
+    low = [min(br.pos(w[i])[1] for i in body) * scale for w in c.world]
+    ground = sorted(low[:10])[5]
+    lift = [max(0.0, v - ground - 0.5) for v in low]
+    for _ in range(2):
+        lift = [sum(lift[max(0, t - 2):t + 3]) / len(lift[max(0, t - 2):t + 3]) for t in range(c.n)]
+    if max(lift) > leap:
+        part = 1.0 - leap / max(lift)
+        shifted(c, [(0.0, -v * part / scale, 0.0) for v in lift], top)
+
+
+BODY = ("Hips", "Spine1", "Spine2", "_head_", "LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase", "LeftLeg", "RightLeg", "LeftHand", "RightHand")
 
 
 def steps(c, scale):
@@ -554,7 +676,7 @@ def build(files, motions, out, key, zu, scale):
         if guard:
             g = gmodel.GAnim(guard)
             home = br.pos(bs.world_matrices(g.sample(g.start_frame))[hip])
-        for a, own in (("att1", ("mag", "atk") if w in ("mg", "br") else ("atk", "mag")), ("att2", ("mag2", "atk2") if w in ("mg", "br") else ("atk2", "mag2"))):
+        for a, own in (("att1", ("mag", "atk") if w in ("mg", "br", "ms") else ("atk", "mag")), ("att2", ("mag2", "atk2") if w in ("mg", "br", "ms") else ("atk2", "mag2"))):
             raw = st.clip(files, zu, w, a) or (st.clip(files, zu, w, "att1") if a == "att2" else None)
             mn = next((x for m in own for x in sorted(names) if x.rsplit("_", 1)[0] == m and x.endswith(".ga")), None)
             if not raw or not mn or not guard:
@@ -568,6 +690,8 @@ def build(files, motions, out, key, zu, scale):
             data = attack(raw, map_raw, bs, scale, w in ("bw", "bg"), home, flier, reach, start2 if a == "att1" else None, w == "bw", STEADY.get(key), SHORT.get(key) if a == "att2" else None)
             if not data:
                 continue
+            if key in st.KNIFE_BACK:
+                data = st.knife_back(bs, data)
             data = st.cloth_off(key, bs, st.cloth_in(key, bs, data, "bat_" + a), 1 if a == "att2" else 0)
             data = br.sort_tracks(st.with_scales(data, {i: v for i, v in scales.items() if bs.nodes[i].name != "_cam_"}))
             gmodel.GAnim(data)
@@ -576,6 +700,8 @@ def build(files, motions, out, key, zu, scale):
             got.append("%s_%s" % (a, w))
         # between the blows, only with an attack of its own
         if guard and "att1_" + w in got:
+            if key in st.KNIFE_BACK:
+                guard = st.knife_back(bs, guard)
             with open(os.path.join(od, "bat_ready_%s.ga" % tag), "wb") as f:
                 f.write(br.sort_tracks(st.with_scales(st.cloth_off(key, bs, st.cloth_in(key, bs, guard, "bat_ready")), scales)))
             got.append("ready_" + w)

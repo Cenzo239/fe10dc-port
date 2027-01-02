@@ -140,11 +140,11 @@ def hits(raw):
     return ba.anchor(ev)[0], next((f for f, e in ev if any(i == 5 for i, _ in e)), None), gmodel.GAnim(raw).start_frame
 
 
-def put(c):
-    out = bytearray(br.write_ga(c.an, [(i, c.fl[i], {k: (br.unwrap(x) if 3 <= k < 6 else x) for k, x in h.items()}) for i, h in sorted(c.ch.items())], 0, c.n - 1))
+def put(c, start=0):
+    out = bytearray(br.write_ga(c.an, [(i, c.fl[i], {k: (br.unwrap(x) if 3 <= k < 6 else x) for k, x in h.items()}) for i, h in sorted(c.ch.items())], start, start + c.n - 1))
     new = {}
     for f, ev in c.own:
-        new.setdefault(min(c.n - 1, f), []).extend(ev)
+        new.setdefault(start + min(c.n - 1, f), []).extend(ev)
     ba.put_events(out, new)
     return bytes(out)
 
@@ -206,6 +206,9 @@ MAP_SKILLS = ("bea_", "bird_", "thief3_v")
 # the run and the attacks come from battle_stances.py and battle_attacks.py). The map's motions stay for walking in
 # scenes, going up and down, shoving, parried blows and the scenes' own poses
 WHOLE = ("lord2", "lord3")
+# ... but for his sword as Vanguard: he stands with Ragnell across his shoulders, as on the map (review of 2027-01-02). Cape,
+# legs and body stay the battle scene's, the arm named here comes from the map motion, seen from the chest
+ON_SHOULDER = {("lord3", "sw"): "RightShoulder"}
 CLIPS = {"wait": "pois", "poise": "pois", "twait": "tpoi", "avoid": "dog1", "damage": "dam1", "dead": "dead"}
 HOME_FROM, HOME_N = 44, 26   # dodge: from this frame on he comes back to his place, in so many frames
 # Bane and Lethality: the battle scene runs on through the enemy, on the map that is a run through him on the spot. Up to
@@ -216,6 +219,10 @@ HEADS = {"thief3_s": {"arc_1.ga": (240, 8)}, "thief3_h": {"arc_1.ga": (240, 8)}}
 # further back, so that the point goes no further than this at any blow. Length of the weapon in the hand by its kind
 REACH, LENGTH = 19.5, {"sp": 8.1, "sw": 6.3, "ax": 6.2, "kn": 3.3, "rd": 9.9}
 LONG = {("lord3", "sw"): 9.9, ("armor_2hi", "sw"): 11.4, ("armor_2hi", "sp"): 13.0, ("zelgius", "sw"): 7.1}   # Ragnell and Alondite in their size on the map
+# the highest jumps of the battle scene (over three fields) left the picture of the map: Deadeye and the flip of Astra go
+# this far up (a field is about 17; the flip needs room for the head)
+LEAP = {"archer3": 20.0, "sworder3": 22.0}
+BANE = 42.0   # the leap of Bane (the map's own) only a little lower, it was 62
 SKILL_WEAPONS = {}   # skill_weapons of the game files
 
 
@@ -239,6 +246,22 @@ def skill_weapons(files, kinds="arc"):
     return got
 
 
+def with_arm(bs, raw, map_raw, top):
+    """raw with the joint top and all below it held as in the first frame of map_raw (they hang on the chest, which breathes)"""
+    a, b = gmodel.GAnim(raw), gmodel.GAnim(map_raw)
+    s, e = a.start_frame, a.end_frame
+    fl, ch = a.channels(s, e)
+    fm, cm = b.channels(b.start_frame, b.end_frame)
+    arm = {x.index for x in bs.nodes if x.name == top}
+    for x in bs.nodes:   # parents first
+        if x.parent in arm:
+            arm.add(x.index)
+    for i in arm & set(cm):
+        fl[i] = fl.get(i, 0) | fm[i]
+        ch.setdefault(i, {}).update({k: [v[0]] * (e - s + 1) for k, v in cm[i].items() if k > 2})
+    return br.sort_tracks(br.write_ga(a, [(i, fl[i], {k: (br.unwrap(x) if 3 <= k < 6 else x) for k, x in c.items()}) for i, c in sorted(ch.items())], s, e))
+
+
 def whole(files, motions, key, zu, scale, bs):
     """the battle scene's motions in place of the map's (WHOLE)"""
     folder, done = re.sub("~.*", "", key), []
@@ -251,6 +274,16 @@ def whole(files, motions, key, zu, scale, bs):
         if not w or not os.path.exists(os.path.join(od, x)):
             continue
         raw, map_raw = st.clip(files, zu, w, CLIPS[kind]), st.map_clip(files, folder, x)
+        if kind == "wait" and (key, w) in ON_SHOULDER:
+            top = ON_SHOULDER[key, w]
+            with open(os.path.join(od, x), "rb") as f:
+                own = f.read()   # (the retargeter's)
+            raw = with_arm(bs, raw, own, top)
+            for stand in ("bat_stand_any.ga", "bat_stand_ms.ga"):   # what he stands in with the sword
+                with open(os.path.join(od, stand), "rb") as f:
+                    got = with_arm(bs, f.read(), own, top)
+                with open(os.path.join(od, stand), "wb") as f:
+                    f.write(got)
         c = ba.Clip(raw, bs)
         if kind == "avoid":   # the battle scene's goes back further than a tile, and he stays there
             g = ba.Clip(st.clip(files, zu, w, "pois"), bs)
@@ -318,10 +351,12 @@ def scene_skills(files, motions, key, zu, scale, bs, arcs):
         point = (LONG.get((key, w), LENGTH[w]), REACH) if w in LENGTH else None
         if len(todo) == 1:
             reach = ba.map_reach(os.path.join(motions, key), "arc", "arca1", bs, scale) if flier else None
-            got = [ba.attack(todo[0][1], maps[0], bs, scale, w == "bw", home, flier, reach, fly=w == "bw", steady=ba.STEADY.get(key), skill=True, point=point,
+            got = [ba.attack(todo[0][1], maps[0], bs, scale, w == "bw", home, flier, reach, fly=w == "bw", steady=ba.STEADY.get(key), skill=True, point=point, leap=LEAP.get(re.sub(r"_.*", "", key)), clear=key.startswith("fighter3"), walk=w != "kn",
                              early=w == "bw" and key.startswith("knight"))]   # (Sol: first three seconds of play with the bow, the arrow was missed there)
         else:
-            got = in_parts(bs, [raw for _, raw in todo], maps, scale, home, ba.STEADY.get(key), point)
+            got = in_parts(bs, [raw for _, raw in todo], maps, scale, home, ba.STEADY.get(key), point, LEAP.get(re.sub(r"_.*", "", key)))
+        if key in AETHER and len(got) == 2:
+            got = aether(bs, *got, scale)
         for (x, _), data in zip(todo, got):
             if data:
                 if key in st.KNIFE_BACK:
@@ -332,7 +367,7 @@ def scene_skills(files, motions, key, zu, scale, bs, arcs):
     return out
 
 
-def headed(bs, head, tail, cut, into):
+def headed(bs, head, tail, cut, into, scale):
     """the frames of head up to cut, then those of tail from into on, with tail's events"""
     a, b = ba.Clip(head, bs), ba.Clip(tail, bs)
     steps = [(f, [x for x in ev if x[0] == ba.STEP or x[0] >= ba.SOUND]) for f, ev in a.own if f < cut - 6]
@@ -350,10 +385,12 @@ def headed(bs, head, tail, cut, into):
     pose = {i: {k: v for k, v in c.items() if k > 2} for i, c in b.ch.items() if bs.nodes[i].name != "_cam_"}
     mix(bs, fl, ch, n, [(cut - soft + x, ba.ease((x + 1) / float(soft + 1)), into) for x in range(soft)], pose)
     b.ch, b.fl, b.n, b.own = ch, fl, n, [(f, ev) for f, ev in own if ev]
+    b.worlds()
+    ba.lower(b, scale, BANE, ba.carriers(b, next((x.index for x in bs.nodes if x.name == "_cam_"), None)))
     return put(b)
 
 
-def in_parts(bs, raws, maps, scale, home, steady, point):
+def in_parts(bs, raws, maps, scale, home, steady, point, leap=None):
     """Astra, Aether: the next part starts at the event 5 of the one before. All parts are put on the tile as one motion,
     so that nothing jumps in between; what follows after event 5 (the enemy is down) leads back to the unit's place"""
     clips = [ba.Clip(raw, bs) for raw in raws]
@@ -363,6 +400,9 @@ def in_parts(bs, raws, maps, scale, home, steady, point):
     for p, c, e in zip(clips, clips[1:], cut):   # (in Astra every part has its own origin)
         x, y = br.pos(p.world[min(e, p.n - 1)][hip]), br.pos(c.world[0][hip])
         ba.shifted(c, [(x[0] - y[0], 0.0, x[2] - y[2])] * c.n, ba.carriers(c, None))
+    if leap:   # (every part on its own: the last frames of the part with the flip are on the ground again)
+        for c in clips:
+            ba.lower(c, scale, leap, ba.carriers(c, None))
     whole = ba.Clip(raws[0], bs)
     joints = {(i, k) for c in clips for i, h in c.ch.items() for k in h}
     whole.ch, whole.fl = {}, {}
@@ -401,6 +441,81 @@ def in_parts(bs, raws, maps, scale, home, steady, point):
     last.worlds()
     ba.last_blow(last)
     return out + [ba.finish(last, raws[-1], maps[-1], False, None, last.n - 2, False, True)]
+
+
+# Transformed laguz (review of 2027-01-02, Volug): they are longer than the map's figures, so their leap ended with the head
+# behind the enemy. Nothing of them gets further than DEEP (the enemy stands at 17): the leap is that much shorter. Only the
+# way through the air changes, evenly over the first FLIGHT in front of where they wait, so no paw slides
+DEEP, FLIGHT = 18.5, 10.0
+
+
+def shorter(bs, mo, raw, home, scale):
+    c = ba.Clip(raw, bs)
+    hip = next(x.index for x in bs.nodes if x.name in ("Hips", "_waist"))
+    vs = list(mo.envelope.vertices.values()) if isinstance(mo.envelope.vertices, dict) else list(mo.envelope.vertices)
+    vs, far, at = vs[::max(1, len(vs) // 400)], 0.0, 0
+    for t in range(0, c.n, 2):
+        m = {i: gmodel.mat_mul(c.world[t][i], bs.nodes[i].inv_bind) for i in mo.envelope.bone_nodes()}
+        far, at = max((far, at), (max(gmodel.mat_apply(mo.envelope.blend_matrix(v["influences"], m), v["pos"])[2] for v in vs) * scale, t))
+    if far <= DEEP + 0.5:
+        return None
+    c.an.has_events = 0
+    z = [br.pos(w[hip])[2] * scale - home for w in c.world]
+    way = min(FLIGHT, 0.95 * z[at])
+    ba.shifted(c, [[0.0, 0.0, (DEEP - far) / scale * min(1.0, max(0.0, x / way))] for x in z], ba.carriers(c, None))
+    return put(c, c.an.start_frame)
+
+
+# Aether (review of 2027-01-02): after the blow from above he slid back to get room for the next one, and after that one he
+# went over on his hands, head first, and bounced into the stance. In the battle scene that is the same, the camera hides
+# it. On the map he turns where he crouches, the somersault happens in the air, and he lands on his feet in the crouch of
+# the first part and gets up as he does there. Frames: the crouch of part 1 from the blow on, its frame he lands in; of
+# part 2 the rise, the blow, the highest point, the landing
+AETHER = ("lord3",)
+CROUCH, LAND_IN, RISE, TOP, LAND, INTO = 117, 133, 18, 33, 60, 9
+
+
+def aether(bs, one, two, scale):
+    a, b = ba.Clip(one, bs), ba.Clip(two, bs)
+    hip = next(x.index for x in bs.nodes if x.name == "Hips")
+    at = lambda c, t: br.pos(c.world[t][hip])  # noqa: E731
+    a.an.has_events = b.an.has_events = 0
+    here = at(a, CROUCH + 1)
+    cut = next(f for f, ev in a.own if any(i == 5 for i, _ in ev))
+    way, d = [[0.0, 0.0, 0.0] for _ in range(a.n)], [0.0, 0.0]
+    for t in range(CROUCH + 1, a.n):   # stays where he came down, then home
+        if t <= cut:
+            d = [here[k] - at(a, t)[k] for k in (0, 2)]
+        f = 1 - ba.ease(max(0, t - LAND_IN) / float(a.n - 1 - LAND_IN))
+        way[t] = [d[0] * f, 0.0, d[1] * f]
+    ba.shifted(a, way, ba.carriers(a, None))
+    high, down = at(b, TOP), at(a, LAND_IN)
+    way = []
+    for t in range(b.n):
+        q, f = at(b, t), t - TOP
+        if t <= RISE:
+            way.append([here[0] - q[0], 0.0, here[2] - q[2]])
+        elif t <= RISE + 5:   # in the air
+            f, e = ba.ease((t - RISE) / 6.0), at(b, RISE + 6)
+            way.append([here[k] + (e[k] - here[k]) * f - q[k] if k != 1 else 0.0 for k in range(3)])
+        elif f <= 0:
+            way.append([0.0, 0.0, 0.0])
+        else:   # falls and comes down in the crouch
+            f = min(1.0, f / float(LAND - TOP))
+            way.append([h + (e - h) * g - x for h, e, x, g in zip(high, down, q, (f, f * f, f))])
+    ba.shifted(b, way, ba.carriers(b, None))
+    n = LAND + a.n - LAND_IN
+    for h in b.ch.values():
+        for v in h.values():
+            v += [v[-1]] * (n - len(v))
+            del v[n:]
+    todo = [(t, ba.ease((t - LAND + INTO) / float(INTO)), LAND_IN) for t in range(LAND - INTO + 1, LAND)]
+    mix(bs, b.fl, b.ch, n, todo + [(t, 1.0, LAND_IN + t - LAND) for t in range(LAND, n)], a.ch)
+    b.n = n
+    early = [(f, ev) for f, ev in b.own if f < TOP]
+    late = [[i for i in ev if i[0] != 81] for f, ev in b.own if 44 < f < 50]   # the hands came down here: now the feet do
+    b.own = early + [(LAND - 1, [i for ev in late for i in ev] + [(81, 0)]), (n - 2, [(ba.STEP, 0)])]
+    return put(a), put(b)
 
 
 # wyverns sink back from the blow (Stun): the way home takes longer and the change into the stance fills all of it
@@ -476,7 +591,7 @@ def main(argv=None):
         names = sorted(os.listdir(od))
         arcs = [x for x in names if re.match(r"arc\d*_\d+\.ga$", x)]
         twice = [w for w in ("sw", "sp", "ax", "kn", "bw") if "bat_att1_%s.ga" % w in names and "bat_att2_%s.ga" % w in names]
-        if not arcs and not twice and key not in ASIDE:
+        if not arcs and not twice and key not in ASIDE and not key.startswith(("bea_", "bird_")):
             continue
         read = lambda x: open(os.path.join(od, x), "rb").read()  # noqa: E731
         folder_name = re.sub("~.*", "", key)
@@ -510,7 +625,7 @@ def main(argv=None):
             if x in scene:
                 head = HEADS.get(key, {}).get(x)
                 if head:
-                    scene[x] = br.sort_tracks(headed(bs, scene[x], soft_ends(bs, raw, poises, read(stance)) if stance else raw, *head))
+                    scene[x] = br.sort_tracks(headed(bs, scene[x], soft_ends(bs, raw, poises, read(stance)) if stance else raw, *head, scale))
                     gmodel.GAnim(scene[x])   # parses
                 with open(os.path.join(od, x), "wb") as f:
                     f.write(scene[x])
@@ -530,6 +645,19 @@ def main(argv=None):
                 with open(os.path.join(od, x), "wb") as f:
                     f.write(out)
                 done.append(x[:-3] + (" (weapon)" if turned else ""))
+        if key.startswith(("bea_", "bird_")):
+            mo, home = st.body(a.files, "zu/" + zu), None
+            for x in [x for x in ("atk_1.ga", "atk2_1.ga") if x in names] + arcs:
+                raw = read(x)
+                if home is None:
+                    w = bs.world_matrices(gmodel.GAnim(raw).sample(gmodel.GAnim(raw).start_frame))
+                    home = br.pos(w[next(q.index for q in bs.nodes if q.name in ("Hips", "_waist"))])[2] * scale
+                out = shorter(bs, mo, raw, home, scale)
+                if out:
+                    gmodel.GAnim(out)
+                    with open(os.path.join(od, x), "wb") as f:
+                        f.write(out)
+                    done.append(x[:-3] + " shorter leap")
         if key in WHOLE:
             done += whole(a.files, a.motions, key, zu, scale, bs)
         if done:

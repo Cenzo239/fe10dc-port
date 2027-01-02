@@ -730,7 +730,7 @@ extern "C" void fe10_bm_motion(char* path, const void* charData) {
     if (have.empty()) return;
     const char *w = "any", *alt = "any";
     switch (kind) {
-    case 0: w = gHandRanged ? "ms" : "sw", alt = "sw"; break;
+    case 0: w = gHandRanged && strncmp(file, "atk", 3) ? "ms" : "sw", alt = "sw"; break;   /* (next to the enemy it is a plain blow) */
     case 1: w = gHandRanged ? "ja" : "sp", alt = "sp"; break;
     case 2: w = gHandRanged ? "ha" : "ax", alt = "ax"; break;
     case 3: w = alt = "bw"; break;
