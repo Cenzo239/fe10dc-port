@@ -41,7 +41,7 @@ extern uint8_t* lbl_804CB814;    /* the lists of units, 0xC each: head, tail, ..
 extern void* lbl_804CA4E0;       /* skill: Ike's and Sothe's first outfit */
 
 void* fn_80083B84(void* script);
-void fn_80083DC4(void* proc, uint8_t label);
+void fn_80083DC4(void* proc, int label);
 void fn_8023FC00(void);
 void fn_80245D00(void* header, uint8_t slotKind, uint8_t lang, uint8_t slot);
 void fn_80061584(void* gameData, uint8_t chapter);

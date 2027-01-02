@@ -225,7 +225,13 @@ void fn_800CD8D4() {
     }
 }
 
+#if TARGET_PC
+int fe10_testmap_on(void);   /* port/rvl-extra/testmap.cpp */
+#endif
 int fn_800CD920() {
+#if TARGET_PC   /* the test map starts like a reset game: no logos, no opening movie */
+    if (fe10_testmap_on()) return 1;
+#endif
     if ((OSGetResetCode() >> 31) == 0) {
         return 0;
     }

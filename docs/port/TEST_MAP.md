@@ -56,6 +56,7 @@ Hooks in the game, all without effect elsewhere:
 
 | Function | |
 |---|---|
+| `fn_800CD920` | "the game was reset": no logos and no opening movie |
 | `fn_800CD9AC` | the title process goes straight to the map, like a resumed battle save |
 | `fn_80044588` | our units instead of the saved ones |
 | `fn_80092A00` | an empty event script |
