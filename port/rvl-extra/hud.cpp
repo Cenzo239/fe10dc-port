@@ -15,6 +15,7 @@
 #include "fe10/keyicons.h"
 #include "fe10/mods.h"
 #include "fe10/rewind.h"
+#include "fe10/testmap.h"
 #include "fe10/ui.h"
 
 #include <algorithm>
@@ -129,9 +130,10 @@ void map() {
         v.push_back({kDanger, "Danger Zone", FE10_ACT_WII_B, danger});
         v.push_back({kMap, "Menu", FE10_ACT_WII_A});   /* back to the menu; Cancel does nothing here */
     } else if (free && !moving) {
-        v.push_back({kNext, "Next Unit", FE10_ACT_NEXT_UNIT});
+        const bool test = fe10_testmap_on() != 0;   /* there these two do something else (testmap_ui.cpp) */
+        v.push_back({kNext, test ? "Skills" : "Next Unit", FE10_ACT_NEXT_UNIT, test && fe10_testmap_skills()});
         v.push_back({kStatus, "Status", FE10_ACT_STATUS, false, fn_800677E4() != nullptr});
-        v.push_back({kDanger, "Danger Zone", FE10_ACT_WII_B, danger});
+        v.push_back({kDanger, test ? "Previous" : "Danger Zone", FE10_ACT_WII_B, !test && danger});
         if (fe10_rewind_enabled()) v.push_back({kRewind, "Rewind", FE10_ACT_REWIND, false, fe10_rewind_count() > 1});
         v.push_back({kMap, "Map Menu", FE10_ACT_WII_A});
         v.push_back({kEnd, ms() < sure ? "End Turn?" : "End Turn", -1, ms() < sure});
@@ -182,6 +184,7 @@ void map() {
 }
 /* ---- the port's own buttons in the game's help bars ---- */
 /* one of them as help text: its button and what it does, gold while that is on; "" when nothing is bound to it */
+std::string marked(const char* label, bool on) { return on ? std::string("#C01#RFF#GDC#B5A") + label + "#c" : label; }
 std::string hint(int action, int with, const char* label, bool on = false) {
     const std::vector<GKey> k = fe10_input_hint(action, with);
     if (k.empty() || (k[0].text == "-" && k[0].picture.empty())) return "";   /* Minus of a Switch pad is "-" too */
@@ -189,7 +192,7 @@ std::string hint(int action, int with, const char* label, bool on = false) {
     if (pad && k[0].shape == GKey::Cap) return "";   /* only a key does it */
     std::string t = fe10_keyicons_code(action, k[0].picture);
     if (t.empty()) t = " [" + (with >= 0 && !pad && k.size() > 1 ? k[0].text + " " + k[1].text : with >= 0 ? k[0].text : fe10_input_name(action)) + "] ";
-    return t + (on ? std::string("#C01#RFF#GDC#B5A") + label + "#c" : label);
+    return t + marked(label, on);
 }
 void add(std::string& t, const std::string& h) {
     if (!h.empty()) t += (t.empty() ? "" : " ") + h;
@@ -225,7 +228,15 @@ extern "C" const char* fe10_hud_help(const char* s, const char** second, float* 
     const bool free = fe10_mouse_map_free() && !fe10_unitmenu_moving();
     std::string& t = second && free ? two : one;
     if (second) noMapMenu(one);   /* also while a unit is being moved */
-    if (free) add(t, hint(FE10_ACT_WII_B, -1, "Danger Zone", fe10_setting_bool("map.danger_zone", 0) != 0));
+    if (free && fe10_testmap_on()) {
+        const std::string next = fn_800D0864("MD_NXTCHA");   /* the game's own hint for that button */
+        const size_t at = next.empty() ? std::string::npos : one.find(next);
+        if (at != std::string::npos) one.replace(at, next.size(), marked("Skills", fe10_testmap_skills() != 0));
+        else add(t, hint(FE10_ACT_NEXT_UNIT, -1, "Skills", fe10_testmap_skills() != 0));
+        add(t, hint(FE10_ACT_WII_B, -1, "Previous"));
+        add(t, hint(FE10_ACT_TEST_CHAR_NEXT, -1, "Next"));
+        add(t, hint(FE10_ACT_REWIND, -1, "Class"));
+    } else if (free) add(t, hint(FE10_ACT_WII_B, -1, "Danger Zone", fe10_setting_bool("map.danger_zone", 0) != 0));
     if (fe10_mouse_map_seen()) add(t, hint(FE10_ACT_CAM_MODE, -1, "Zoom"));   /* also behind menus and while a target is chosen */
     if (free && !fe10_proc_running(kPreparations) && fe10_rewind_enabled() && fe10_rewind_count() > 1) add(t, hint(FE10_ACT_REWIND, -1, "Rewind"));
     add(t, hint(FE10_ACT_TURBO, -1, "Turbo", fe10_input_turbo() != 0));

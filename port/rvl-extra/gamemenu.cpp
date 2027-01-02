@@ -1138,6 +1138,7 @@ void drawAndHandle(bool drawUi, bool input = true) {
             float isc = u * 0.95f;
             for (size_t k = 0; k < lines[i].size(); k++)
                 text(dl, lx0, top + (r.head ? 4 * u : 0) + k * gFont.lineH * isc, isc, lines[i][k], r.warn ? kWarn : r.head ? kGold : on ? kWhite : kGrey);
+            if (r.inputs) drawInputs(dl, r.keys, r.buttons, valR - 16 * u, top, gFont.lineH * isc, 4 * u, isc, kInputsW * u, kDim);
             continue;
         }
         if (on) bar(dl, L.x0 + 30 * u, top, L.x1 - 16 * u, top + L.rowH, IM_COL32(255, 255, 255, 70));

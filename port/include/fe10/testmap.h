@@ -44,6 +44,10 @@ void fe10_testmap_step(int dChar, int dClass);   /* any thread: the keys */
 
 /* ---- windows (testmap_ui.cpp) ---- */
 void fe10_testmap_ui_frame(int drawUi);
+int fe10_testmap_button(int which);      /* rC2 fn_80052B64, free cursor: 0 = the Next unit control was pressed, here it
+                                            switches the skills; 1 = Danger zone, here the previous character.
+                                            1 = done, 0 = not on the test map, the game goes on as always */
+int fe10_testmap_skills(void);           /* the switch "Skills" */
 void fe10_testmap_leave_request(void);   /* leave at the next frame */
 int fe10_testmap_overlay_open(void);
 

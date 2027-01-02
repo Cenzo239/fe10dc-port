@@ -21,8 +21,20 @@ on), the characters, classes and weapons are the game's. The port ships no save,
 | Skills | `testmap.skills = on \| off` | off (default): only what a class needs to be itself (flying, Canto, galdr, transforming, its personal weapon, ...). On: all skills of the character and the class, and those with a chance set in every time, see below |
 | Enemies attack | `testmap.attack = on \| off` | Hitter, Misser and Weakling attack in their phase when the unit stands in range. They never move |
 
-Keys (page Controls, rebindable, only on this map while no unit is selected): **5 / 6** previous / next character, **7 / 8**
-previous / next class. Controller: **left stick click** next character, the Rewind button next class.
+Only on this map, while no unit is selected, these controls change the unit. They are the controls of the page Controls, with
+whatever keys and buttons the player has given them; nothing about them is saved or changed for the normal game.
+
+| | Control | Controller layout GameCube (default): Xbox, PlayStation | Layout Wii | Keyboard |
+|---|---|---|---|---|
+| Skills on / off | Next unit | X, Square | RT, R2 (X is the map menu there) | Tab |
+| Previous character | Danger zone; Previous character | LB, L1 | Y, Triangle | V; 5 |
+| Next character | Next character | left stick click | the same | 6 |
+| Next class | Rewind; Next class | right stick click | LB, L1 | R; 8 |
+| Previous class | Previous class | - | - | 7 |
+
+A line at the top says "Skills: On" / "Skills: Off" or the new character and class for 2 seconds. The help bar and the on-screen
+buttons name what the buttons do here. With a unit selected, in the forecast (LB: the weapon before), in fights (X: pause) and in
+menus the buttons are the normal ones.
 
 | Enemy | You hit | It strikes back |
 |---|---|---|
@@ -82,6 +94,7 @@ Hooks in the game, all without effect elsewhere:
 | `fn_80092A00` | an empty event script |
 | `fn_80053490` | the player phase does not end by itself |
 | `fn_801243F4` | maximum HP 80 for everybody |
+| `fn_80052B64` | on the free cursor, Next unit switches the skills and Danger zone takes the previous character |
 | `fn_800282A0`, `fn_8002A780` | hit, damage and critical of the forecast and of each strike |
 
 ## Tests

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <string>
 
@@ -18,10 +19,16 @@ enum Win { CLOSED, ENTER, CHARS, CLASSES };
 std::atomic<int> gWin{CLOSED};
 std::atomic<bool> gSwallow{false};
 int gWant, gWait;        /* the window to open once the menu is closed */
-int gSel, gAnim, gToast, gShown = -1;
+int gSel, gAnim, gShown = -1;
 int gRepeat = -1, gRepeatFrames;
 uint32_t gPrev;
-std::string gText;
+std::string gText;       /* the line at the top, for 2 seconds whatever the game's speed */
+int gTextFrames;
+std::chrono::steady_clock::time_point gTextUntil;
+void say(const std::string& s) {
+    gText = s, gTextFrames = 0, gTextUntil = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    fprintf(stderr, "fe10-testmap: line: %s\n", s.c_str());
+}
 std::atomic<bool> gLeave{false};
 
 void open(int w) {
@@ -49,7 +56,7 @@ void confirm() {
 }
 void draw() {
     if (gWin == CLOSED) {
-        if (gToast > 0) fe10_gamemenu_message(gText, 150 - gToast), gToast--;
+        if (std::chrono::steady_clock::now() < gTextUntil) fe10_gamemenu_message(gText, gTextFrames++);
         return;
     }
     GPopup p;
@@ -89,6 +96,20 @@ void ask(int w) {
 
 extern "C" {
 void fe10_testmap_leave_request(void) { gLeave = true; }
+int fe10_testmap_skills(void) { return fe10_setting_bool("testmap.skills", 0) != 0; }
+int fe10_testmap_button(int which) {
+    if (!fe10_testmap_on()) return 0;
+    if (which) {
+        fe10_testmap_step(-1, 0);
+        return 1;
+    }
+    const bool on = !fe10_testmap_skills();
+    fe10_setting_set("testmap.skills", on ? "on" : "off");   /* fe10_testmap_frame sees the change */
+    fe10_settings_save();
+    fe10_menu_sound("SFX_SYS_SELECT1");
+    say(on ? "Skills: On" : "Skills: Off");
+    return 1;
+}
 int fe10_testmap_overlay_open(void) { return gWin != CLOSED || gSwallow; }
 
 void fe10_testmap_ui_frame(int drawUi) {
@@ -126,7 +147,7 @@ void fe10_testmap_ui_frame(int drawUi) {
     if (fe10_testmap_on() && fe10_testmap_chars() && fe10_testmap_ready()) {   /* who it is now */
         const int id = fe10_testmap_char() * 64 + fe10_testmap_class();
         if (id != gShown) {
-            if (gShown >= 0) gText = std::string(fe10_testmap_char_name(fe10_testmap_char())) + ", " + fe10_testmap_class_name(fe10_testmap_char(), fe10_testmap_class()), gToast = 150;
+            if (gShown >= 0) say(std::string(fe10_testmap_char_name(fe10_testmap_char())) + ", " + fe10_testmap_class_name(fe10_testmap_char(), fe10_testmap_class()));
             gShown = id;
         }
     }
@@ -183,9 +204,18 @@ void fe10_rows_testmap(GRows& r) {
                             "On: the character's and the class's own skills work, and those with a chance always set in. Off: none of them."));
     r.push_back(grow_toggle("Enemies attack", "testmap.attack",
                             "On: in their phase, Hitter, Misser and Weakling attack your unit when it stands in range. They never move."));
-    std::string k = "Character: " + fe10_input_key_name(FE10_ACT_TEST_CHAR_PREV) + " / " + fe10_input_key_name(FE10_ACT_TEST_CHAR_NEXT) +
-                    "   Class: " + fe10_input_key_name(FE10_ACT_TEST_CLASS_PREV) + " / " + fe10_input_key_name(FE10_ACT_TEST_CLASS_NEXT) + "   (page Controls)";
-    r.push_back(grow_info(k));
+    r.push_back(grow_head("On the map, while no unit is selected"));
+    const struct { const char* what; int pad, key; } kKeys[] = {
+        {"Skills on / off", FE10_ACT_NEXT_UNIT, FE10_ACT_NEXT_UNIT}, {"Previous character", FE10_ACT_WII_B, FE10_ACT_TEST_CHAR_PREV},
+        {"Next character", FE10_ACT_TEST_CHAR_NEXT, FE10_ACT_TEST_CHAR_NEXT}, {"Previous class", -1, FE10_ACT_TEST_CLASS_PREV},
+        {"Next class", FE10_ACT_REWIND, FE10_ACT_TEST_CLASS_NEXT}};
+    for (auto& k : kKeys) {
+        GRow i = grow_info(k.what);
+        i.inputs = true, i.indent = 1;
+        if (GKey c = fe10_input_key(k.key); !c.text.empty()) i.keys = {c};
+        if (k.pad >= 0) i.buttons = fe10_input_pad_keys(k.pad);
+        r.push_back(i);
+    }
     r.push_back(grow_action("Leave Test Map", [] {
         fe10_menu_sound("SFX_SYS_SELECT1");
         gLeave = true;

@@ -1945,6 +1945,11 @@ GKey fe10_input_key(int a) {
     return {};
 }
 
+std::vector<GKey> fe10_input_pad_keys(int a) {
+    std::lock_guard lk{gMtx};
+    return gBind[a][1].empty() ? std::vector<GKey>{} : padKeys(gBind[a][1][0]);
+}
+
 /* what a prompt for an action shows on keyboard and mouse */
 std::string fe10_input_prompt(int a) {
     const bool mouse = fe10_mouse_enabled() != 0;

@@ -72,6 +72,7 @@ static inline UX* unitAt(u8 id) {
 #if TARGET_PC
 extern "C" void* fe10_unit_switch(void);
 extern "C" int fe10_rewind_holds_cursor(void);   /* port/rvl-extra/rewind.cpp */
+extern "C" int fe10_testmap_button(int which);    /* port/rvl-extra/testmap_ui.cpp */
 #endif
 extern "C" void fn_80052B64(void* p) {
     UX* c;
@@ -89,7 +90,9 @@ extern "C" void fn_80052B64(void* p) {
        sounds of marking / unmarking one enemy */
     int demo = lbl_804CB700 & 0x820;   /* a tutorial demonstration plays the pad itself (mouse.cpp demo()) */
     if (fe10_input_take_next_unit() && !demo) m |= 0x1000;
+    if ((m & 0x1000) && fe10_testmap_button(0)) return;   /* only on the test map: Skills on / off */
     if (fe10_input_take_b_tap() && !demo) {
+        if (fe10_testmap_button(1)) return;               /* ... the previous character */
         fn_80253EE4(lbl_80361B8C + (fe10_map_danger_toggle() ? 0x1c : 0x4c), 0.0f);
         return;
     }
