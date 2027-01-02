@@ -37,6 +37,7 @@
    Threads: SDL events arrive on the main thread (fe10_gfx_pump -> fe10_input_event); the game
    thread reads the mask in fe10_KPADRead. One mutex guards the state. While the mod menu is
    open the game gets nothing; controller input then drives Dear ImGui's gamepad navigation. */
+#include "fe10/testmap.h"
 #include "fe10/input.h"
 #include "fe10/keyicons.h"
 #include "fe10/encounter.h"
@@ -89,6 +90,7 @@ struct ActionInfo {
 };
 const char* const kDirHelp = "Moves the cursor on the map and in menus.";
 const char* const kPanHelp = "Moves the camera on the map; in menus it moves the cursor.";
+const char* const kTestHelp = "Only on the Test Map, while no unit is selected (page Game Rules).";
 const char* const kTurnHelp = "Turns and tilts the camera on the map.";
 /* order = FE10_ACT_* in input.h */
 const ActionInfo kActs[FE10_ACT_COUNT] = {
@@ -133,6 +135,10 @@ const ActionInfo kActs[FE10_ACT_COUNT] = {
     {"checkpoint_load", "Load checkpoint", "F9", "", "F9", "F9", "Loads the newest checkpoint at once, without asking."},
     {"zoom_in", "Zoom in", "Wheel Up, =", "", "", "", "Brings the map closer."},
     {"zoom_out", "Zoom out", "Wheel Down, -", "", "", "", "Shows more of the map."},
+    {"test_char_prev", "Previous character", "5", "", "", "", kTestHelp},
+    {"test_char_next", "Next character", "6", "leftstick", "", "", kTestHelp},
+    {"test_class_prev", "Previous class", "7", "", "", "", kTestHelp},
+    {"test_class_next", "Next class", "8", "", "", "", kTestHelp},
 };
 /* the order of the menu's list: what is used most comes first */
 const int kOrder[] = {
@@ -140,7 +146,8 @@ const int kOrder[] = {
     FE10_ACT_PLUS, FE10_ACT_CAM_MODE, FE10_ACT_UP, FE10_ACT_DOWN, FE10_ACT_LEFT, FE10_ACT_RIGHT,
     FE10_ACT_PAN_UP, FE10_ACT_PAN_DOWN, FE10_ACT_PAN_LEFT, FE10_ACT_PAN_RIGHT,
     FE10_ACT_ZOOM_IN, FE10_ACT_ZOOM_OUT, FE10_ACT_CAM_LEFT, FE10_ACT_CAM_RIGHT, FE10_ACT_CAM_UP, FE10_ACT_CAM_DOWN,
-    FE10_ACT_TURBO, FE10_ACT_REWIND, FE10_ACT_CHECKPOINT_SAVE, FE10_ACT_CHECKPOINT_LOAD, FE10_ACT_MENU, FE10_ACT_FULLSCREEN, FE10_ACT_TEXFLIP, FE10_ACT_MINUS};
+    FE10_ACT_TURBO, FE10_ACT_REWIND, FE10_ACT_CHECKPOINT_SAVE, FE10_ACT_CHECKPOINT_LOAD, FE10_ACT_MENU, FE10_ACT_FULLSCREEN, FE10_ACT_TEXFLIP, FE10_ACT_MINUS,
+    FE10_ACT_TEST_CHAR_PREV, FE10_ACT_TEST_CHAR_NEXT, FE10_ACT_TEST_CLASS_PREV, FE10_ACT_TEST_CLASS_NEXT};
 static_assert(sizeof kOrder / sizeof kOrder[0] == FE10_ACT_COUNT, "every action has a row");
 bool isPan(int a) { return a >= FE10_ACT_PAN_UP && a <= FE10_ACT_PAN_RIGHT; }
 
@@ -673,8 +680,16 @@ void evaluate() {
         case FE10_ACT_FULLSCREEN:
             if (rise) gWantFullscreen = true;
             break;
-        case FE10_ACT_REWIND:
-            if (rise && !menu) fe10_rewind_request();
+        case FE10_ACT_REWIND:   /* there is nothing to rewind on the test map: its button changes the class */
+            if (rise && !menu) fe10_testmap_on() ? fe10_testmap_step(0, 1) : fe10_rewind_request();
+            break;
+        case FE10_ACT_TEST_CHAR_PREV:
+        case FE10_ACT_TEST_CHAR_NEXT:
+        case FE10_ACT_TEST_CLASS_PREV:
+        case FE10_ACT_TEST_CLASS_NEXT:
+            if (rise && !menu && !fe10_rewind_overlay_open() && fe10_testmap_on())
+                fe10_testmap_step(a == FE10_ACT_TEST_CHAR_NEXT ? 1 : a == FE10_ACT_TEST_CHAR_PREV ? -1 : 0,
+                                  a == FE10_ACT_TEST_CLASS_NEXT ? 1 : a == FE10_ACT_TEST_CLASS_PREV ? -1 : 0);
             break;
         case FE10_ACT_CHECKPOINT_SAVE:
         case FE10_ACT_CHECKPOINT_LOAD:
@@ -702,7 +717,7 @@ void evaluate() {
     {
         bool b = gHeld[FE10_ACT_WII_B];
         bool other = gHeld[FE10_ACT_NEXT_UNIT];
-        for (int a = FE10_ACT_CAM_LEFT; a < FE10_ACT_COUNT; a++) other |= gHeld[a];   /* camera, status */
+        for (int a = FE10_ACT_CAM_LEFT; a < FE10_ACT_MASKED; a++) other |= gHeld[a];   /* camera, status */
         for (int a = 0; a < FE10_ACT_TURBO; a++)
             if (a != FE10_ACT_WII_B && gHeld[a]) other = true;
         bool blocked = menu || fe10_rewind_overlay_open();
@@ -742,7 +757,7 @@ uint32_t chordBlocked() {
         if (!c.held) continue;
         bool grace = fe10_os_fast() ? gFrame - c.downFrame < 8 : nowMs() - c.downMs < 150;
         if (!gChordLatch && !grace) continue;
-        for (int a = 0; a < FE10_ACT_COUNT; a++)
+        for (int a = 0; a < FE10_ACT_MASKED; a++)
             for (int col = 0; col < 2; col++)
                 for (const Chord& ch : gBind[a][col])
                     for (const In& in : ch)
@@ -1320,7 +1335,7 @@ static uint32_t heldActions(void) {
     std::lock_guard lk{gMtx};
     uint32_t m = 0;
     if (gCapBusy) return 0;
-    for (int a = 0; a < FE10_ACT_COUNT; a++)
+    for (int a = 0; a < FE10_ACT_MASKED; a++)
         if (actHeld(a)) m |= 1u << a;
     return m;
 }

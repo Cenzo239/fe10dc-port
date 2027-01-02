@@ -23,6 +23,7 @@
    FE10_CRASH_DIALOG=0/1 overrides. Non-interactive runs (bots, tests) keep the old behaviour:
    the log output and exit code are unchanged, only report.txt is written in addition.
    FE10_CRASH_CONTINUE=1 continues a continuable fault without asking (tests). */
+#include "fe10/testmap.h"
 #include "fe10/mods.h"
 #include "crashissue.h"
 
@@ -323,7 +324,7 @@ void fe10_crash_init(void) {
     localtime_s(&tmv, &gStart);
     strftime(gSession, sizeof gSession, "%Y-%m-%d_%H-%M-%S", &tmv);
     snprintf(gUser, sizeof gUser, "%s", fe10_user_dir());
-    snprintf(gDir, sizeof gDir, "%s\\crash_reports", gUser);
+    snprintf(gDir, sizeof gDir, "%s\\crash_reports", fe10_shared_dir());
     const char* nd = getenv("FE10_NAND_DIR");
     if (nd && *nd) snprintf(gNand, sizeof gNand, "%s", nd);
     else snprintf(gNand, sizeof gNand, "%s\\nand", gUser);
@@ -1009,7 +1010,7 @@ void fe10_crash_init(void) {
     localtime_r(&gStart, &tmv);
     strftime(gSession, sizeof gSession, "%Y-%m-%d_%H-%M-%S", &tmv);
     snprintf(gUser, sizeof gUser, "%s", fe10_user_dir());
-    snprintf(gDir, sizeof gDir, "%s/crash_reports", gUser);
+    snprintf(gDir, sizeof gDir, "%s/crash_reports", fe10_shared_dir());
     const char* nd = getenv("FE10_NAND_DIR");
     if (nd && *nd) snprintf(gNand, sizeof gNand, "%s", nd);
     else snprintf(gNand, sizeof gNand, "%s/nand", gUser);

@@ -16,6 +16,7 @@
 
    Pages are lists of rows (fe10/gamemenu.h) built every frame by the code that owns the
    settings. */
+#include "fe10/testmap.h"
 #include "fe10/setup.h"
 #include "fe10/gamemenu.h"
 #include "fe10/stathelp.h"
@@ -748,6 +749,7 @@ const Page kPages[] = {
     {"Rewind and Checkpoints", fe10_rows_rewind},
     {"Interface", fe10_rows_interface},
     {"Game Rules", fe10_rows_rules},
+    {"Test Map", fe10_rows_testmap},
     {"Controls", fe10_rows_controls},
     {"Keys and Buttons", fe10_rows_bindings},
     {"Change Control", fe10_rows_control_edit},
@@ -781,22 +783,25 @@ void go(int page) {
 }
 void rowsMain(GRows& r) {
     auto sec = [&](const char* page, const std::string& help) { r.push_back(grow_section(page, page, help)); };
+    if (fe10_testmap_on()) sec("Test Map", "The character, the class and how the fights end. Leave the Test Map.");
     sec("Graphics", "Resolution, aspect ratio, CRT filter, anti-aliasing, shadows and VSync.");
     sec("Textures", "HD or original: maps, units, menus, fonts, button icons and more. Your HD texture folder.");
     if (fe10_textures_outdated()) r.back().names = {"Rebuild"};
     sec("Mods", "Your installed mods, each with its own switch, and the HD movies.");
     sec("Speed", "Turbo, and the speed of battles, enemy phases and level-ups.");
-    sec("Rewind and Checkpoints", "Undo your last actions, save any moment of your turn, or start the chapter again.");
+    if (!fe10_testmap_on()) sec("Rewind and Checkpoints", "Undo your last actions, save any moment of your turn, or start the chapter again.");
     sec("Interface", "Text, button hints, the commands of a unit, and what the windows and the map show.");
     sec("Game Rules", "How level-ups decide stat gains, and what is unlocked.");
     sec("Controls", "Direct movement, camera, mouse and controller, and every key and button.");
 #if !defined(FE10_IOS)
+  if (!fe10_testmap_on()) {
     sec("Saves", "Export your saves to files and import saves (also from Dolphin or a Wii).");
     const std::string update = fe10_update_value();
     sec("Updates", fe10_launched() ? "The version of the game, and how it is updated."
                    : update.empty() ? "Look for a newer version of the game and install it."
                                   : "There is a newer version of the game: see what is new and install it.");
     if (!update.empty()) r.back().names = {update};
+  }
     if (fe10_touch_enabled())
 #endif
         sec("Touch", "On-screen touch controls.");

@@ -22,6 +22,7 @@
           iCloud.local.fe10.host -> folder iCloud~local~fe10~host)
    The container must exist on the account (created by the signed iOS app) for iCloud to sync
    it between devices. */
+#include "fe10/testmap.h"
 #include "fe10/mods.h"
 #include "fe10/replacefile.h"
 
@@ -134,7 +135,7 @@ std::string cloudDir() {
 #endif
 }
 
-bool enabled() { return strcmp(fe10_setting("cloud.saves", "off"), "icloud") == 0; }
+bool enabled() { return !fe10_testmap_on() && strcmp(fe10_setting("cloud.saves", "off"), "icloud") == 0; }
 
 void pullLocked() {
     if (gLocal.empty()) return;

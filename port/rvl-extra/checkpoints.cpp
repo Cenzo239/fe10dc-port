@@ -30,6 +30,7 @@
    address: a file works on every system and keeps working after an update, like a save.
 
    FE10_TRACE_CHECKPOINTS=1 logs. */
+#include "fe10/testmap.h"
 #include "fe10/checkpoints.h"
 #include "fe10/mods.h"
 #include "fe10/replacefile.h"
@@ -371,7 +372,7 @@ std::string fe10_checkpoint_import(const std::string& path, bool* known) {
 }
 
 extern "C" {
-int fe10_checkpoints_enabled(void) { return fe10_setting_bool("checkpoints.enabled", 0); }
+int fe10_checkpoints_enabled(void) { return !fe10_testmap_on() && fe10_setting_bool("checkpoints.enabled", 0); }
 int fe10_checkpoint_ready(void) {
     return gState == IDLE && fe10_restart_ready() && (lbl_80429400[0x44] & 3) == 0 && !fn_8004A70C(lbl_8037930C);
 }

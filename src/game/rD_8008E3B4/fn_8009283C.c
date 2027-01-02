@@ -8,6 +8,9 @@ extern char lbl_80363A40[];
 
 int fn_80290DDC(char* buf, const char* fmt, ...); /* sprintf */
 char* fn_800D0864(const char* s);
+#if TARGET_PC
+const char* fe10_testmap_script(void);   /* port/rvl-extra/testmap.cpp */
+#endif
 
 #if TARGET_PC
 /* host (compiled as C++, tools/port/host_cxx_c.txt): FE10Data records, big-endian */
@@ -135,6 +138,14 @@ void fn_80092A00(int id)
     fn_80290D04(buf, 0x40, lbl_80363A40 + 0x1c, (char*)c->script);
 #else
     fn_80290D04(buf, 0x40, lbl_80363A40 + 0x1c, c->script); /* "Scripts/%s.cmb" */
+#endif
+#if TARGET_PC   /* the test map has no events and no talks (port/rvl-extra/testmap.cpp) */
+    const char* own = fe10_testmap_script();
+    if (own) {
+        fn_800C3840((char*)own, 0);
+        lbl_804CB610 = NULL;
+        return;
+    }
 #endif
     fn_800C3840(buf, 0);
     if (GetChapterMess(c) == NULL) {

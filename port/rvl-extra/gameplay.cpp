@@ -16,6 +16,7 @@
      Hard, the third choice of the new-game difficulty window, normally needs a game cleared
      on Normal (system data +0x20 bit 2, set by fn_80245614). On: it can be picked anyway. */
 #include "fe10/mods.h"
+#include "fe10/testmap.h"
 
 #include <cstring>
 
@@ -364,6 +365,7 @@ float fe10_gameplay_frame(void) {
 
 int fe10_gamespeed(int mode) { return cfg().mapFast ? 2 : mode; }
 int fe10_animopt(int mode) {
+    if (fe10_testmap_on()) return strcmp(fe10_setting("testmap.battles", "map"), "3d") ? 1 : 0;
     int a = cfg().anims;
     return a ? a : mode;
 }

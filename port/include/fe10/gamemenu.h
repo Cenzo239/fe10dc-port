@@ -123,6 +123,8 @@ bool fe10_textures_outdated(void);    /* the HD pack was made by an older versio
 void fe10_rows_tempo(GRows& r);
 void fe10_rows_interface(GRows& r);
 void fe10_rows_rules(GRows& r);
+void fe10_rows_testmap(GRows& r);     /* testmap_ui.cpp: a page of the test map only */
+void fe10_rows_testmap_enter(GRows& r);   /* the last row of the page "Game Rules" */
 void fe10_rows_turbo(GRows& r);       /* input.cpp */
 void fe10_rows_controls(GRows& r);
 void fe10_rows_interface_buttons(GRows& r);   /* part of the page "Interface" */

@@ -16,6 +16,7 @@ extern "C" void fn_800534C8(void) {
 }
 
 #if TARGET_PC
+extern "C" int fe10_testmap_on(void);        /* port/rvl-extra/testmap.cpp */
 extern "C" int fe10_rewind_pending(void);   /* port/rvl-extra/rewind.cpp */
 #endif
 extern "C" void fn_800534D8(void* p) {
@@ -27,7 +28,7 @@ extern "C" void fn_800534D8(void* p) {
 #if TARGET_PC
         /* Rewind: the lord fell in this action; without a unit left to act the phase would end here
            and the whole enemy phase (and a win by turns) came before the rewind's free cursor */
-        if (fe10_rewind_pending()) return;
+        if (fe10_rewind_pending() || fe10_testmap_on()) return;   /* the test map: only End ends it */
 #endif
         if (fn_80060728(&lbl_803CAB38)->c2 != 0 ||
             (fn_80060728(&lbl_803CAB38)->b18 != 1 && fn_80067880(0) == 0)) {

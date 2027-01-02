@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fe10/testmap.h"
 #include "fe10/disc_image.h"
 #include "fe10/host.h"
 #include "fe10/launcher.h"
@@ -207,7 +208,7 @@ static const char* appBundleSetup(void) {
     /* mods: <user dir>/mods (tools/macos/make_mods.sh); a bundle with its own mods wins */
     if (!getenv("FE10_MODS_DIR") && isDir(res + "/mods")) setenv("FE10_MODS_DIR", (res + "/mods").c_str(), 1);
     if (isDir(res + "/game/files") && !getenv("FE10_DISC")) files = res + "/game/files";
-    else files = gameSetup(user.c_str(), macos.c_str());
+    else files = gameSetup(fe10_shared_dir(), macos.c_str());
     chdir(user.c_str());   /* anything relative lands in the user folder, never the bundle */
     return files.c_str();
 }
@@ -279,7 +280,7 @@ static const char* winGameSetup(void) {
     size_t slash = exeDir.find_last_of("\\/");
     exeDir = slash == std::string::npos ? std::string(".") : exeDir.substr(0, slash);
     std::string user = getenv("FE10_USER_DIR") ? getenv("FE10_USER_DIR") : ".";
-    files = gameSetup(user.c_str(), exeDir.c_str());
+    files = gameSetup(fe10_shared_dir(), exeDir.c_str());
     SetCurrentDirectoryA(user.c_str());
     return files.c_str();
 }
@@ -378,7 +379,7 @@ static const char* linuxGameSetup(void) {
     size_t slash = exeDir.rfind('/');
     exeDir = slash == std::string::npos ? std::string(".") : exeDir.substr(0, slash);
     std::string user = getenv("FE10_USER_DIR") ? getenv("FE10_USER_DIR") : ".";
-    files = gameSetup(user.c_str(), exeDir.c_str());
+    files = gameSetup(fe10_shared_dir(), exeDir.c_str());
     if (chdir(user.c_str()) != 0) perror("chdir");
     return files.c_str();
 }
@@ -438,6 +439,7 @@ int main(int argc, char** argv) {
     }
 #endif
     argc = fe10_launcher_args(argc, argv);   /* --game, --data; the folder a launcher gives */
+    fe10_testmap_init();
     gArgc = argc, gArgv = argv;
     if (argc > 1 && !strcmp(argv[1], "--fe10-crash-dialog")) return fe10_crash_dialog_main(argc, argv);
     if (argc > 2 && !strcmp(argv[1], "--fe10-crash-issue")) {   /* tests: the address behind "Report on GitHub" */

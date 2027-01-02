@@ -152,6 +152,7 @@ static inline void scale(FlagTable* t) {
 
 
 #if TARGET_PC
+int fe10_testmap_units(void);             /* port/rvl-extra/testmap.cpp */
 void fe10_rewind_map_start(int resume);   /* port/rvl-extra/rewind.cpp: map resumed from a suspend */
 #endif
 void fn_80044588(void* a) {
@@ -160,6 +161,9 @@ void fn_80044588(void* a) {
     fn_80081050(lbl_80379F58, p);
     fn_800CD4A4(0x13);
     fn_80062380(&lbl_803CAB38, (u8*)&lbl_803CAB38 + 0x914);
+#if TARGET_PC
+    if (!fe10_testmap_units())
+#endif
     fn_8024BCAC();
     fn_800620A8(&lbl_803CAB38, lbl_803CAB38.s9a, lbl_803CAB38.s9b);
     fn_8012FF30();

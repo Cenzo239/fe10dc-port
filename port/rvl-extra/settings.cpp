@@ -4,6 +4,7 @@
    Plain INI: [section] headers, key = value lines, ';' or '#' comments. The file is rewritten
    on save in its original order; keys the menu does not know are kept, so a newer build's
    settings survive an older build. Accessed as "section.key". */
+#include "fe10/testmap.h"
 #include "fe10/mods.h"
 #include "fe10/replacefile.h"
 
@@ -51,7 +52,7 @@ Entry* find(const std::string& sec, const std::string& key) {
         if (e.section == sec && e.key == key) return &e;
     return nullptr;
 }
-std::string path() { return std::string(fe10_user_dir()) + "/settings.ini"; }
+std::string path() { return std::string(fe10_shared_dir()) + "/settings.ini"; }
 void mkdirs(const std::string& p) {
     for (size_t i = 1; i <= p.size(); i++) {
 #ifdef _WIN32
@@ -134,7 +135,7 @@ const char* fe10_mods_dir(void) {
     static std::string d;
     if (d.empty()) {
         if (const char* e = getenv("FE10_MODS_DIR"); e && *e) d = e;
-        else d = std::string(fe10_user_dir()) + "/mods";
+        else d = std::string(fe10_shared_dir()) + "/mods";
     }
     return d.c_str();
 }
@@ -144,7 +145,7 @@ void fe10_settings_load(void) {
 }
 int fe10_settings_save(void) {
     std::lock_guard lk{gMu};
-    mkdirs(fe10_user_dir());
+    mkdirs(fe10_shared_dir());
     std::string tmp = path() + ".tmp";
     FILE* f = fe10::openFile(tmp, "w");
     if (!f) return 0;

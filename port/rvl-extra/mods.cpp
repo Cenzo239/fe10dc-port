@@ -38,6 +38,7 @@
 
    Hotkeys (main thread, SDL): F1 opens/closes the menu, F2 flips all texture categories between
    hd and original (A/B comparison). */
+#include "fe10/testmap.h"
 #include "fe10/hdmovie.h"
 #include "fe10/mods.h"
 #include "fe10/stathelp.h"
@@ -1789,4 +1790,5 @@ void fe10_rows_rules(GRows& r) {
     r.push_back(hard);
     r.push_back(grow_toggle("Always find treasure", "map.treasure_sure",
                             "A unit that waits on buried treasure always finds it (normally a random roll).", 1));
+    fe10_rows_testmap_enter(r);
 }

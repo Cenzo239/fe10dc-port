@@ -46,7 +46,10 @@ enum {
                            the camera over the map; the screen directions everywhere else */
     FE10_ACT_CHECKPOINT_SAVE, FE10_ACT_CHECKPOINT_LOAD,   /* shortcuts of checkpointmenu.cpp */
     FE10_ACT_ZOOM_IN, FE10_ACT_ZOOM_OUT,   /* map camera distance */
-    FE10_ACT_COUNT   /* at most 32 (masks) */
+    FE10_ACT_MASKED,     /* the masks of held actions (32 bits) end here */
+    /* only on the test map (testmap.cpp); input.cpp handles the presses itself */
+    FE10_ACT_TEST_CHAR_PREV = FE10_ACT_MASKED, FE10_ACT_TEST_CHAR_NEXT, FE10_ACT_TEST_CLASS_PREV, FE10_ACT_TEST_CLASS_NEXT,
+    FE10_ACT_COUNT
 };
 
 /* ---- shared action set (any thread) ---- */

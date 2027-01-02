@@ -3,6 +3,9 @@
 #pragma auto_inline off
 
 extern "C" {
+#if TARGET_PC
+int fe10_testmap_on(void), fe10_testmap_hp(void* u);   /* port/rvl-extra/testmap.cpp */
+#endif
 
 extern int fn_8011B77C(void*, void*);
 extern u8* fn_801116B8(Inv*);
@@ -279,6 +282,9 @@ s8 fn_801243F4(Unit* u) {
     int r = 0;
     Inv* e;
     int i;
+#if TARGET_PC
+    if (fe10_testmap_on()) return (s8)fe10_testmap_hp(u);
+#endif
     EQUIP_SUM22
     if (AuraOn(u)) {
         r += fn_8010F030();

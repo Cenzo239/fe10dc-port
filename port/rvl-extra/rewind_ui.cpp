@@ -3,6 +3,7 @@
    older point, right/down a newer one, Confirm rewinds there, Cancel or the rewind button closes
    it. While it is open (and until every button is released after it) the game gets no input
    from the port. */
+#include "fe10/testmap.h"
 #include "fe10/rewind.h"
 #include "fe10/restart.h"
 #include "fe10/checkpoints.h"
@@ -195,6 +196,16 @@ int cpSelect(void*, void*, uint8_t*) {
     fe10_checkpoint_request();
     return 1 | 4;
 }
+/* "Leave Test Map" entry: only there, in place of Rewind, Checkpoints and Restart (testmap_ui.cpp) */
+char *gTmName, *gTmHelp;
+uint32_t gTmList;
+const char* tmName(void*) { return gTmName; }
+const char* tmHelp(void*) { return gTmHelp; }
+int tmState(void*) { return 0; }
+int tmSelect(void*, void*, uint8_t*) {
+    fe10_testmap_leave_request();
+    return 1 | 4;
+}
 /* "Mod Settings" entry: opens the mod menu (gamemenu.cpp) once the map menu has closed */
 const char* modName(void*) { return gModName; }
 const char* modHelp(void*) { return gModHelp; }
@@ -258,16 +269,27 @@ void mapMenuEntry() {
             }
             gLists[with] = c32(list);
         }
+        if (fe10_testmap_on()) {
+            gTmName = winStr("Leave Test Map");
+            gTmHelp = winStr("Back to the title screen and your own saves.");
+            uint32_t* list = (uint32_t*)fe10_alloc((size_t)(n + 3) * 4, 4);
+            /* Unit, Guide, Options, Battle Save, End: without Battle Save */
+            int k = 0;
+            for (int i = 0; i < n - 1; i++)
+                if (i != 3) list[k++] = lbl_80379060[i];
+            list[k++] = c32(md), list[k++] = c32(entryObj(tmName, tmHelp, tmState, tmSelect)), list[k++] = lbl_80379060[n - 1];
+            gTmList = c32(list);
+        }
     }
     if (gListOrig != c32(lbl_80379060)) return;
-    lbl_804CB160[0] = gLists[(fe10_rewind_enabled() ? 1 : 0) | (fe10_checkpoints_enabled() ? 2 : 0)];
+    lbl_804CB160[0] = gTmList ? gTmList : gLists[(fe10_rewind_enabled() ? 1 : 0) | (fe10_checkpoints_enabled() ? 2 : 0)];
 }
 
 } // namespace
 
 extern "C" {
 void fe10_rewind_request(void) { gReq = true; }
-int fe10_rewind_overlay_open(void) { return gOpen || gSwallow || fe10_restart_overlay_open() || fe10_checkpoint_overlay_open(); }
+int fe10_rewind_overlay_open(void) { return gOpen || gSwallow || fe10_restart_overlay_open() || fe10_checkpoint_overlay_open() || fe10_testmap_overlay_open(); }
 
 void fe10_rewind_ui_frame(int drawUi) {
     static bool sInit;
@@ -276,6 +298,7 @@ void fe10_rewind_ui_frame(int drawUi) {
     fe10_checkpoint_frame();
     fe10_restart_ui_frame(drawUi);
     fe10_checkpoint_ui_frame(drawUi);
+    fe10_testmap_ui_frame(drawUi);
     uint32_t now = fe10_input_actions();
     if (gSwallow && now == 0) gSwallow = false;
     mapMenuEntry();

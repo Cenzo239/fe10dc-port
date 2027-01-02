@@ -27,6 +27,7 @@
    header, chapter). A battle map that starts fresh (the map process E_BMapMain appears without
    a suspend having been resumed) sets it to 0; resuming a suspend (rT fn_80044588 calls
    fe10_rewind_map_start) keeps it, so loading a battle save does not give the uses back. */
+#include "fe10/testmap.h"
 #include "fe10/rewind.h"
 #include "fe10/checkpoints.h"
 #include "fe10/mods.h"
@@ -660,7 +661,7 @@ void takeSnapshot(uint64_t sig, uint64_t core) {
 } // namespace
 
 extern "C" {
-int fe10_rewind_enabled(void) { return fe10_setting_bool("rewind.enabled", 0); }
+int fe10_rewind_enabled(void) { return !fe10_testmap_on() && fe10_setting_bool("rewind.enabled", 0); }
 int fe10_rewind_limit(void) {
     int n = fe10_setting_int("rewind.per_chapter", 3);
     return n < 0 ? 0 : n;

@@ -84,12 +84,17 @@
      bmunit U E KEEP ID PID JID IID SX SY EX EY   attack films: unit U becomes that version on SX,SY, unarmed enemy E on
                             EX,EY, everybody else leaves the map (KEEP stays hidden so that the phase goes on)
      film NAME|-|gap N      capture every other frame as NAME_<nnn>.ppm, stop, tiles between the two at the attack
+     testmap C K            on the test map: the unit becomes character C in its class K (testmap.cpp; taken over at
+                            the next free cursor)
+     setting KEY VALUE      change a line of settings.ini, as the mod menu does
      log TEXT               print TEXT
      quit                   exit(0)
    Game memory used: lbl_803CAB38 (+0x11 phase side, +0x12 turn, +0x934/+0x938 cursor tile as f32),
    lbl_804CB810 (unit table, 0x3F0 bytes per unit: +0xEC person, +0xF4 team (side at +8),
    +0x102/+0x103 x/y, +0x10C flags, +0x114 hp). */
 #include "fe10/rewind.h"
+#include "fe10/mods.h"
+#include "fe10/testmap.h"
 #include "fe10/restart.h"
 #include "fe10/checkpoints.h"
 #include "fe10/input.h"
@@ -1563,6 +1568,13 @@ void step() {
     } else if (c.op == "film") {   /* film NAME: capture every other frame; film -: stop */
         if (c.text.rfind("gap ", 0) == 0) fe10_film_gap((float)atof(c.text.c_str() + 4));
         else fe10_film(c.text.c_str());
+        next();
+    } else if (c.op == "testmap") {
+        if (fe10_testmap_ready()) fe10_testmap_set((int)c.a, (int)c.b), next();
+    } else if (c.op == "setting") {
+        char k[64] = "", v[64] = "";
+        sscanf(c.text.c_str(), "%63s %63s", k, v);
+        fe10_setting_set(k, v);
         next();
     } else if (c.op == "log") {
         fprintf(stderr, "fe10-bot: %s (frame %d)\n", c.text.c_str(), gFrame);

@@ -26,6 +26,9 @@ void fn_8002FD84(BU* a, BU* d);
 void fn_8002FEC0(BU* a);
 int fn_801237EC(BU* a);
 void fn_8003092C(BU* a);
+#if TARGET_PC
+void fe10_testmap_calc(void* a, void* d);   /* port/rvl-extra/testmap.cpp */
+#endif
 #define BT ((Battle*)lbl_803C8E80)
 
 void fn_80027AE0(Battle* b, BU* a, BU* d) {
@@ -114,6 +117,9 @@ void fn_800282A0(Battle* b, BU* a, BU* d, int quiet) {
         a->x452 = 100;
         a->x458 = 0;
     }
+#if TARGET_PC
+    fe10_testmap_calc(a, d);
+#endif
     if (quiet == 0) {
         fn_80026208(b->log, 0x73);
         DIFF(a, 0x89, 0x8a, 0x8b, 0x8c, 0x8d, 0x8e)

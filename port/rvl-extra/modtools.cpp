@@ -50,6 +50,7 @@
 #include <thread>
 #include <vector>
 
+#include "fe10/testmap.h"
 #include "fe10/disc_image.h"
 #include "fe10/mods.h"
 #include "fe10/setup.h"
@@ -209,8 +210,8 @@ HANDLE gGenProc;
 pid_t gGenPid = -1;
 #endif
 
-std::string statusPath() { return std::string(fe10_user_dir()) + "/battle_models_status.txt"; }
-std::string logPath() { return std::string(fe10_user_dir()) + "/battle_models.log"; }
+std::string statusPath() { return std::string(fe10_shared_dir()) + "/battle_models_status.txt"; }
+std::string logPath() { return std::string(fe10_shared_dir()) + "/battle_models.log"; }
 std::string readLine(const std::string& p) {
     std::string s;
     if (FILE* f = fopen(p.c_str(), "r")) {
@@ -223,7 +224,7 @@ std::string readLine(const std::string& p) {
 }
 
 /* the disc files for the generator when the game plays from an image; the script removes them */
-std::string genDiscDir() { return std::string(fe10_user_dir()) + "/battle-models-disc"; }
+std::string genDiscDir() { return std::string(fe10_shared_dir()) + "/battle-models-disc"; }
 
 const char* kScript = "tools/mods/build_battle_models.py";
 std::string exeDir() {

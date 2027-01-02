@@ -27,6 +27,7 @@
 #include <SDL3/SDL_process.h>
 #include <SDL3/SDL_timer.h>
 
+#include "fe10/testmap.h"
 #include "fe10/gamemenu.h"
 #include "fe10/launcher.h"
 #include "fe10/mods.h"
@@ -676,7 +677,7 @@ std::string fe10_update_note(void) {
 extern "C" {
 
 void fe10_update_boot(void) {
-    if (fe10_launched()) return;
+    if (fe10_launched() || fe10_testmap_on()) return;
     State s = readState();
     if (s.empty()) return;
     if (app().dir.empty() || s["dir"] != app().dir.string()) return;   /* another copy with the same user folder */

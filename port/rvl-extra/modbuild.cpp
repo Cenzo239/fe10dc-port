@@ -26,6 +26,7 @@
  */
 #include <imgui.h>
 
+#include "fe10/testmap.h"
 #include "fe10/links.h"
 #include "fe10/mods.h"
 #include "fe10/disc_image.h"
@@ -415,7 +416,7 @@ void cancelBuilder() {
 void runBuilder(std::vector<std::string> args) {
     /* the disc files of a build (1.3 GB): a fixed folder, so that a stopped build (Cancel, the
        game closed) leaves nothing behind for good */
-    fs::path user = fe10_user_dir(), work = user / "modbuild-work";
+    fs::path user = fe10_shared_dir(), work = user / "modbuild-work";
     removeTree(work);
     args.insert(args.end(), {"--work", work.string()});
     HANDLE out, process;
@@ -492,7 +493,7 @@ void runBuilder(std::vector<std::string> args) {
 
 /* Playing from a disc image: the scripts read files, so the folders this build needs are unpacked
    to <user dir>/modbuild-disc and removed after it (0.05 to 2 GB, a few seconds) */
-fs::path discDir() { return fs::path(fe10_user_dir()) / "modbuild-disc"; }
+fs::path discDir() { return fs::path(fe10_shared_dir()) / "modbuild-disc"; }
 void removeDiscDir() {
     /* the build thread and fe10_modbuild_stop() come here at the same time when the window is closed;
        remove_all ends early, without an error, when something it listed is gone already */
@@ -954,7 +955,7 @@ void fe10_modbuild_background(void) {
    build started by an earlier session may still read them */
 void fe10_modbuild_cleanup(void) {
     std::error_code ec;
-    for (const fs::path& p : {discDir(), fs::path(fe10_user_dir()) / "battle-models-disc"}) {
+    for (const fs::path& p : {discDir(), fs::path(fe10_shared_dir()) / "battle-models-disc"}) {
         const auto t = fs::last_write_time(p, ec);
         if (ec || fs::file_time_type::clock::now() - t < std::chrono::hours(24)) continue;
         fs::remove_all(p, ec);

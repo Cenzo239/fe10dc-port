@@ -45,6 +45,9 @@ struct Spec {
 };
 #endif
 extern "C" {
+#if TARGET_PC
+void fe10_testmap_strike(void* a, void* d, int* damage, int* code);   /* port/rvl-extra/testmap.cpp */
+#endif
 extern u8 lbl_803EC898[];
 extern u8 lbl_803CB770[];
 extern void* lbl_804CA698;
@@ -97,6 +100,9 @@ void fn_8002A780(Battle* bt, BU* a, BU* d, int dmg, int code, int heal) {
         dmg = (s16)(a->f448 - d->f44a);
         if (dmg < 0) dmg = 0;
     }
+#if TARGET_PC
+    fe10_testmap_strike(a, d, &dmg, &code);
+#endif
     if (dmg != 0) a->f492 = 1;
     n = d->u.s114 - dmg;
     if (n < 0) n = 0;
